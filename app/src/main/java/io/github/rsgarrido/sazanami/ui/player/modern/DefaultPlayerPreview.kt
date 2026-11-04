@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.player.RepeatMode
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerElement
 import io.github.rsgarrido.sazanami.player.audioquality.AudioQualityInfo
 import io.github.rsgarrido.sazanami.player.waveform.WaveformData
 import io.github.rsgarrido.sazanami.ui.state.LocalDirectSeekGestureEnvironment
@@ -52,6 +53,7 @@ internal fun DefaultPlayerPreviewEnvironment(content: @Composable () -> Unit) {
  * An editor selection overlay can sit above this inert render subtree in a later session.
  * The editor host must also stay outside MusicRoute's global pointer-cancellation observer:
  * consuming child input cannot suppress an ancestor that deliberately observes consumed events.
+ * An optional Vertical [runtimePlan] must come from the same appearance snapshot as [appearance].
  */
 @Composable
 internal fun DefaultPlayerPreview(
@@ -59,7 +61,8 @@ internal fun DefaultPlayerPreview(
     appearance: ModernPlayerAppearance,
     layout: DefaultPlayerLayout? = null,
     modifier: Modifier = Modifier,
-    style: ModernPlayerStyle = ModernPlayerDefaults.style()
+    style: ModernPlayerStyle = ModernPlayerDefaults.style(),
+    runtimePlan: DefaultPlayerRuntimePlan? = null
 ) {
     DefaultPlayerPreviewEnvironment {
         BoxWithConstraints(
@@ -81,6 +84,7 @@ internal fun DefaultPlayerPreview(
             DefaultPlayerPresentation(
                 appearance = appearance,
                 layout = layout,
+                runtimePlan = runtimePlan,
                 artwork = {
                     ModernPlayerArtworkSurface(
                         song = data.song,
@@ -92,7 +96,8 @@ internal fun DefaultPlayerPreview(
                     )
                 },
                 metadata = {
-                    ModernPlayerMetadataContent(data.song, data.audioQualityInfo, style, appearance.layout)
+                    ModernPlayerMetadataContent(data.song, data.audioQualityInfo, style, appearance.layout,
+                        runtimePlan = runtimePlan)
                 },
                 utilityActions = {
                     ModernPlayerUtilityActions(onOpenMoreClick = {}, onOpenQueueClick = {}, tint = style.contentColor)
@@ -105,7 +110,9 @@ internal fun DefaultPlayerPreview(
                         waveformSeed = "${data.song.id}|${data.song.filePath}|${data.song.title}",
                         waveformData = data.waveformData,
                         artworkPalette = palette,
-                        style = style
+                        style = style,
+                        showElapsedTime = runtimePlan?.isVisible(DefaultPlayerElement.ELAPSED_TIME) ?: true,
+                        showTotalTime = runtimePlan?.isVisible(DefaultPlayerElement.TOTAL_TIME) ?: true
                     )
                 },
                 controls = {

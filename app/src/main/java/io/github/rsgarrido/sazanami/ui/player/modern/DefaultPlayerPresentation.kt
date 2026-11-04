@@ -19,18 +19,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerRegion
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
 
 /**
- * Shared legacy foreground arrangement. Slots supply visuals and, only in the live adapter,
+ * Shared foreground arrangement with opt-in Vertical planning. Slots supply visuals and, only in the live adapter,
  * endpoint modifiers/callbacks. This function owns no playback, carousel, repository, morph,
  * or live gesture coordinator. Its local scrolling is presentation state only.
  * [layout] is resolved geometry, never persisted customization intent.
  *
- * Keep the existing section order until structural customization is integrated in a later session.
+ * [runtimePlan] opts isolated adapters into Vertical ordering. Production leaves it null; live
+ * structural/morph application is deliberately not connected here. Slots must use the same plan
+ * for child visibility and must not publish custom fixture measurements to a live morph owner.
  * [afterUtilityActions] preserves the existing caller-provided extension; production leaves it empty.
  */
 @Composable
@@ -44,9 +49,19 @@ internal fun DefaultPlayerPresentation(
     utilityActions: @Composable () -> Unit,
     progress: @Composable () -> Unit,
     controls: @Composable () -> Unit,
-    afterUtilityActions: @Composable () -> Unit = {}
+    afterUtilityActions: @Composable () -> Unit = {},
+    runtimePlan: DefaultPlayerRuntimePlan? = null
 ) {
     val arrangement = layout?.arrangement ?: DefaultPlayerArrangement.Vertical
+    require(runtimePlan == null || arrangement == DefaultPlayerArrangement.Vertical &&
+        runtimePlan.arrangement == DefaultPlayerArrangement.Vertical) {
+        "Runtime-plan rendering currently supports Vertical only"
+    }
+    // Until visibility-aware budgets arrive, customized inventories/orders always have a scroll
+    // fallback. The explicit legacy plan keeps the same finite-height flexible distribution.
+    val customFlow = runtimePlan != null && runtimePlan != DefaultPlayerRuntimePlan.from(
+        DefaultPlayerConfigurationSnapshot.fromLegacy(appearance), DefaultPlayerArrangement.Vertical
+    )
     val flexibleGap: @Composable ColumnScope.() -> Unit = {
         when (appearance.layout.density) {
             ModernLayoutDensity.COMPACT -> Spacer(modifier = Modifier.height(16.dp))
@@ -140,25 +155,71 @@ internal fun DefaultPlayerPresentation(
             DefaultPlayerArrangement.Vertical -> {
                 Column(
                     modifier = Modifier.fillMaxSize().then(
-                        if (layout?.scrollVertical == true) Modifier.verticalScroll(scrollState) else Modifier
+                        if (layout?.scrollVertical == true || customFlow) Modifier.verticalScroll(scrollState) else Modifier
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    artwork()
-                    Spacer(Modifier.height(24.dp))
-                    metadata()
-                    utilityActions()
-                    afterUtilityActions()
-                    flexibleGap()
-                    progress()
-                    Spacer(Modifier.height(18.dp))
-                    controls()
-                    Spacer(Modifier.height(20.dp))
+                    if (runtimePlan == null) {
+                        // Unchanged production path, including measurement placeholders and flexible gaps.
+                        artwork()
+                        Spacer(Modifier.height(24.dp))
+                        metadata()
+                        utilityActions()
+                        afterUtilityActions()
+                        flexibleGap()
+                        progress()
+                        Spacer(Modifier.height(18.dp))
+                        controls()
+                        Spacer(Modifier.height(20.dp))
+                    } else {
+                        val sections = runtimePlan.sectionsIn(DefaultPlayerRegion.CONTENT)
+                        sections.forEachIndexed { index, section ->
+                            // Gap and content share a stable sibling key; adjacency changes don't replace
+                            // remembered slot state. Controllers still belong above this dispatcher.
+                            key(section) {
+                                if (index > 0) when (verticalPlayerGap(sections[index - 1], section)) {
+                                    VerticalPlayerGap.NONE -> Unit
+                                    VerticalPlayerGap.ARTWORK_METADATA -> Spacer(Modifier.height(24.dp))
+                                    VerticalPlayerGap.UTILITY_PROGRESS -> flexibleGap()
+                                    VerticalPlayerGap.PROGRESS_CONTROLS -> Spacer(Modifier.height(18.dp))
+                                    VerticalPlayerGap.STANDARD -> Spacer(Modifier.height(
+                                        if (appearance.layout.density == ModernLayoutDensity.COMPACT) 16.dp
+                                        else appearance.layout.density.minimumFlexibleGapDp.dp
+                                    ))
+                                }
+                                when (section) {
+                                    DefaultPlayerSection.ARTWORK -> artwork()
+                                    DefaultPlayerSection.METADATA -> metadata()
+                                    DefaultPlayerSection.UTILITY_ACTIONS -> {
+                                        utilityActions()
+                                        afterUtilityActions()
+                                    }
+                                    DefaultPlayerSection.PROGRESS -> progress()
+                                    DefaultPlayerSection.PLAYBACK_CONTROLS -> controls()
+                                }
+                            }
+                        }
+                        if (sections.lastOrNull() == DefaultPlayerSection.PLAYBACK_CONTROLS) {
+                            Spacer(Modifier.height(20.dp))
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+/** Semantic adjacency only; physical values reuse the legacy renderer's spacing above. */
+internal enum class VerticalPlayerGap { NONE, ARTWORK_METADATA, UTILITY_PROGRESS, PROGRESS_CONTROLS, STANDARD }
+
+internal fun verticalPlayerGap(before: DefaultPlayerSection, after: DefaultPlayerSection): VerticalPlayerGap =
+    when (before to after) {
+        DefaultPlayerSection.ARTWORK to DefaultPlayerSection.METADATA -> VerticalPlayerGap.ARTWORK_METADATA
+        DefaultPlayerSection.METADATA to DefaultPlayerSection.UTILITY_ACTIONS -> VerticalPlayerGap.NONE
+        DefaultPlayerSection.UTILITY_ACTIONS to DefaultPlayerSection.PROGRESS -> VerticalPlayerGap.UTILITY_PROGRESS
+        DefaultPlayerSection.PROGRESS to DefaultPlayerSection.PLAYBACK_CONTROLS -> VerticalPlayerGap.PROGRESS_CONTROLS
+        else -> VerticalPlayerGap.STANDARD
+    }
 
 /** Visual utility row. Eligibility and application actions are supplied by the live caller. */
 @Composable

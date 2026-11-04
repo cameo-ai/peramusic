@@ -52,7 +52,9 @@ internal fun ModernPlayerSeekBar(
     modifier: Modifier = Modifier,
     waveformData: WaveformData? = null,
     artworkPalette: ModernArtworkPalette? = null,
-    style: ModernPlayerStyle
+    style: ModernPlayerStyle,
+    showElapsedTime: Boolean = true,
+    showTotalTime: Boolean = true
 ) {
     ModernPlayerSeekBarContent(
         currentPosition = currentPosition,
@@ -63,6 +65,8 @@ internal fun ModernPlayerSeekBar(
         waveformData = waveformData,
         artworkPalette = artworkPalette,
         style = style,
+        showElapsedTime = showElapsedTime,
+        showTotalTime = showTotalTime,
         inputFactory = { position, length -> rememberLiveModernSeekbarInput(position, length, onSeekChange) }
     )
 }
@@ -78,6 +82,8 @@ internal fun ModernPlayerSeekBarContent(
     waveformData: WaveformData? = null,
     artworkPalette: ModernArtworkPalette? = null,
     style: ModernPlayerStyle,
+    showElapsedTime: Boolean = true,
+    showTotalTime: Boolean = true,
     inputFactory: @Composable (Int, Int) -> ModernSeekbarInput = { position, length ->
         rememberReadOnlyModernSeekbarInput(position, length)
     }
@@ -294,17 +300,21 @@ internal fun ModernPlayerSeekBarContent(
         }
     }
 
-    Row(
+    if (showElapsedTime || showTotalTime) Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = when {
+            showElapsedTime && showTotalTime -> Arrangement.SpaceBetween
+            showElapsedTime -> Arrangement.Start
+            else -> Arrangement.End
+        }
     ) {
-        Text(
+        if (showElapsedTime) Text(
             text = formatDuration(values.displayPosition),
             style = MaterialTheme.typography.bodySmall,
             color = style.timeColor
         )
 
-        Text(
+        if (showTotalTime) Text(
             text = formatDuration(values.displayDuration),
             style = MaterialTheme.typography.bodySmall,
             color = style.timeColor

@@ -32,6 +32,11 @@ import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.player.audioquality.AudioQualityInfo
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerElement
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerLayoutRequest
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSectionRequest
+import io.github.rsgarrido.sazanami.player.customization.normalizeDefaultPlayerLayout
 import io.github.rsgarrido.sazanami.ui.formatDuration
 import io.github.rsgarrido.sazanami.ui.player.PlayerBoundsMeasurement
 import io.github.rsgarrido.sazanami.ui.player.PlayerEndpointBounds
@@ -225,4 +230,47 @@ class DefaultPlayerPreviewIsolationTest {
 
     private fun song() = Song(1, "Preview title", "Preview artist", "Preview album", 1, 180_000,
         Uri.parse("content://preview/1"), "/preview/1.flac", "/preview", null)
+
+    @Test
+    fun customVerticalPreviewReordersAndHidesWithoutRetiringAnActiveSiblingSeek() {
+        val hidden = mutableStateOf(emptyList<String>())
+        val visible = mutableStateOf(true)
+        val commits = mutableListOf<Int>()
+        val publications = mutableListOf<Int?>()
+        val environment = DirectSeekGestureEnvironment({ DirectScrubAuthority(true, 1, 0, true) }) { publications += it }
+        val live = DirectSeekGestureControl(environment) { commits += it }
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalDensity provides Density(0.5f),
+                    LocalDirectSeekGestureEnvironment provides environment) {
+                    if (visible.value) {
+                        val snapshot = DefaultPlayerConfigurationSnapshot(ModernPlayerAppearance.Default,
+                            normalizeDefaultPlayerLayout(DefaultPlayerLayoutRequest(
+                                sections = DefaultPlayerSection.entries.reversed().map { DefaultPlayerSectionRequest(it.id) },
+                                hiddenElementIds = hidden.value)).configuration)
+                        Box(Modifier.requiredSize(412.dp, 850.dp).testTag("custom-preview")) {
+                            DefaultPlayerPreview(DefaultPlayerPreviewData(song(), 20_000, 180_000),
+                                snapshot.appearance, runtimePlan = DefaultPlayerRuntimePlan.from(snapshot,
+                                    DefaultPlayerArrangement.Vertical))
+                        }
+                    }
+                }
+            }
+        }
+        val before = compose.runOnIdle {
+            live.beginDirectTouch(); live.sampleDirectTouch(45_000); publications.toList()
+        }
+        compose.runOnIdle { hidden.value = DefaultPlayerElement.entries.map { it.id } }
+        compose.onNodeWithTag("custom-preview").performTouchInput { click(center); swipeUp() }
+        compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag("custom-preview"))).assertCountEquals(0)
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).assertCountEquals(0)
+        compose.runOnIdle { visible.value = false }
+        compose.runOnIdle {
+            assertEquals(before, publications)
+            assertTrue(commits.isEmpty())
+            live.completeDirectTouch()
+            assertEquals(listOf(45_000), commits)
+            live.dispose()
+        }
+    }
 }

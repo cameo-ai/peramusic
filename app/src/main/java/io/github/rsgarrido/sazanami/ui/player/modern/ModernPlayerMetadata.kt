@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
 import io.github.rsgarrido.sazanami.R
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.player.audioquality.AudioQualityInfo
 import io.github.rsgarrido.sazanami.player.audioquality.AudioQualityRepository
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerElement
 
 @Composable
 internal fun ModernPlayerMetadataCarousel(
@@ -55,13 +58,16 @@ internal fun ModernPlayerMetadataCarousel(
     expandedContentAlpha: Float = 1f,
     loadExpandedMetadata: Boolean = true,
     unclippedDestinationBounds: Boolean = false,
-    measurementIdentity: Any? = null
+    measurementIdentity: Any? = null,
+    runtimePlan: DefaultPlayerRuntimePlan? = null
 ) {
+    val metadataVisibility = runtimePlan?.metadataVisibility ?: DefaultMorphMetadataVisibility()
     var pageWidthPx by remember { mutableFloatStateOf(1f) }
-    var stableAnchorBounds by remember(measurementIdentity) { mutableStateOf<Rect?>(null) }
-    var persistentContentSize by remember(measurementIdentity) { mutableStateOf(IntSize.Zero) }
+    var stableAnchorBounds by remember(measurementIdentity, metadataVisibility) { mutableStateOf<Rect?>(null) }
+    var persistentContentSize by remember(measurementIdentity, metadataVisibility) { mutableStateOf(IntSize.Zero) }
 
     fun publishStableDestination() {
+        if (!metadataVisibility.hasDestination) return
         resolveStableMetadataDestination(
             anchorBounds = stableAnchorBounds,
             persistentContentSize = persistentContentSize
@@ -139,7 +145,8 @@ internal fun ModernPlayerMetadataCarousel(
                             carouselState.offsetX == 0f
                         ) onOpenArtistClick else null,
                         expandedContentAlpha = expandedContentAlpha,
-                        loadExpandedMetadata = loadExpandedMetadata
+                        loadExpandedMetadata = loadExpandedMetadata,
+                        runtimePlan = runtimePlan
                     )
                 }
             }
@@ -159,7 +166,8 @@ private fun ModernPlayerMetadataPage(
     onOpenArtistClick: (() -> Unit)?,
     onTrackInfoClick: (() -> Unit)?,
     expandedContentAlpha: Float,
-    loadExpandedMetadata: Boolean
+    loadExpandedMetadata: Boolean,
+    runtimePlan: DefaultPlayerRuntimePlan?
 ) {
     var audioQualityInfo by remember(song.id, song.filePath) {
         mutableStateOf<AudioQualityInfo?>(null)
@@ -190,11 +198,16 @@ private fun ModernPlayerMetadataPage(
         onOpenAlbumClick = onOpenAlbumClick,
         onOpenArtistClick = onOpenArtistClick,
         onTrackInfoClick = onTrackInfoClick,
-        expandedContentAlpha = expandedContentAlpha
+        expandedContentAlpha = expandedContentAlpha,
+        runtimePlan = runtimePlan
     )
 }
 
-/** Visual metadata/badge assembly. Loading and carousel ownership stay in the live page above. */
+/**
+ * Visual metadata/badge assembly. Loading and carousel ownership stay in the live page above.
+ * An opt-in [runtimePlan] supplies text visibility; [layoutAppearance] from that same snapshot
+ * remains the badge authority. Null preserves the production inventory and loading geometry.
+ */
 @Composable
 internal fun ModernPlayerMetadataContent(
     song: Song,
@@ -206,10 +219,20 @@ internal fun ModernPlayerMetadataContent(
     onOpenAlbumClick: (() -> Unit)? = null,
     onOpenArtistClick: (() -> Unit)? = null,
     onTrackInfoClick: (() -> Unit)? = null,
-    expandedContentAlpha: Float = 1f
+    expandedContentAlpha: Float = 1f,
+    runtimePlan: DefaultPlayerRuntimePlan? = null
 ) {
+    val metadataVisibility = runtimePlan?.metadataVisibility ?: DefaultMorphMetadataVisibility()
+    val showAlbum = runtimePlan?.isVisible(DefaultPlayerElement.ALBUM) ?: true
+    val hasText = metadataVisibility.hasDestination || showAlbum
+    if (!hasText && !layoutAppearance.showAudioQualityBadge) return
+    // Preserve legacy badge loading/padding when the original text inventory is unchanged.
+    // Partial metadata reserves a badge line even while loading, without leading top padding
+    // for a badge-only section. Data arrival doesn't choose section presence or arrangement.
+    val partialMetadata = !metadataVisibility.title || !metadataVisibility.artist || !showAlbum
+    val badgeHeight = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() } + 10.dp
     Column(modifier = Modifier.fillMaxWidth()) {
-        ModernPlayerMetadata(
+        if (hasText) ModernPlayerMetadata(
             currentSong = song,
             style = style,
             alignment = layoutAppearance.metadataAlignment,
@@ -217,24 +240,31 @@ internal fun ModernPlayerMetadataContent(
             hidePersistentContent = hidePersistentContent,
             onOpenAlbumClick = onOpenAlbumClick,
             onOpenArtistClick = onOpenArtistClick,
-            expandedContentAlpha = expandedContentAlpha
+            expandedContentAlpha = expandedContentAlpha,
+            visibility = metadataVisibility,
+            showAlbum = showAlbum
         )
 
         if (layoutAppearance.showAudioQualityBadge) {
-            ModernPlayerAudioQualityBadge(
+            val badgeModifier = Modifier
+                .align(
+                    if (layoutAppearance.metadataAlignment == ModernMetadataAlignment.CENTER) {
+                        Alignment.CenterHorizontally
+                    } else {
+                        Alignment.Start
+                    }
+                )
+                .padding(top = if (hasText) 12.dp else 0.dp)
+                .graphicsLayer { alpha = expandedContentAlpha }
+            if (partialMetadata) {
+                Box(modifier = badgeModifier.heightIn(min = badgeHeight)) {
+                    ModernPlayerAudioQualityBadge(audioQualityInfo, style, onTrackInfoClick = onTrackInfoClick)
+                }
+            } else ModernPlayerAudioQualityBadge(
                 audioQualityInfo = audioQualityInfo,
                 style = style,
                 onTrackInfoClick = onTrackInfoClick,
-                modifier = Modifier
-                    .align(
-                        if (layoutAppearance.metadataAlignment == ModernMetadataAlignment.CENTER) {
-                            Alignment.CenterHorizontally
-                        } else {
-                            Alignment.Start
-                        }
-                    )
-                    .padding(top = 12.dp)
-                    .graphicsLayer { alpha = expandedContentAlpha }
+                modifier = badgeModifier
             )
         }
     }
@@ -249,8 +279,11 @@ internal fun ModernPlayerMetadata(
     hidePersistentContent: Boolean = false,
     onOpenAlbumClick: (() -> Unit)? = null,
     onOpenArtistClick: (() -> Unit)? = null,
-    expandedContentAlpha: Float = 1f
+    expandedContentAlpha: Float = 1f,
+    visibility: DefaultMorphMetadataVisibility = DefaultMorphMetadataVisibility(),
+    showAlbum: Boolean = true
 ) {
+    if (!visibility.hasDestination && !showAlbum) return
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (alignment == ModernMetadataAlignment.CENTER) {
@@ -259,13 +292,13 @@ internal fun ModernPlayerMetadata(
             Alignment.Start
         }
     ) {
-        Column(
+        if (visibility.hasDestination) Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .onSizeChanged(onPersistentContentSizeChanged)
                 .hiddenFromDefaultMorph(hidePersistentContent)
         ) {
-            Text(
+            if (visibility.title) Text(
             text = currentSong.title.ifBlank { stringResource(R.string.player_unknown_title) },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
@@ -275,9 +308,9 @@ internal fun ModernPlayerMetadata(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            if (visibility.title && visibility.artist) Spacer(modifier = Modifier.height(6.dp))
 
-            Text(
+            if (visibility.artist) Text(
             text = currentSong.artist.ifBlank { stringResource(R.string.player_unknown_artist) },
                 style = MaterialTheme.typography.titleMedium,
                 color = style.secondaryContentColor,
@@ -293,9 +326,9 @@ internal fun ModernPlayerMetadata(
             )
         }
 
-        Spacer(modifier = Modifier.height(3.dp))
+        if (showAlbum && visibility.hasDestination) Spacer(modifier = Modifier.height(3.dp))
 
-        Text(
+        if (showAlbum) Text(
             text = currentSong.album.ifBlank { stringResource(R.string.player_unknown_album) },
             style = MaterialTheme.typography.bodyMedium,
             color = style.tertiaryContentColor,
