@@ -53,6 +53,7 @@ import androidx.compose.ui.text.lerp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.layout
 import kotlin.math.roundToInt
 
 data class DefaultPlayerMorphVisualState(
@@ -179,26 +180,34 @@ internal fun DefaultPlayerMorph(
                 shape = foregroundClip ?: RectangleShape
                 clip = foregroundClip != null
             }) {
-                DefaultMorphArtwork(
+                val artworkAlpha = defaultMorphSourceAlpha(geometry.artworkHasDestination, safeProgress)
+                if (artworkAlpha > 0f) DefaultMorphArtwork(
                     carouselPresentation = carouselPresentation,
                     transitionStyle = artworkTransitionStyle,
                     bounds = geometry.artwork,
-                    progress = safeProgress,
+                    progress = if (geometry.artworkHasDestination) safeProgress else 0f,
                     style = style,
                     appearance = appearance.artwork,
                     expandedArtworkRequestSizePx = expandedArtworkRequestSizePx,
-                    gestureModifier = artworkGestureModifier,
-                    onViewArtwork = onViewArtwork
+                    gestureModifier = if (geometry.artworkHasDestination) artworkGestureModifier else Modifier,
+                    onViewArtwork = onViewArtwork.takeIf { geometry.artworkHasDestination },
+                    contentAlpha = artworkAlpha,
+                    sourceOnly = !geometry.artworkHasDestination
                 )
-                DefaultMorphTitleArtist(
+                val metadataHasDestination = geometry.metadataVisibility.hasDestination
+                val metadataAlpha = defaultMorphSourceAlpha(metadataHasDestination, safeProgress)
+                if (metadataAlpha > 0f) DefaultMorphTitleArtist(
                     carouselPresentation = carouselPresentation,
                     transitionStyle = artworkTransitionStyle,
                     bounds = geometry.text,
-                    progress = safeProgress,
+                    progress = if (metadataHasDestination) safeProgress else 0f,
                     style = style,
                     layoutAppearance = appearance.layout,
-                    onOpenArtistClick = onOpenArtistClick,
-                    gestureModifier = metadataGestureModifier
+                    onOpenArtistClick = onOpenArtistClick.takeIf { metadataHasDestination },
+                    gestureModifier = if (metadataHasDestination) metadataGestureModifier else Modifier,
+                    visibility = if (metadataHasDestination) geometry.metadataVisibility else DefaultMorphMetadataVisibility(),
+                    contentAlpha = metadataAlpha,
+                    sourceOnly = !metadataHasDestination
                 )
                 DefaultMorphPlayPause(
                     isPlaying = isPlaying,
@@ -224,7 +233,9 @@ private fun DefaultMorphArtwork(
     appearance: ModernArtworkAppearance,
     expandedArtworkRequestSizePx: Int?,
     gestureModifier: Modifier,
-    onViewArtwork: ((Song) -> Unit)?
+    onViewArtwork: ((Song) -> Unit)?,
+    contentAlpha: Float = 1f,
+    sourceOnly: Boolean = false
 ) {
     val density = LocalDensity.current
     val clippingPolicy = modernArtworkTransitionClippingPolicy()
@@ -232,7 +243,9 @@ private fun DefaultMorphArtwork(
         modifier = Modifier
             .placeInHostBounds(bounds)
             .then(gestureModifier)
+            .suppressDefaultMorphSemantics(sourceOnly && contentAlpha < 1f)
             .graphicsLayer {
+                alpha = contentAlpha
                 clip = clippingPolicy.clipTransitionViewportToRestingBounds
             }
     ) {
@@ -262,7 +275,10 @@ private fun DefaultMorphTitleArtist(
     style: ModernPlayerStyle,
     layoutAppearance: ModernLayoutAppearance,
     onOpenArtistClick: (() -> Unit)?,
-    gestureModifier: Modifier
+    gestureModifier: Modifier,
+    visibility: DefaultMorphMetadataVisibility = DefaultMorphMetadataVisibility(),
+    contentAlpha: Float = 1f,
+    sourceOnly: Boolean = false
 ) {
     val useCenteredAlignment =
         layoutAppearance.metadataAlignment == ModernMetadataAlignment.CENTER && progress >= 0.72f
@@ -277,7 +293,9 @@ private fun DefaultMorphTitleArtist(
         progress
     )
     Box(
-        modifier = Modifier.placeInHostBounds(bounds),
+        modifier = Modifier.placeInHostBounds(bounds)
+            .then(if (contentAlpha != 1f) Modifier.graphicsLayer { alpha = contentAlpha } else Modifier)
+            .suppressDefaultMorphSemantics(sourceOnly && contentAlpha < 1f),
         contentAlignment = if (useCenteredAlignment) Alignment.TopCenter else Alignment.TopStart
     ) {
         carouselPresentation.songs.items().forEach { item ->
@@ -319,7 +337,9 @@ private fun DefaultMorphTitleArtist(
                         Alignment.Start
                     }
                 ) {
-                    Text(
+                    val titleAlpha = defaultMorphSourceAlpha(visibility.title, progress)
+                    val artistAlpha = defaultMorphSourceAlpha(visibility.artist, progress)
+                    if (titleAlpha > 0f) Text(
                 text = item.song.title.ifBlank { stringResource(R.string.player_unknown_title) },
                         style = titleStyle,
                         color = lerpColor(
@@ -330,9 +350,13 @@ private fun DefaultMorphTitleArtist(
                         maxLines = if (progress < 0.55f) 1 else 2,
                         textAlign = if (useCenteredAlignment) TextAlign.Center else TextAlign.Start,
                         modifier = Modifier.fillMaxWidth()
+                            .fadeMetadataChild(titleAlpha)
+                            .suppressDefaultMorphSemantics(!visibility.title && progress > 0f)
                     )
-                    Spacer(modifier = Modifier.height((6f * progress).dp))
-                    Text(
+                    if (titleAlpha > 0f && artistAlpha > 0f) Spacer(
+                        modifier = Modifier.height((6f * progress * minOf(titleAlpha, artistAlpha)).dp)
+                    )
+                    if (artistAlpha > 0f) Text(
                 text = item.song.artist.ifBlank { stringResource(R.string.player_unknown_artist) },
                         style = artistStyle,
                         color = lerpColor(
@@ -342,9 +366,12 @@ private fun DefaultMorphTitleArtist(
                         ),
                         maxLines = 1,
                         textAlign = if (useCenteredAlignment) TextAlign.Center else TextAlign.Start,
-                        modifier = Modifier.artistNavigationClick(
+                        modifier = Modifier
+                            .fadeMetadataChild(artistAlpha)
+                            .suppressDefaultMorphSemantics(!visibility.artist && progress > 0f)
+                            .artistNavigationClick(
                             onOpenArtistClick.takeIf {
-                                item.isCurrent && progress == 1f &&
+                                visibility.artist && item.isCurrent && progress == 1f &&
                                         carouselPresentation.state.offsetX == 0f
                             }
                         )
@@ -441,6 +468,16 @@ private fun DefaultMorphPlayPause(
         }
     }
 }
+
+// Keep the combined group continuous when only one destination child survives. Its fading
+// sibling's occupied height and gap approach zero before it leaves composition at progress 1.
+// The ordinary two-child path adds no modifiers and retains its original measurements.
+private fun Modifier.fadeMetadataChild(fraction: Float): Modifier =
+    if (fraction == 1f) this else graphicsLayer { alpha = fraction; clip = true }
+        .layout { measurable, constraints ->
+            val child = measurable.measure(constraints)
+            layout(child.width, (child.height * fraction).roundToInt()) { child.place(0, 0) }
+        }
 
 internal fun Modifier.hiddenFromDefaultMorph(hidden: Boolean): Modifier =
     if (!hidden) {

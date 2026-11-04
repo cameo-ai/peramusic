@@ -54,11 +54,12 @@ internal fun ModernPlayerMetadataCarousel(
     onTrackInfoClick: (() -> Unit)? = null,
     expandedContentAlpha: Float = 1f,
     loadExpandedMetadata: Boolean = true,
-    unclippedDestinationBounds: Boolean = false
+    unclippedDestinationBounds: Boolean = false,
+    measurementIdentity: Any? = null
 ) {
     var pageWidthPx by remember { mutableFloatStateOf(1f) }
-    var stableAnchorBounds by remember { mutableStateOf<Rect?>(null) }
-    var persistentContentSize by remember { mutableStateOf(IntSize.Zero) }
+    var stableAnchorBounds by remember(measurementIdentity) { mutableStateOf<Rect?>(null) }
+    var persistentContentSize by remember(measurementIdentity) { mutableStateOf(IntSize.Zero) }
 
     fun publishStableDestination() {
         resolveStableMetadataDestination(

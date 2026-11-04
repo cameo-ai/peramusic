@@ -114,6 +114,7 @@ internal fun ModernExpandedPlayer(
     var containerHeightPx by remember { mutableFloatStateOf(1f) }
     val dragProgress = 1f - playerMorphState.progress
     val morphOwnsPersistentContent = defaultMorphVisualState?.isReady == true
+    val expandedMeasurements = defaultMorphBounds?.expandedMeasurements()
 
     BoxWithConstraints(
         modifier = modifier
@@ -192,7 +193,7 @@ internal fun ModernExpandedPlayer(
                     appearance = appearance.artwork,
                     modifier = Modifier
                         .onGloballyPositioned { coordinates ->
-                            defaultMorphBounds?.updateExpandedArtwork(
+                            expandedMeasurements?.artwork(
                                 coordinates.defaultPlayerDestinationBounds(defaultPlayerLayout?.scrollVertical == true)
                             )
                         }
@@ -215,9 +216,10 @@ internal fun ModernExpandedPlayer(
                     style = style,
                     layoutAppearance = appearance.layout,
                     unclippedDestinationBounds = defaultPlayerLayout?.scrollVertical == true,
+                    measurementIdentity = expandedMeasurements?.identity,
                     modifier = Modifier.fillMaxWidth(),
                     onPersistentContentBoundsChanged = { bounds ->
-                        defaultMorphBounds?.updateExpandedText(bounds)
+                        expandedMeasurements?.metadata(bounds)
                     },
                     hidePersistentContent = morphOwnsPersistentContent,
                     onOpenAlbumClick = onOpenAlbumClick,
@@ -317,7 +319,7 @@ internal fun ModernExpandedPlayer(
                     ),
                     primaryControlModifier = Modifier
                         .onGloballyPositioned { coordinates ->
-                            defaultMorphBounds?.updateExpandedPlayPause(
+                            expandedMeasurements?.playPause(
                                 coordinates.defaultPlayerDestinationBounds(defaultPlayerLayout?.scrollVertical == true)
                             )
                         }

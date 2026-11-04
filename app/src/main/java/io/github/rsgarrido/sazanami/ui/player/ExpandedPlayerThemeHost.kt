@@ -382,6 +382,13 @@ fun ExpandedPlayerThemeHost(
                             onPreviousClick = onPreviousClick,
                             onNextClick = onNextClick
                         )
+                    // Without expanded artwork, metadata motion uses the measured host width.
+                    // Visible artwork retains its existing placeholder-owned width updates.
+                    androidx.compose.runtime.SideEffect {
+                        geometry?.carouselFallbackWidthPx?.let { width ->
+                            carouselPresentation.state.updateArtworkWidth(width.roundToInt().coerceAtLeast(1))
+                        }
+                    }
                     val artistAvailable = remember(currentSong, songs) {
                         resolveNowPlayingArtistName(currentSong, songs) != null
                     }
