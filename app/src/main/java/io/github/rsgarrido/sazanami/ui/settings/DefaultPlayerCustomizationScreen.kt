@@ -71,12 +71,13 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerControls
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerControlsContent
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreviewEnvironment
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerFramedAlbumImage
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerBackground
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerDefaults
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerSeekBar
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerSeekBarContent
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernQueueHubButton
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarColorMode
@@ -474,6 +475,18 @@ internal fun ModernPlayerAppearancePreview(
     previewSong: Song?,
     modifier: Modifier = Modifier
 ) {
+    // Preserve this compact preview's established presentation until the editor replacement.
+    DefaultPlayerPreviewEnvironment {
+        ModernPlayerAppearancePreviewContent(appearance, previewSong, modifier)
+    }
+}
+
+@Composable
+private fun ModernPlayerAppearancePreviewContent(
+    appearance: ModernPlayerAppearance,
+    previewSong: Song?,
+    modifier: Modifier
+) {
     val style = ModernPlayerDefaults.style()
     val artworkPalette = rememberModernArtworkPalette(previewSong, style.accentColor)
     val artworkSize = when (appearance.artwork.size) {
@@ -604,10 +617,9 @@ internal fun ModernPlayerAppearancePreview(
                         }
                     )
                 )
-                ModernPlayerSeekBar(
+                ModernPlayerSeekBarContent(
                     currentPosition = 74_000,
                     duration = 214_000,
-                    onSeekChange = {},
                     appearance = appearance.seekbar,
                     waveformSeed = previewSong?.let {
                         "${it.id}|${it.filePath}|${it.title}"
@@ -623,7 +635,7 @@ internal fun ModernPlayerAppearancePreview(
                         size = appearance.controls.size,
                         availableWidthDp = maxWidth.value
                     )
-                    ModernPlayerControls(
+                    ModernPlayerControlsContent(
                         isPlaying = true,
                         isShuffleEnabled = false,
                         repeatMode = RepeatMode.OFF,

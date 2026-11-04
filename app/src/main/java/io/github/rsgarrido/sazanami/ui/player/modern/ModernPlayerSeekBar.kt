@@ -13,20 +13,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -40,12 +36,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
-import io.github.rsgarrido.sazanami.ui.state.rememberDirectSeekGestureControl
 import io.github.rsgarrido.sazanami.player.waveform.WaveformData
 import io.github.rsgarrido.sazanami.player.waveform.mapWaveformAmplitudes
 import io.github.rsgarrido.sazanami.ui.formatDuration
@@ -62,6 +53,34 @@ internal fun ModernPlayerSeekBar(
     waveformData: WaveformData? = null,
     artworkPalette: ModernArtworkPalette? = null,
     style: ModernPlayerStyle
+) {
+    ModernPlayerSeekBarContent(
+        currentPosition = currentPosition,
+        duration = duration,
+        appearance = appearance,
+        waveformSeed = waveformSeed,
+        modifier = modifier,
+        waveformData = waveformData,
+        artworkPalette = artworkPalette,
+        style = style,
+        inputFactory = { position, length -> rememberLiveModernSeekbarInput(position, length, onSeekChange) }
+    )
+}
+
+/** Shared track/timing visuals. Display-only input is the default; the live adapter opts in above. */
+@Composable
+internal fun ModernPlayerSeekBarContent(
+    currentPosition: Int,
+    duration: Int,
+    appearance: ModernSeekbarAppearance,
+    waveformSeed: String,
+    modifier: Modifier = Modifier,
+    waveformData: WaveformData? = null,
+    artworkPalette: ModernArtworkPalette? = null,
+    style: ModernPlayerStyle,
+    inputFactory: @Composable (Int, Int) -> ModernSeekbarInput = { position, length ->
+        rememberReadOnlyModernSeekbarInput(position, length)
+    }
 ) {
     val values = resolveModernSeekbarValues(
         currentPosition = currentPosition,
@@ -82,7 +101,7 @@ internal fun ModernPlayerSeekBar(
         ModernSeekbarStyle.CLASSIC_BAR -> ClassicSeekbar(
             safePosition = values.sliderPosition,
             safeDuration = values.sliderDuration,
-            onSeekChange = onSeekChange,
+            inputFactory = inputFactory,
             activeColor = activeColorTarget,
             style = style
         )
@@ -90,7 +109,7 @@ internal fun ModernPlayerSeekBar(
         ModernSeekbarStyle.SLIM_LINE -> VisualSeekbar(
             safePosition = values.sliderPosition,
             safeDuration = values.sliderDuration,
-            onSeekChange = onSeekChange,
+            inputFactory = inputFactory,
             thumbSize = 8.dp,
             thumbColor = activeColorTarget
         ) { sliderProgress ->
@@ -105,7 +124,7 @@ internal fun ModernPlayerSeekBar(
         ModernSeekbarStyle.THICK_CAPSULE -> VisualSeekbar(
             safePosition = values.sliderPosition,
             safeDuration = values.sliderDuration,
-            onSeekChange = onSeekChange,
+            inputFactory = inputFactory,
             thumbSize = 20.dp,
             thumbColor = activeColorTarget
         ) { sliderProgress ->
@@ -120,7 +139,7 @@ internal fun ModernPlayerSeekBar(
         ModernSeekbarStyle.SEGMENTED -> VisualSeekbar(
             safePosition = values.sliderPosition,
             safeDuration = values.sliderDuration,
-            onSeekChange = onSeekChange,
+            inputFactory = inputFactory,
             thumbSize = 1.dp,
             thumbColor = Color.Transparent
         ) { sliderProgress ->
@@ -145,7 +164,7 @@ internal fun ModernPlayerSeekBar(
             VisualSeekbar(
                 safePosition = values.sliderPosition,
                 safeDuration = values.sliderDuration,
-                onSeekChange = onSeekChange,
+                inputFactory = inputFactory,
                 thumbSize = 1.dp,
                 thumbColor = Color.Transparent
             ) { sliderProgress ->
@@ -174,7 +193,7 @@ internal fun ModernPlayerSeekBar(
             VisualSeekbar(
                 safePosition = values.sliderPosition,
                 safeDuration = values.sliderDuration,
-                onSeekChange = onSeekChange,
+                inputFactory = inputFactory,
                 thumbSize = 1.dp,
                 thumbColor = Color.Transparent
             ) { sliderProgress ->
@@ -203,7 +222,7 @@ internal fun ModernPlayerSeekBar(
             VisualSeekbar(
                 safePosition = values.sliderPosition,
                 safeDuration = values.sliderDuration,
-                onSeekChange = onSeekChange,
+                inputFactory = inputFactory,
                 thumbSize = 1.dp,
                 thumbColor = Color.Transparent
             ) { sliderProgress ->
@@ -232,7 +251,7 @@ internal fun ModernPlayerSeekBar(
             VisualSeekbar(
                 safePosition = values.sliderPosition,
                 safeDuration = values.sliderDuration,
-                onSeekChange = onSeekChange,
+                inputFactory = inputFactory,
                 thumbSize = 1.dp,
                 thumbColor = Color.Transparent
             ) { sliderProgress ->
@@ -260,7 +279,7 @@ internal fun ModernPlayerSeekBar(
             VisualSeekbar(
                 safePosition = values.sliderPosition,
                 safeDuration = values.sliderDuration,
-                onSeekChange = onSeekChange,
+                inputFactory = inputFactory,
                 thumbSize = 1.dp,
                 thumbColor = Color.Transparent
             ) { sliderProgress ->
@@ -382,31 +401,22 @@ private fun rememberAnimatedModernSeekbarColor(
 private fun ClassicSeekbar(
     safePosition: Int,
     safeDuration: Int,
-    onSeekChange: (Int) -> Unit,
+    inputFactory: @Composable (Int, Int) -> ModernSeekbarInput,
     activeColor: Color,
     style: ModernPlayerStyle
 ) {
-    val gesture=rememberDirectSeekGestureControl(onSeekChange)
-    gesture.sliderDuration=safeDuration
-    var thumbWidth by remember {mutableIntStateOf(0)}
-    val reverse=LocalLayoutDirection.current==LayoutDirection.Rtl
-    val sliderState=remember(safeDuration) {SliderState(safePosition.toFloat(),valueRange=0f..safeDuration.toFloat())}
-    sliderState.value=safePosition.toFloat()
-    sliderState.onValueChange={gesture.change(it.toInt())}
-    sliderState.onValueChangeFinished = gesture::finish
-    val interactions=remember(gesture,sliderState) {gesture.interactions(MutableInteractionSource()) {sliderState.isDragging}}
+    val input = inputFactory(safePosition, safeDuration)
     val animatedActiveColor = rememberAnimatedModernSeekbarColor(
         activeColor,
         "modernClassicSeekbarColor"
     )
     val colors=SliderDefaults.colors(thumbColor=animatedActiveColor.value,activeTrackColor=animatedActiveColor.value,inactiveTrackColor=style.inactiveTrackColor)
     Slider(
-        state = sliderState,
-        interactionSource = interactions,
+        state = input.state,
+        interactionSource = input.interactions,
         colors = colors,
-        thumb = {SliderDefaults.Thumb(interactionSource=interactions,colors=colors,modifier=Modifier.onSizeChanged {thumbWidth=it.width})},
-        modifier = Modifier.fillMaxWidth().then(gesture.sliderPointerModifier({thumbWidth},reverse)).then(gesture.keyboardModifier())
-            .semantics {setProgress {gesture.immediate(it.coerceIn(0f,safeDuration.toFloat()).toInt());true}}
+        thumb = {SliderDefaults.Thumb(interactionSource=input.interactions,colors=colors,modifier=Modifier.onSizeChanged {input.onThumbWidthChanged(it.width)})},
+        modifier = input.modifier
     )
 }
 
@@ -415,40 +425,31 @@ private fun ClassicSeekbar(
 private fun VisualSeekbar(
     safePosition: Int,
     safeDuration: Int,
-    onSeekChange: (Int) -> Unit,
+    inputFactory: @Composable (Int, Int) -> ModernSeekbarInput,
     thumbSize: Dp,
     thumbColor: Color,
     track: @Composable (Float) -> Unit
 ) {
-    val gesture=rememberDirectSeekGestureControl(onSeekChange)
-    gesture.sliderDuration=safeDuration
-    var thumbWidth by remember {mutableIntStateOf(0)}
-    val reverse=LocalLayoutDirection.current==LayoutDirection.Rtl
-    val sliderState=remember(safeDuration) {SliderState(safePosition.toFloat(),valueRange=0f..safeDuration.toFloat())}
-    sliderState.value=safePosition.toFloat()
-    sliderState.onValueChange={gesture.change(it.toInt())}
-    sliderState.onValueChangeFinished = gesture::finish
-    val interactions=remember(gesture,sliderState) {gesture.interactions(MutableInteractionSource()) {sliderState.isDragging}}
+    val input = inputFactory(safePosition, safeDuration)
     val animatedThumbColor = rememberAnimatedModernSeekbarColor(
         thumbColor,
         "modernVisualSeekbarThumbColor"
     )
     Slider(
-        state = sliderState,
-        interactionSource = interactions,
+        state = input.state,
+        interactionSource = input.interactions,
         thumb = {
             Box(
                 modifier = Modifier
                     .size(thumbSize)
-                    .onSizeChanged {thumbWidth=it.width}
+                    .onSizeChanged {input.onThumbWidthChanged(it.width)}
                     .background(animatedThumbColor.value, CircleShape)
             )
         },
         track = { sliderState ->
             track((sliderState.value / safeDuration).coerceIn(0f, 1f))
         },
-        modifier = Modifier.fillMaxWidth().then(gesture.sliderPointerModifier({thumbWidth},reverse)).then(gesture.keyboardModifier())
-            .semantics {setProgress {gesture.immediate(it.coerceIn(0f,safeDuration.toFloat()).toInt());true}}
+        modifier = input.modifier
     )
 }
 

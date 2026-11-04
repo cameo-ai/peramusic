@@ -149,6 +149,7 @@ import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerInsets
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
@@ -3128,6 +3129,41 @@ class MusicPlayerPresentationTest {
             assertEquals(DefaultPlayerArrangement.Balanced, fixture.resolvedPlayerLayout!!.arrangement)
             assertEquals(listOf(90_000), fixture.seeks)
             assertEquals(listOf("play-pause", "queue", "more", "shuffle", "repeat", "next"), fixture.calls)
+        }
+    }
+
+    @Test
+    fun sharedPresentationRetainsSingleMorphOwnersAndCompleteDestinationsAcrossRecipes() {
+        val fixture = tabletFixture().apply { observeDefaultMorphGeometry = true }
+        composeRule.setContent { fixture.Content() }
+        assertExpandedGeometry(fixture)
+        val morph = fixture.morph
+        val lyrics = fixture.lyrics
+        val endpoints = fixture.endpoints
+        val carousel = rememberedCarouselState(fixture.playerComposition)
+        val originalSong = fixture.current.value
+        for (preset in ModernAppearancePreset.entries) {
+            for (landscape in ModernLandscapeLayout.entries) {
+                composeRule.runOnIdle {
+                    fixture.appearance.value = preset.appearance()
+                    fixture.landscapeLayout.value = landscape
+                }
+                assertExpandedGeometry(fixture, if (landscape == ModernLandscapeLayout.WIDE_WAVEFORM)
+                    DefaultPlayerArrangement.WideWaveform else DefaultPlayerArrangement.Balanced)
+                composeRule.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(1)
+                composeRule.onAllNodesWithContentDescription(text(R.string.player_play)).assertCountEquals(1)
+                composeRule.onAllNodes(hasText(originalSong!!.title)).assertCountEquals(1)
+                composeRule.runOnIdle {
+                    assertSame(morph, fixture.morph)
+                    assertSame(lyrics, fixture.lyrics)
+                    assertSame(endpoints, fixture.endpoints)
+                    assertSame(carousel, rememberedCarouselState(fixture.playerComposition))
+                    assertSame(originalSong, fixture.current.value)
+                    assertEquals(1f, morph.progress, 0f)
+                    assertTrue(fixture.calls.isEmpty())
+                    assertTrue(fixture.seeks.isEmpty())
+                }
+            }
         }
     }
 

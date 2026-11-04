@@ -179,6 +179,34 @@ private fun ModernPlayerMetadataPage(
         }
     }
 
+    ModernPlayerMetadataContent(
+        song = song,
+        audioQualityInfo = audioQualityInfo,
+        style = style,
+        layoutAppearance = layoutAppearance,
+        onPersistentContentSizeChanged = onPersistentContentSizeChanged,
+        hidePersistentContent = hidePersistentContent,
+        onOpenAlbumClick = onOpenAlbumClick,
+        onOpenArtistClick = onOpenArtistClick,
+        onTrackInfoClick = onTrackInfoClick,
+        expandedContentAlpha = expandedContentAlpha
+    )
+}
+
+/** Visual metadata/badge assembly. Loading and carousel ownership stay in the live page above. */
+@Composable
+internal fun ModernPlayerMetadataContent(
+    song: Song,
+    audioQualityInfo: AudioQualityInfo?,
+    style: ModernPlayerStyle,
+    layoutAppearance: ModernLayoutAppearance,
+    onPersistentContentSizeChanged: (IntSize) -> Unit = {},
+    hidePersistentContent: Boolean = false,
+    onOpenAlbumClick: (() -> Unit)? = null,
+    onOpenArtistClick: (() -> Unit)? = null,
+    onTrackInfoClick: (() -> Unit)? = null,
+    expandedContentAlpha: Float = 1f
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
         ModernPlayerMetadata(
             currentSong = song,

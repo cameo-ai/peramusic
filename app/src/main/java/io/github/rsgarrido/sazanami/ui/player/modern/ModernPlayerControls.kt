@@ -55,6 +55,47 @@ internal fun ModernPlayerControls(
     controlsEnabled: Boolean = true,
     controlScale: Float = 1f
 ) {
+    // Only the live adapter reads optimistic playback intent. The visuals receive an explicit value.
+    ModernPlayerControlsContent(
+        isPlaying = playbackPlayPauseShowsPause(isPlaying),
+        isShuffleEnabled = isShuffleEnabled,
+        repeatMode = repeatMode,
+        onPlayPauseClick = onPlayPauseClick,
+        onPreviousClick = onPreviousClick,
+        onNextClick = onNextClick,
+        onShuffleClick = onShuffleClick,
+        onRepeatClick = onRepeatClick,
+        style = style,
+        appearance = appearance,
+        artworkPalette = artworkPalette,
+        modifier = modifier,
+        primaryControlModifier = primaryControlModifier,
+        expandedControlsAlpha = expandedControlsAlpha,
+        controlsEnabled = controlsEnabled,
+        controlScale = controlScale
+    )
+}
+
+/** Shared control visuals; callbacks and displayed play/pause state are explicit caller inputs. */
+@Composable
+internal fun ModernPlayerControlsContent(
+    isPlaying: Boolean,
+    isShuffleEnabled: Boolean,
+    repeatMode: RepeatMode,
+    onPlayPauseClick: () -> Unit,
+    onPreviousClick: () -> Unit,
+    onNextClick: () -> Unit,
+    onShuffleClick: () -> Unit,
+    onRepeatClick: () -> Unit,
+    style: ModernPlayerStyle,
+    appearance: ModernControlAppearance = ModernControlAppearance(),
+    artworkPalette: ModernArtworkPalette? = null,
+    modifier: Modifier = Modifier,
+    primaryControlModifier: Modifier = Modifier,
+    expandedControlsAlpha: Float = 1f,
+    controlsEnabled: Boolean = true,
+    controlScale: Float = 1f
+) {
     val safeControlScale = controlScale.coerceIn(0.01f, 1f)
     val accentColor by animateColorAsState(
         targetValue = resolveModernControlAccentColor(
@@ -223,12 +264,12 @@ private fun ModernPlayerPlayPauseButton(
             modifier = Modifier.fillMaxSize()
         ) {
             Icon(
-                imageVector = if (playbackPlayPauseShowsPause(isPlaying)) {
+                imageVector = if (isPlaying) {
                     Icons.Filled.Pause
                 } else {
                     Icons.Filled.PlayArrow
                 },
-                contentDescription = stringResource(if (playbackPlayPauseShowsPause(isPlaying)) R.string.player_pause else R.string.player_play),
+                contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
                 tint = iconColor,
                 modifier = Modifier.size(
                     (appearance.size.primarySizeDp * 0.61f * controlScale).dp

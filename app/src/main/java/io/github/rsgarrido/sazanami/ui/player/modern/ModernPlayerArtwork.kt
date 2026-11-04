@@ -151,36 +151,20 @@ internal fun ModernPlayerArtworkPages(
                         modifier = pageModifier
                     )
                 } else {
-                    val clippingPolicy = modernArtworkTransitionClippingPolicy()
-                    val pageShape = RoundedCornerShape(
-                        modernArtworkMorphCornerRadiusDp(
-                            appearance = appearance,
-                            transitionProgress = fitFrameProgress
-                        ).dp
-                    )
                     val pageElevation = appearance.shadow.elevationDp *
                         fitFrameProgress.coerceIn(0f, 1f) *
                         (if (item.isCurrent) 1f else 0.55f)
-                    Box(
+                    ModernPlayerArtworkSurface(
+                        song = item.song,
+                        contentDescription = contentDescription,
+                        artworkSize = artworkSize,
+                        style = style,
+                        appearance = appearance,
+                        fitFrameProgress = fitFrameProgress,
+                        requestSizePx = artworkRequestSizePx,
+                        elevation = pageElevation.dp,
                         modifier = pageModifier
-                            .size(artworkSize)
-                            .shadow(pageElevation.dp, pageShape, clip = false)
-                            .background(style.artworkContainerColor, pageShape)
-                            .graphicsLayer {
-                                shape = pageShape
-                                clip = clippingPolicy.clipArtworkCardToShape
-                            }
-                    ) {
-                        ModernPlayerFramedAlbumImage(
-                            currentSong = item.song,
-                            contentDescription = contentDescription,
-                            artworkSize = artworkSize,
-                            appearance = appearance,
-                            fitFrameProgress = fitFrameProgress,
-                            requestSizePx = artworkRequestSizePx,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -216,6 +200,45 @@ private fun ModernPlayerArtworkCard(
             appearance = appearance,
             fitFrameProgress = fitFrameProgress,
             requestSizePx = artworkRequestSizePx,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+/** The morph page's visual surface, reusable at rest without a carousel or gesture owner. */
+@Composable
+internal fun ModernPlayerArtworkSurface(
+    song: Song,
+    contentDescription: String?,
+    artworkSize: Dp,
+    style: ModernPlayerStyle,
+    appearance: ModernArtworkAppearance,
+    elevation: Dp,
+    modifier: Modifier = Modifier,
+    fitFrameProgress: Float = 1f,
+    requestSizePx: Int? = null
+) {
+    val clippingPolicy = modernArtworkTransitionClippingPolicy()
+    val pageShape = RoundedCornerShape(
+        modernArtworkMorphCornerRadiusDp(appearance, fitFrameProgress).dp
+    )
+    Box(
+        modifier = modifier
+            .size(artworkSize)
+            .shadow(elevation, pageShape, clip = false)
+            .background(style.artworkContainerColor, pageShape)
+            .graphicsLayer {
+                shape = pageShape
+                clip = clippingPolicy.clipArtworkCardToShape
+            }
+    ) {
+        ModernPlayerFramedAlbumImage(
+            currentSong = song,
+            contentDescription = contentDescription,
+            artworkSize = artworkSize,
+            appearance = appearance,
+            fitFrameProgress = fitFrameProgress,
+            requestSizePx = requestSizePx,
             modifier = Modifier.fillMaxSize()
         )
     }

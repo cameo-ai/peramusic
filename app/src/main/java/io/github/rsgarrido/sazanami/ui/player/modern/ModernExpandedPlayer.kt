@@ -2,25 +2,12 @@ package io.github.rsgarrido.sazanami.ui.player.modern
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.QueueMusic
@@ -146,7 +133,6 @@ internal fun ModernExpandedPlayer(
     ) {
         val foregroundAlbumArtSize = defaultPlayerLayout?.artworkSize
             ?: verticalDefaultArtworkSize(maxWidth, maxHeight, appearance, albumArtSize)
-        val arrangement = defaultPlayerLayout?.arrangement ?: DefaultPlayerArrangement.Vertical
 
         Box(
             modifier = Modifier
@@ -260,7 +246,7 @@ internal fun ModernExpandedPlayer(
                 )
             }
             val actions: @Composable () -> Unit = {
-                Row(
+                ModernPlayerUtilityActions(
                     modifier = Modifier
                         .fillMaxWidth()
                         .suppressDefaultMorphSemantics(
@@ -268,45 +254,20 @@ internal fun ModernExpandedPlayer(
                                     playerMorphState.settledPresentation !=
                                     PlayerPresentation.Expanded
                         ),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    if (onOpenMoreClick != null) {
-                        ModernMoreButton(
-                            onClick = onOpenMoreClick,
-                            enabled = canOpenModernMore(
-                                playerMorphState = playerMorphState,
-                                lyricsTransitionState = lyricsTransitionState,
-                                carouselOffsetX = carouselState.offsetX,
-                                hasExpandedContent = defaultMorphVisualState?.isReady != false,
-                                isCurrentTrackDisplayed = displayedCarouselSongs.current.membershipKey() ==
-                                        currentSong.membershipKey()
-                            ),
-                            tint = style.contentColor
-                        )
-                    }
-                    ModernQueueHubButton(
-                        onClick = onOpenUpNextClick,
-                        enabled = defaultMorphVisualState == null ||
-                                playerMorphState.settledPresentation ==
-                                PlayerPresentation.Expanded,
-                        tint = style.contentColor
-                    )
-                }
-            }
-            val flexibleGap: @Composable ColumnScope.() -> Unit = {
-                when (appearance.layout.density) {
-                    ModernLayoutDensity.COMPACT -> Spacer(modifier = Modifier.height(16.dp))
-                    ModernLayoutDensity.BALANCED -> Spacer(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .heightIn(min = 18.dp, max = 72.dp)
-                    )
-                    ModernLayoutDensity.RELAXED -> Spacer(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 24.dp)
-                    )
-                }
+                    onOpenMoreClick = onOpenMoreClick,
+                    moreEnabled = canOpenModernMore(
+                        playerMorphState = playerMorphState,
+                        lyricsTransitionState = lyricsTransitionState,
+                        carouselOffsetX = carouselState.offsetX,
+                        hasExpandedContent = defaultMorphVisualState?.isReady != false,
+                        isCurrentTrackDisplayed = displayedCarouselSongs.current.membershipKey() ==
+                                currentSong.membershipKey()
+                    ),
+                    onOpenQueueClick = onOpenUpNextClick,
+                    queueEnabled = defaultMorphVisualState == null ||
+                            playerMorphState.settledPresentation == PlayerPresentation.Expanded,
+                    tint = style.contentColor
+                )
             }
             val seekbar: @Composable () -> Unit = {
                 ModernPlayerSeekBar(
@@ -369,112 +330,24 @@ internal fun ModernExpandedPlayer(
                 )
             }
 
-            Box(
+            DefaultPlayerPresentation(
+                appearance = appearance,
+                layout = defaultPlayerLayout,
+                scrollState = verticalScrollState,
                 modifier = Modifier
-                    .fillMaxSize()
                     .graphicsLayer {
                         if (defaultMorphVisualState == null) {
                             alpha = 1f - dragProgress * 0.18f
                             translationY = dragProgress * 14.dp.toPx()
                         }
-                    }
-                    .then(if (arrangement != DefaultPlayerArrangement.Vertical || defaultPlayerLayout?.scrollVertical == true) {
-                        Modifier.padding(requireNotNull(defaultPlayerLayout).safePadding)
-                    } else {
-                        Modifier.statusBarsPadding().navigationBarsPadding()
-                    })
-                    .padding(
-                        horizontal = ModernPlayerDefaults.ContentHorizontalPadding,
-                        vertical = ModernPlayerDefaults.ContentVerticalPadding
-                    )
-            ) {
-                when (arrangement) {
-                    DefaultPlayerArrangement.Balanced -> {
-                        val layout = requireNotNull(defaultPlayerLayout)
-                        Row(
-                            modifier = Modifier.align(Alignment.Center),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(layout.regionGap)
-                        ) {
-                            artwork()
-                            Column(
-                                modifier = Modifier.width(layout.detailsWidth).fillMaxHeight(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                metadata()
-                                actions()
-                                lyricsContent()
-                                // Density retains its flexible-gap intent inside the right region.
-                                flexibleGap()
-                                seekbar()
-                                Spacer(Modifier.height(18.dp))
-                                Box(Modifier.width(minOf(layout.detailsWidth,
-                                    (appearance.controls.size.primarySizeDp +
-                                        4 * appearance.controls.size.modeContainerSizeDp + 96).dp))) {
-                                    controls()
-                                }
-                                Spacer(Modifier.height(20.dp))
-                            }
-                        }
-                    }
-                    DefaultPlayerArrangement.WideWaveform -> {
-                        val layout = requireNotNull(defaultPlayerLayout)
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(layout.regionGap)
-                            ) {
-                                artwork()
-                                Column(
-                                    modifier = Modifier.width(layout.detailsWidth).fillMaxHeight(),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    metadata()
-                                    actions()
-                                    lyricsContent()
-                                    flexibleGap()
-                                    Box(Modifier.width(minOf(layout.detailsWidth,
-                                        (appearance.controls.size.primarySizeDp +
-                                            4 * appearance.controls.size.modeContainerSizeDp + 96).dp))) {
-                                        controls()
-                                    }
-                                    Spacer(Modifier.height(20.dp))
-                                }
-                            }
-                            Spacer(Modifier.height(layout.regionGap))
-                            Box(Modifier.fillMaxWidth().height(layout.progressRegionHeight)) {
-                                seekbar()
-                            }
-                        }
-                    }
-                    DefaultPlayerArrangement.Vertical -> {
-                        Column(
-                            modifier = Modifier.fillMaxSize().then(
-                                if (defaultPlayerLayout?.scrollVertical == true)
-                                    Modifier.verticalScroll(verticalScrollState) else Modifier
-                            ),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            artwork()
-                            Spacer(Modifier.height(24.dp))
-                            metadata()
-                            actions()
-                            lyricsContent()
-                            flexibleGap()
-                            seekbar()
-                            Spacer(Modifier.height(18.dp))
-                            controls()
-                            Spacer(Modifier.height(20.dp))
-                        }
-                    }
-                }
-            }
+                    },
+                artwork = artwork,
+                metadata = metadata,
+                utilityActions = actions,
+                progress = seekbar,
+                controls = controls,
+                afterUtilityActions = lyricsContent
+            )
         }
     }
 }
