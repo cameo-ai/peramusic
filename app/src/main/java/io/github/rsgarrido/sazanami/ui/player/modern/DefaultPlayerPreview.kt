@@ -53,7 +53,8 @@ internal fun DefaultPlayerPreviewEnvironment(content: @Composable () -> Unit) {
  * An editor selection overlay can sit above this inert render subtree in a later session.
  * The editor host must also stay outside MusicRoute's global pointer-cancellation observer:
  * consuming child input cannot suppress an ancestor that deliberately observes consumed events.
- * An optional Vertical [runtimePlan] must come from the same appearance snapshot as [appearance].
+ * An optional [runtimePlan] must come from the same appearance snapshot as [appearance] and
+ * the resolved [layout] arrangement. Resolve sizing before deriving the arrangement-specific plan.
  */
 @Composable
 internal fun DefaultPlayerPreview(

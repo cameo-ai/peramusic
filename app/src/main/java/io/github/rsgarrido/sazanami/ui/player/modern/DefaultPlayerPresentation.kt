@@ -23,17 +23,18 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerRegion
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
 
 /**
- * Shared foreground arrangement with opt-in Vertical planning. Slots supply visuals and, only in the live adapter,
+ * Shared foreground arrangement with opt-in planning. Slots supply visuals and, only in the live adapter,
  * endpoint modifiers/callbacks. This function owns no playback, carousel, repository, morph,
  * or live gesture coordinator. Its local scrolling is presentation state only.
  * [layout] is resolved geometry, never persisted customization intent.
  *
- * [runtimePlan] opts isolated adapters into Vertical ordering. Production leaves it null; live
+ * [runtimePlan] opts isolated adapters into region ordering. Production leaves it null; live
  * structural/morph application is deliberately not connected here. Slots must use the same plan
  * for child visibility and must not publish custom fixture measurements to a live morph owner.
  * [afterUtilityActions] preserves the existing caller-provided extension; production leaves it empty.
@@ -53,14 +54,13 @@ internal fun DefaultPlayerPresentation(
     runtimePlan: DefaultPlayerRuntimePlan? = null
 ) {
     val arrangement = layout?.arrangement ?: DefaultPlayerArrangement.Vertical
-    require(runtimePlan == null || arrangement == DefaultPlayerArrangement.Vertical &&
-        runtimePlan.arrangement == DefaultPlayerArrangement.Vertical) {
-        "Runtime-plan rendering currently supports Vertical only"
+    require(runtimePlan == null || runtimePlan.arrangement == arrangement) {
+        "Resolve the runtime plan from the selected arrangement"
     }
     // Until visibility-aware budgets arrive, customized inventories/orders always have a scroll
     // fallback. The explicit legacy plan keeps the same finite-height flexible distribution.
     val customFlow = runtimePlan != null && runtimePlan != DefaultPlayerRuntimePlan.from(
-        DefaultPlayerConfigurationSnapshot.fromLegacy(appearance), DefaultPlayerArrangement.Vertical
+        DefaultPlayerConfigurationSnapshot.fromLegacy(appearance), arrangement
     )
     val flexibleGap: @Composable ColumnScope.() -> Unit = {
         when (appearance.layout.density) {
@@ -78,7 +78,8 @@ internal fun DefaultPlayerPresentation(
         modifier = Modifier
             .fillMaxSize()
             .then(modifier)
-            .then(if (arrangement != DefaultPlayerArrangement.Vertical || layout?.scrollVertical == true) {
+            .then(if (runtimePlan != null && layout != null ||
+                arrangement != DefaultPlayerArrangement.Vertical || layout?.scrollVertical == true) {
                 Modifier.padding(requireNotNull(layout).safePadding)
             } else {
                 Modifier.statusBarsPadding().navigationBarsPadding()
@@ -88,7 +89,53 @@ internal fun DefaultPlayerPresentation(
                 vertical = ModernPlayerDefaults.ContentVerticalPadding
             )
     ) {
-        when (arrangement) {
+        if (runtimePlan != null && arrangement != DefaultPlayerArrangement.Vertical) {
+            val resolved = requireNotNull(layout)
+            val horizontalRegions: @Composable () -> Unit = {
+                Row(
+                    modifier = Modifier.fillMaxHeight(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (runtimePlan.hasArtwork) resolved.regionGap else 0.dp)
+                ) {
+                    // Row interprets the sequence in logical layout direction. Details keep their
+                    // parent/key when artwork changes sides; artwork may move between parents.
+                    listOf(DefaultPlayerRegion.ARTWORK_LEADING, DefaultPlayerRegion.CONTENT,
+                        DefaultPlayerRegion.ARTWORK_TRAILING).forEach { region ->
+                        key(region) {
+                            if (region == DefaultPlayerRegion.CONTENT) {
+                                Column(
+                                    modifier = Modifier.width(resolved.detailsWidth).fillMaxHeight(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    DefaultPlayerSectionFlow(runtimePlan.sectionsIn(region), arrangement,
+                                        appearance, flexibleGap, artwork, metadata, utilityActions, progress,
+                                        controls, afterUtilityActions, controlsWidth = minOf(resolved.detailsWidth,
+                                            (appearance.controls.size.primarySizeDp +
+                                                4 * appearance.controls.size.modeContainerSizeDp + 96).dp))
+                                }
+                            } else if (!runtimePlan.isRegionEmpty(region)) {
+                                key(DefaultPlayerSection.ARTWORK) { artwork() }
+                            }
+                        }
+                    }
+                }
+            }
+            if (arrangement == DefaultPlayerArrangement.Balanced) {
+                Box(Modifier.align(Alignment.Center)) { horizontalRegions() }
+            } else {
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.weight(1f)) { horizontalRegions() }
+                    Spacer(Modifier.height(resolved.regionGap))
+                    Column(Modifier.fillMaxWidth().height(resolved.progressRegionHeight)) {
+                        // Wide's required progress is composed once, outside the upper flow.
+                        DefaultPlayerSectionFlow(runtimePlan.sectionsIn(DefaultPlayerRegion.LOWER_PROGRESS),
+                            arrangement, appearance, flexibleGap, artwork, metadata, utilityActions,
+                            progress, controls, afterUtilityActions)
+                    }
+                }
+            }
+        } else when (arrangement) {
             DefaultPlayerArrangement.Balanced -> {
                 val resolved = requireNotNull(layout)
                 Row(
@@ -172,42 +219,69 @@ internal fun DefaultPlayerPresentation(
                         controls()
                         Spacer(Modifier.height(20.dp))
                     } else {
-                        val sections = runtimePlan.sectionsIn(DefaultPlayerRegion.CONTENT)
-                        sections.forEachIndexed { index, section ->
-                            // Gap and content share a stable sibling key; adjacency changes don't replace
-                            // remembered slot state. Controllers still belong above this dispatcher.
-                            key(section) {
-                                if (index > 0) when (verticalPlayerGap(sections[index - 1], section)) {
-                                    VerticalPlayerGap.NONE -> Unit
-                                    VerticalPlayerGap.ARTWORK_METADATA -> Spacer(Modifier.height(24.dp))
-                                    VerticalPlayerGap.UTILITY_PROGRESS -> flexibleGap()
-                                    VerticalPlayerGap.PROGRESS_CONTROLS -> Spacer(Modifier.height(18.dp))
-                                    VerticalPlayerGap.STANDARD -> Spacer(Modifier.height(
-                                        if (appearance.layout.density == ModernLayoutDensity.COMPACT) 16.dp
-                                        else appearance.layout.density.minimumFlexibleGapDp.dp
-                                    ))
-                                }
-                                when (section) {
-                                    DefaultPlayerSection.ARTWORK -> artwork()
-                                    DefaultPlayerSection.METADATA -> metadata()
-                                    DefaultPlayerSection.UTILITY_ACTIONS -> {
-                                        utilityActions()
-                                        afterUtilityActions()
-                                    }
-                                    DefaultPlayerSection.PROGRESS -> progress()
-                                    DefaultPlayerSection.PLAYBACK_CONTROLS -> controls()
-                                }
-                            }
-                        }
-                        if (sections.lastOrNull() == DefaultPlayerSection.PLAYBACK_CONTROLS) {
-                            Spacer(Modifier.height(20.dp))
-                        }
+                        DefaultPlayerSectionFlow(runtimePlan.sectionsIn(DefaultPlayerRegion.CONTENT), arrangement,
+                            appearance, flexibleGap, artwork, metadata, utilityActions, progress, controls, afterUtilityActions)
                     }
                 }
             }
         }
     }
 }
+
+/** One bounded dispatcher shared by Vertical, horizontal details and Wide's lower progress. */
+@Composable
+private fun ColumnScope.DefaultPlayerSectionFlow(
+    sections: List<DefaultPlayerSection>,
+    arrangement: DefaultPlayerArrangement,
+    appearance: ModernPlayerAppearance,
+    flexibleGap: @Composable ColumnScope.() -> Unit,
+    artwork: @Composable () -> Unit,
+    metadata: @Composable () -> Unit,
+    utilityActions: @Composable () -> Unit,
+    progress: @Composable () -> Unit,
+    controls: @Composable () -> Unit,
+    afterUtilityActions: @Composable () -> Unit,
+    controlsWidth: Dp? = null
+) {
+    sections.forEachIndexed { index, section ->
+        key(section) {
+            if (index > 0) when (playerRegionGap(sections[index - 1], section, arrangement)) {
+                VerticalPlayerGap.NONE -> Unit
+                VerticalPlayerGap.UTILITY_PROGRESS -> flexibleGap()
+                else -> Spacer(Modifier.height(playerSectionGapDp(sections[index - 1], section,
+                    arrangement, appearance.layout.density)))
+            }
+            when (section) {
+                DefaultPlayerSection.ARTWORK -> artwork()
+                DefaultPlayerSection.METADATA -> metadata()
+                DefaultPlayerSection.UTILITY_ACTIONS -> { utilityActions(); afterUtilityActions() }
+                DefaultPlayerSection.PROGRESS -> progress()
+                DefaultPlayerSection.PLAYBACK_CONTROLS -> {
+                    if (controlsWidth == null) controls() else Box(Modifier.width(controlsWidth)) { controls() }
+                }
+            }
+        }
+    }
+    if (sections.lastOrNull() == DefaultPlayerSection.PLAYBACK_CONTROLS) Spacer(Modifier.height(20.dp))
+}
+
+internal fun playerRegionGap(before: DefaultPlayerSection, after: DefaultPlayerSection,
+    arrangement: DefaultPlayerArrangement): VerticalPlayerGap =
+    if (arrangement == DefaultPlayerArrangement.WideWaveform &&
+        before == DefaultPlayerSection.UTILITY_ACTIONS && after == DefaultPlayerSection.PLAYBACK_CONTROLS) {
+        VerticalPlayerGap.UTILITY_PROGRESS
+    } else verticalPlayerGap(before, after)
+
+/** Minimum rendered adjacency, also used by the plan-aware sizing budget. */
+internal fun playerSectionGapDp(before: DefaultPlayerSection, after: DefaultPlayerSection,
+    arrangement: DefaultPlayerArrangement, density: ModernLayoutDensity): Dp =
+    when (playerRegionGap(before, after, arrangement)) {
+        VerticalPlayerGap.NONE -> 0.dp
+        VerticalPlayerGap.ARTWORK_METADATA -> 24.dp
+        VerticalPlayerGap.PROGRESS_CONTROLS -> 18.dp
+        VerticalPlayerGap.UTILITY_PROGRESS, VerticalPlayerGap.STANDARD ->
+            if (density == ModernLayoutDensity.COMPACT) 16.dp else density.minimumFlexibleGapDp.dp
+    }
 
 /** Semantic adjacency only; physical values reuse the legacy renderer's spacing above. */
 internal enum class VerticalPlayerGap { NONE, ARTWORK_METADATA, UTILITY_PROGRESS, PROGRESS_CONTROLS, STANDARD }
