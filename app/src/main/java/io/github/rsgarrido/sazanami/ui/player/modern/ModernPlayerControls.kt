@@ -53,7 +53,8 @@ internal fun ModernPlayerControls(
     primaryControlModifier: Modifier = Modifier,
     expandedControlsAlpha: Float = 1f,
     controlsEnabled: Boolean = true,
-    controlScale: Float = 1f
+    controlScale: Float = 1f,
+    showPrimaryControl: Boolean = true
 ) {
     // Only the live adapter reads optimistic playback intent. The visuals receive an explicit value.
     ModernPlayerControlsContent(
@@ -72,7 +73,8 @@ internal fun ModernPlayerControls(
         primaryControlModifier = primaryControlModifier,
         expandedControlsAlpha = expandedControlsAlpha,
         controlsEnabled = controlsEnabled,
-        controlScale = controlScale
+        controlScale = controlScale,
+        showPrimaryControl = showPrimaryControl
     )
 }
 
@@ -94,7 +96,8 @@ internal fun ModernPlayerControlsContent(
     primaryControlModifier: Modifier = Modifier,
     expandedControlsAlpha: Float = 1f,
     controlsEnabled: Boolean = true,
-    controlScale: Float = 1f
+    controlScale: Float = 1f,
+    showPrimaryControl: Boolean = true
 ) {
     val safeControlScale = controlScale.coerceIn(0.01f, 1f)
     val accentColor by animateColorAsState(
@@ -148,7 +151,10 @@ internal fun ModernPlayerControlsContent(
             )
         }
 
-        ModernPlayerPlayPauseButton(
+        if (!showPrimaryControl) {
+            // Keep measurement geometry for the floating owner without its duplicate hit target.
+            Box(primaryControlModifier.size((appearance.size.primarySizeDp * safeControlScale).dp))
+        } else ModernPlayerPlayPauseButton(
             isPlaying = isPlaying,
             onClick = { if (controlsEnabled) onPlayPauseClick() },
             style = style,

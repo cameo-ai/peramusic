@@ -1,11 +1,11 @@
 package io.github.rsgarrido.sazanami.player.customization
 
-/** Supplied by the live owners later; responsive viewport changes must bypass this policy. */
+/** Optional activities are idle when the host has no participating owner. */
 data class DefaultPlayerStructuralActivity(
     val morphAtEndpoint: Boolean,
     val morphMoving: Boolean,
-    val carouselIdle: Boolean,
-    val seekActive: Boolean,
+    val carouselIdle: Boolean = true,
+    val seekActive: Boolean = false,
     val lyricsMoving: Boolean = false
 ) {
     val canApply: Boolean get() = morphAtEndpoint && !morphMoving && carouselIdle &&
@@ -14,8 +14,7 @@ data class DefaultPlayerStructuralActivity(
 
 /**
  * Latest request wins, including a request to retain the current value. No playback/navigation or
- * persistence effects. Sessions 5–7 must feed actual drag/animation/scrub activity and commit the
- * returned applied value to rendering at an idle boundary. Not wired to production preferences.
+ * persistence effects. Responsive viewport changes bypass this policy.
  */
 class DefaultPlayerStructuralApplication<T : Any>(initial: T) {
     var applied: T = initial
@@ -28,7 +27,7 @@ class DefaultPlayerStructuralApplication<T : Any>(initial: T) {
     }
 
     fun advance(activity: DefaultPlayerStructuralActivity): T {
-        if (activity.canApply) applied = requested
+        if (activity.canApply && applied != requested) applied = requested
         return applied
     }
 }

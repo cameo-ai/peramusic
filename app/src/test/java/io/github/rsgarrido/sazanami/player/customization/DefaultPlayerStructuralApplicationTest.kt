@@ -1,6 +1,7 @@
 package io.github.rsgarrido.sazanami.player.customization
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class DefaultPlayerStructuralApplicationTest {
@@ -35,5 +36,14 @@ class DefaultPlayerStructuralApplicationTest {
         assertEquals(1, gate.advance(idle.copy(carouselIdle = false)))
         assertEquals(1, gate.advance(idle.copy(seekActive = true)))
         assertEquals(2, gate.advance(idle))
+    }
+
+    @Test fun reSendingAnEqualValueKeepsTheAppliedSnapshotAndDiscardsPendingWork() {
+        data class Snapshot(val value: String)
+        val initial = Snapshot("original")
+        val gate = DefaultPlayerStructuralApplication(initial)
+        gate.request(Snapshot("pending"), idle.copy(morphMoving = true))
+        assertSame(initial, gate.request(Snapshot("original"), idle.copy(morphMoving = true)))
+        assertSame(initial, gate.advance(DefaultPlayerStructuralActivity(morphAtEndpoint = true, morphMoving = false)))
     }
 }

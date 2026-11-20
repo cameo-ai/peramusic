@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.data.membershipKey
 import io.github.rsgarrido.sazanami.player.RepeatMode
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerElement
 import io.github.rsgarrido.sazanami.player.audioquality.AudioQualityRepository
 import io.github.rsgarrido.sazanami.player.waveform.WaveformData
 import io.github.rsgarrido.sazanami.player.waveform.WaveformRepository
@@ -75,11 +76,12 @@ internal fun ModernExpandedPlayer(
     style: ModernPlayerStyle = ModernPlayerDefaults.style(),
     albumArtSize: Dp = ModernPlayerDefaults.MaximumArtworkSize,
     defaultPlayerLayout: DefaultPlayerLayout? = null,
-    defaultMorphBounds: DefaultPlayerMorphBounds? = null,
+    expandedMeasurements: DefaultPlayerMorphBounds.ExpandedMeasurements? = null,
     defaultMorphVisualState: DefaultPlayerMorphVisualState? = null,
     defaultMorphDragRangePx: Float? = null,
     carouselPresentation: ModernArtworkCarouselPresentation? = null,
-    lyricsContent: @Composable () -> Unit = {}
+    lyricsContent: @Composable () -> Unit = {},
+    runtimePlan: DefaultPlayerRuntimePlan? = null
 ) {
     if (currentSong == null) {
         return
@@ -114,7 +116,15 @@ internal fun ModernExpandedPlayer(
     var containerHeightPx by remember { mutableFloatStateOf(1f) }
     val dragProgress = 1f - playerMorphState.progress
     val morphOwnsPersistentContent = defaultMorphVisualState?.isReady == true
-    val expandedMeasurements = defaultMorphBounds?.expandedMeasurements()
+    val expandedOwnsPersistentContent = defaultMorphVisualState == null ||
+        defaultMorphVisualState.expandedOwnsPersistentContent
+    val expandedVisible = expandedOwnsPersistentContent || morphOwnsPersistentContent
+    val plannedEndpointHidden = runtimePlan != null && !expandedVisible
+    val expandedControlsInteractive = !plannedEndpointHidden &&
+        (defaultMorphVisualState == null || playerMorphState.settledPresentation == PlayerPresentation.Expanded)
+    // Customized Vertical can scroll even if the resolver's conservative height is sufficient.
+    val unclippedDestinations = defaultPlayerLayout?.scrollVertical == true ||
+        runtimePlan?.arrangement == DefaultPlayerArrangement.Vertical
 
     BoxWithConstraints(
         modifier = modifier
@@ -194,16 +204,18 @@ internal fun ModernExpandedPlayer(
                     modifier = Modifier
                         .onGloballyPositioned { coordinates ->
                             expandedMeasurements?.artwork(
-                                coordinates.defaultPlayerDestinationBounds(defaultPlayerLayout?.scrollVertical == true)
+                                coordinates.defaultPlayerDestinationBounds(unclippedDestinations)
                             )
                         }
                         .hiddenFromDefaultMorph(morphOwnsPersistentContent),
-                    gesturesEnabled = !lyricsTransitionState.lyricsInteractive,
-                    renderArtwork = defaultMorphVisualState == null,
+                    gesturesEnabled = !lyricsTransitionState.lyricsInteractive &&
+                        (runtimePlan == null || expandedOwnsPersistentContent),
+                    renderArtwork = expandedOwnsPersistentContent,
+                    decoratePages = defaultMorphVisualState == null,
                     onViewArtwork = modernArtworkClickCallback(
                         onViewArtwork, displayedCarouselSongs.current, currentSong,
                         playerMorphState, lyricsTransitionState, carouselState,
-                        hasVisibleOwner = defaultMorphVisualState == null
+                        hasVisibleOwner = expandedOwnsPersistentContent
                     )
                 )
             }
@@ -215,19 +227,20 @@ internal fun ModernExpandedPlayer(
                     transitionStyle = artworkTransitionStyle,
                     style = style,
                     layoutAppearance = appearance.layout,
-                    unclippedDestinationBounds = defaultPlayerLayout?.scrollVertical == true,
+                    unclippedDestinationBounds = unclippedDestinations,
                     measurementIdentity = expandedMeasurements?.identity,
+                    runtimePlan = runtimePlan,
                     modifier = Modifier.fillMaxWidth(),
                     onPersistentContentBoundsChanged = { bounds ->
                         expandedMeasurements?.metadata(bounds)
                     },
                     hidePersistentContent = morphOwnsPersistentContent,
-                    onOpenAlbumClick = onOpenAlbumClick,
+                    onOpenAlbumClick = onOpenAlbumClick.takeUnless { plannedEndpointHidden },
                     onTrackInfoClick = onTrackInfoClick.takeIf {
                         canOpenModernMore(
                             playerMorphState, lyricsTransitionState, carouselState.offsetX,
-                            hasExpandedContent = defaultMorphVisualState == null ||
-                                    defaultMorphVisualState.isReady && defaultMorphVisualState.metadataAlpha == 1f,
+                            hasExpandedContent = expandedOwnsPersistentContent ||
+                                    defaultMorphVisualState?.metadataAlpha == 1f,
                             isCurrentTrackDisplayed = displayedCarouselSongs.current.membershipKey() ==
                                     currentSong.membershipKey()
                         )
@@ -237,7 +250,7 @@ internal fun ModernExpandedPlayer(
                         playerMorphState = playerMorphState,
                         lyricsTransitionState = lyricsTransitionState,
                         carouselOffsetX = carouselState.offsetX,
-                        hasVisibleContent = defaultMorphVisualState == null,
+                        hasVisibleContent = expandedOwnsPersistentContent,
                         isCurrentTrackDisplayed = displayedCarouselSongs.current.membershipKey() ==
                                 currentSong.membershipKey()
                     ),
@@ -251,23 +264,18 @@ internal fun ModernExpandedPlayer(
                 ModernPlayerUtilityActions(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .suppressDefaultMorphSemantics(
-                            defaultMorphVisualState != null &&
-                                    playerMorphState.settledPresentation !=
-                                    PlayerPresentation.Expanded
-                        ),
+                        .suppressDefaultMorphSemantics(!expandedControlsInteractive),
                     onOpenMoreClick = onOpenMoreClick,
                     moreEnabled = canOpenModernMore(
                         playerMorphState = playerMorphState,
                         lyricsTransitionState = lyricsTransitionState,
                         carouselOffsetX = carouselState.offsetX,
-                        hasExpandedContent = defaultMorphVisualState?.isReady != false,
+                        hasExpandedContent = expandedVisible,
                         isCurrentTrackDisplayed = displayedCarouselSongs.current.membershipKey() ==
                                 currentSong.membershipKey()
                     ),
                     onOpenQueueClick = onOpenUpNextClick,
-                    queueEnabled = defaultMorphVisualState == null ||
-                            playerMorphState.settledPresentation == PlayerPresentation.Expanded,
+                    queueEnabled = expandedControlsInteractive,
                     tint = style.contentColor
                 )
             }
@@ -275,28 +283,19 @@ internal fun ModernExpandedPlayer(
                 ModernPlayerSeekBar(
                     currentPosition = currentPosition,
                     duration = duration,
-                    onSeekChange = if (defaultMorphVisualState == null ||
-                        playerMorphState.settledPresentation ==
-                        PlayerPresentation.Expanded
-                    ) {
-                        onSeekChange
-                    } else {
-                        {}
-                    },
+                    onSeekChange = if (expandedControlsInteractive) onSeekChange else ({}),
                     appearance = appearance.seekbar,
                     waveformSeed = "${currentSong.id}|${currentSong.filePath}|${currentSong.title}",
                     waveformData = waveformData,
                     artworkPalette = resolvedArtworkPalette,
                     style = style,
+                    showElapsedTime = runtimePlan?.isVisible(DefaultPlayerElement.ELAPSED_TIME) ?: true,
+                    showTotalTime = runtimePlan?.isVisible(DefaultPlayerElement.TOTAL_TIME) ?: true,
                     modifier = Modifier
                         .graphicsLayer {
                             alpha = defaultMorphVisualState?.metadataAlpha ?: 1f
                         }
-                        .suppressDefaultMorphSemantics(
-                            defaultMorphVisualState != null &&
-                                    playerMorphState.settledPresentation !=
-                                    PlayerPresentation.Expanded
-                        )
+                        .suppressDefaultMorphSemantics(!expandedControlsInteractive)
                 )
             }
             val controls: @Composable () -> Unit = {
@@ -312,23 +311,18 @@ internal fun ModernExpandedPlayer(
                     style = style,
                     appearance = appearance.controls,
                     artworkPalette = resolvedArtworkPalette,
-                    modifier = Modifier.suppressDefaultMorphSemantics(
-                        defaultMorphVisualState != null &&
-                                playerMorphState.settledPresentation !=
-                                PlayerPresentation.Expanded
-                    ),
+                    modifier = Modifier.suppressDefaultMorphSemantics(!expandedControlsInteractive),
                     primaryControlModifier = Modifier
                         .onGloballyPositioned { coordinates ->
                             expandedMeasurements?.playPause(
-                                coordinates.defaultPlayerDestinationBounds(defaultPlayerLayout?.scrollVertical == true)
+                                coordinates.defaultPlayerDestinationBounds(unclippedDestinations)
                             )
                         }
                         .hiddenFromDefaultMorph(morphOwnsPersistentContent),
                     expandedControlsAlpha =
                         defaultMorphVisualState?.controlsAlpha ?: 1f,
-                    controlsEnabled = defaultMorphVisualState == null ||
-                            playerMorphState.settledPresentation ==
-                            PlayerPresentation.Expanded
+                    showPrimaryControl = runtimePlan == null || expandedOwnsPersistentContent,
+                    controlsEnabled = expandedControlsInteractive
                 )
             }
 
@@ -336,6 +330,7 @@ internal fun ModernExpandedPlayer(
                 appearance = appearance,
                 layout = defaultPlayerLayout,
                 scrollState = verticalScrollState,
+                runtimePlan = runtimePlan,
                 modifier = Modifier
                     .graphicsLayer {
                         if (defaultMorphVisualState == null) {

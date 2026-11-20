@@ -476,7 +476,7 @@ fun ExpandedPlayerThemeHost(
                             onOpenMoreClick = onOpenMoreClick,
                             onToggleFavoriteClick = onToggleFavoriteClick,
                             style = modernStyle,
-                            defaultMorphBounds = defaultMorphBounds,
+                            expandedMeasurements = defaultMorphBounds.expandedMeasurements(),
                             defaultMorphVisualState = visualState,
                             carouselPresentation = carouselPresentation,
                             defaultMorphDragRangePx = defaultMorphTravelDistance(

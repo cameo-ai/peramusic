@@ -242,7 +242,8 @@ internal fun ModernPlayerMetadataContent(
             onOpenArtistClick = onOpenArtistClick,
             expandedContentAlpha = expandedContentAlpha,
             visibility = metadataVisibility,
-            showAlbum = showAlbum
+            showAlbum = showAlbum,
+            refreshPersistentSizeOnPlacement = runtimePlan != null
         )
 
         if (layoutAppearance.showAudioQualityBadge) {
@@ -281,7 +282,8 @@ internal fun ModernPlayerMetadata(
     onOpenArtistClick: (() -> Unit)? = null,
     expandedContentAlpha: Float = 1f,
     visibility: DefaultMorphMetadataVisibility = DefaultMorphMetadataVisibility(),
-    showAlbum: Boolean = true
+    showAlbum: Boolean = true,
+    refreshPersistentSizeOnPlacement: Boolean = false
 ) {
     if (!visibility.hasDestination && !showAlbum) return
     Column(
@@ -295,7 +297,10 @@ internal fun ModernPlayerMetadata(
         if (visibility.hasDestination) Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .onSizeChanged(onPersistentContentSizeChanged)
+                .then(if (refreshPersistentSizeOnPlacement) {
+                    // A host boundary can invalidate the cached size without resizing this group.
+                    Modifier.onGloballyPositioned { onPersistentContentSizeChanged(it.size) }
+                } else Modifier.onSizeChanged(onPersistentContentSizeChanged))
                 .hiddenFromDefaultMorph(hidePersistentContent)
         ) {
             if (visibility.title) Text(

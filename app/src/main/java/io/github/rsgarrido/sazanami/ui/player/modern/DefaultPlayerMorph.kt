@@ -61,7 +61,9 @@ data class DefaultPlayerMorphVisualState(
     val backgroundAlpha: Float,
     val metadataAlpha: Float,
     val controlsAlpha: Float,
-    val expensiveContentActive: Boolean
+    val expensiveContentActive: Boolean,
+    /** The measured expanded slots also draw the persistent visuals during this handoff. */
+    val expandedOwnsPersistentContent: Boolean = false
 )
 
 @Composable
@@ -82,10 +84,13 @@ internal fun DefaultPlayerMorph(
     artworkGestureModifier: Modifier = Modifier,
     onViewArtwork: ((Song) -> Unit)? = null,
     persistentContentPadding: PaddingValues? = null,
+    // Opt-in hosts can retain the settled expanded surface until matching geometry is ready.
+    showExpandedWhileMeasuring: Boolean = false,
     expandedContent: @Composable (DefaultPlayerMorphVisualState) -> Unit
 ) {
     val safeProgress = progress.coerceIn(0f, 1f)
     val ready = geometry != null
+    val expandedFallback = !ready && showExpandedWhileMeasuring && safeProgress > 0f
     val visualState = DefaultPlayerMorphVisualState(
         isReady = ready,
         backgroundAlpha = if (ready) {
@@ -94,36 +99,35 @@ internal fun DefaultPlayerMorph(
                 DefaultPlayerMorphSpec.BackgroundRevealStart,
                 DefaultPlayerMorphSpec.BackgroundRevealEnd
             )
-        } else {
-            0f
-        },
+        } else if (expandedFallback) 1f else 0f,
         metadataAlpha = if (ready) {
             morphProgressWindow(
                 safeProgress,
                 DefaultPlayerMorphSpec.MetadataRevealStart,
                 DefaultPlayerMorphSpec.MetadataRevealEnd
             )
-        } else {
-            0f
-        },
+        } else if (expandedFallback) 1f else 0f,
         controlsAlpha = if (ready) {
             morphProgressWindow(
                 safeProgress,
                 DefaultPlayerMorphSpec.ControlsRevealStart,
                 DefaultPlayerMorphSpec.ControlsRevealEnd
             )
-        } else {
-            0f
-        },
-        expensiveContentActive = ready && shouldRunDefaultExpandedWork(safeProgress)
+        } else if (expandedFallback) 1f else 0f,
+        expensiveContentActive = expandedFallback || ready && shouldRunDefaultExpandedWork(safeProgress),
+        expandedOwnsPersistentContent = expandedFallback
     )
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = if (ready) 1f else 0f }
+                .graphicsLayer { alpha = if (ready || expandedFallback) 1f else 0f }
                 .drawWithContent {
+                    if (expandedFallback) {
+                        drawContent()
+                        return@drawWithContent
+                    }
                     val surface = geometry?.surface ?: return@drawWithContent
                     val radius = interpolateMorphCornerRadius(
                         collapsedRadius = 18.dp.toPx(),
@@ -150,7 +154,7 @@ internal fun DefaultPlayerMorph(
                         lerpColor(
                             MaterialTheme.colorScheme.surfaceContainerHighest,
                             style.backgroundColor,
-                            safeProgress
+                            if (expandedFallback) 1f else safeProgress
                         )
                     )
             )
