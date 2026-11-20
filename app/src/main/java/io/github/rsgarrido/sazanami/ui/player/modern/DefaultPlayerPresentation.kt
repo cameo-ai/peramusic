@@ -57,11 +57,7 @@ internal fun DefaultPlayerPresentation(
     require(runtimePlan == null || runtimePlan.arrangement == arrangement) {
         "Resolve the runtime plan from the selected arrangement"
     }
-    // Until visibility-aware budgets arrive, customized inventories/orders always have a scroll
-    // fallback. The explicit legacy plan keeps the same finite-height flexible distribution.
-    val customFlow = runtimePlan != null && runtimePlan != DefaultPlayerRuntimePlan.from(
-        DefaultPlayerConfigurationSnapshot.fromLegacy(appearance), arrangement
-    )
+    val customFlow = runtimePlan.isCustomFlow(appearance)
     val flexibleGap: @Composable ColumnScope.() -> Unit = {
         when (appearance.layout.density) {
             ModernLayoutDensity.COMPACT -> Spacer(modifier = Modifier.height(16.dp))
@@ -78,7 +74,7 @@ internal fun DefaultPlayerPresentation(
         modifier = Modifier
             .fillMaxSize()
             .then(modifier)
-            .then(if (runtimePlan != null && layout != null ||
+            .then(if (customFlow && layout != null ||
                 arrangement != DefaultPlayerArrangement.Vertical || layout?.scrollVertical == true) {
                 Modifier.padding(requireNotNull(layout).safePadding)
             } else {
@@ -202,7 +198,9 @@ internal fun DefaultPlayerPresentation(
             DefaultPlayerArrangement.Vertical -> {
                 Column(
                     modifier = Modifier.fillMaxSize().then(
-                        if (layout?.scrollVertical == true || customFlow) Modifier.verticalScroll(scrollState) else Modifier
+                        if (usesDefaultPlayerVerticalScroll(appearance, layout, runtimePlan)) {
+                            Modifier.verticalScroll(scrollState)
+                        } else Modifier
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -227,6 +225,19 @@ internal fun DefaultPlayerPresentation(
         }
     }
 }
+
+private fun DefaultPlayerRuntimePlan?.isCustomFlow(appearance: ModernPlayerAppearance): Boolean =
+    this != null && this != DefaultPlayerRuntimePlan.from(
+        DefaultPlayerConfigurationSnapshot.fromLegacy(appearance), arrangement
+    )
+
+/** Keep the scroll viewport and floating content clip in agreement. */
+internal fun usesDefaultPlayerVerticalScroll(
+    appearance: ModernPlayerAppearance,
+    layout: DefaultPlayerLayout?,
+    plan: DefaultPlayerRuntimePlan?
+): Boolean = layout?.scrollVertical == true ||
+    plan?.arrangement == DefaultPlayerArrangement.Vertical && plan.isCustomFlow(appearance)
 
 /** One bounded dispatcher shared by Vertical, horizontal details and Wide's lower progress. */
 @Composable

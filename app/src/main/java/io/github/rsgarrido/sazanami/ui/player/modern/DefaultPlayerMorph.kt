@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -180,10 +181,14 @@ internal fun DefaultPlayerMorph(
                     }
                 }
             }
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                shape = foregroundClip ?: RectangleShape
-                clip = foregroundClip != null
-            }) {
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    shape = foregroundClip ?: RectangleShape
+                    clip = foregroundClip != null
+                },
+                // Interpolated rectangles are physical host coordinates in either layout direction.
+                contentAlignment = AbsoluteAlignment.TopLeft
+            ) {
                 val artworkAlpha = defaultMorphSourceAlpha(geometry.artworkHasDestination, safeProgress)
                 if (artworkAlpha > 0f) DefaultMorphArtwork(
                     carouselPresentation = carouselPresentation,
@@ -501,7 +506,7 @@ private fun Modifier.placeInHostBounds(
     val density = LocalDensity.current
     return with(density) {
         this@placeInHostBounds
-            .offset {
+            .absoluteOffset {
                 IntOffset(
                     x = bounds.left.roundToInt(),
                     y = bounds.top.roundToInt()

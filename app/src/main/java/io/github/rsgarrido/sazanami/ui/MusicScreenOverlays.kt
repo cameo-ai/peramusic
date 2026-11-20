@@ -49,6 +49,7 @@ import io.github.rsgarrido.sazanami.ui.player.playerVisualAlpha
 import io.github.rsgarrido.sazanami.ui.player.ImmersiveSystemBarsEffect
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.LiveDefaultPlayerConfiguration
 import io.github.rsgarrido.sazanami.controller.PlaybackQueueHubUiState
 import io.github.rsgarrido.sazanami.ui.state.PlaybackProgress
 import io.github.rsgarrido.sazanami.ui.state.PlaybackProgressUiState
@@ -60,7 +61,7 @@ import io.github.rsgarrido.sazanami.ui.player.pocketadvance.pocketAdvanceLyricsC
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
-fun MusicScreenOverlays(
+internal fun MusicScreenOverlays(
     playerMorphState: PlayerMorphState,
     isLyricsVisible: Boolean,
     lyricsTransitionState: PlayerLyricsTransitionState,
@@ -121,7 +122,8 @@ fun MusicScreenOverlays(
     pocketAdvanceNavigationState: PocketAdvanceNavigationState = rememberPocketAdvanceNavigationState(),
     isLibraryReady: Boolean = true,
     artistSortState: LibrarySortState = LibrarySortState(LibrarySortOption.NAME, LibrarySortDirection.ASCENDING),
-    albumSortState: LibrarySortState = LibrarySortState(LibrarySortOption.TITLE, LibrarySortDirection.ASCENDING)
+    albumSortState: LibrarySortState = LibrarySortState(LibrarySortOption.TITLE, LibrarySortDirection.ASCENDING),
+    liveDefault: LiveDefaultPlayerConfiguration? = null
 ) {
     val isPlayerExpanded = playerMorphState.shouldComposeExpanded
     val setSystemBarSurface = LocalSystemBarSurfaceSetter.current
@@ -140,7 +142,7 @@ fun MusicScreenOverlays(
     }
     val shouldWarmCurrentWaveform = shouldLoadExpandedPlayerWaveform(
         presentation = playerPresentation.identity,
-        modernSeekbarStyle = selectedModernPlayerAppearance.seekbar.style
+        modernSeekbarStyle = (liveDefault?.applied?.appearance ?: selectedModernPlayerAppearance).seekbar.style
     )
     WarmCurrentSongWaveform(
         currentSong = currentSong,
@@ -203,6 +205,7 @@ fun MusicScreenOverlays(
                     modernArtworkTransitionStyle = selectedModernArtworkTransitionStyle,
                     modernPlayerAppearance = selectedModernPlayerAppearance,
                     defaultPlayerLayout = defaultPlayerLayout,
+                    liveDefault = liveDefault,
                     isVisualizerWorkAllowed = shouldAllowExpandedPlayerVisualizerWork(
                         isLyricsVisible = isLyricsVisible,
                         isExpandedUpNextSheetVisible = isExpandedUpNextSheetVisible,

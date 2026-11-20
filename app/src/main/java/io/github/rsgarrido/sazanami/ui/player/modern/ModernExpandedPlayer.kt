@@ -81,7 +81,8 @@ internal fun ModernExpandedPlayer(
     defaultMorphDragRangePx: Float? = null,
     carouselPresentation: ModernArtworkCarouselPresentation? = null,
     lyricsContent: @Composable () -> Unit = {},
-    runtimePlan: DefaultPlayerRuntimePlan? = null
+    runtimePlan: DefaultPlayerRuntimePlan? = null,
+    expandedArtworkRequestSizePx: Int? = null
 ) {
     if (currentSong == null) {
         return
@@ -122,9 +123,13 @@ internal fun ModernExpandedPlayer(
     val plannedEndpointHidden = runtimePlan != null && !expandedVisible
     val expandedControlsInteractive = !plannedEndpointHidden &&
         (defaultMorphVisualState == null || playerMorphState.settledPresentation == PlayerPresentation.Expanded)
-    // Customized Vertical can scroll even if the resolver's conservative height is sufficient.
-    val unclippedDestinations = defaultPlayerLayout?.scrollVertical == true ||
-        runtimePlan?.arrangement == DefaultPlayerArrangement.Vertical
+    val unclippedDestinations = usesDefaultPlayerVerticalScroll(appearance, defaultPlayerLayout, runtimePlan)
+    // The lyrics overlay transforms the entire expanded layer. Measurements taken under that
+    // transform would be transformed again by the floating owner. Reattach the publisher when
+    // the layer is neutral. A stationary lyrics panel does not hold up configuration application.
+    fun canPublishDestinations(): Boolean = runtimePlan == null ||
+        (!lyricsTransitionState.lyricsOwnsInput && !lyricsTransitionState.isDragging)
+    val destinationPublisher = expandedMeasurements.takeIf { canPublishDestinations() }
 
     BoxWithConstraints(
         modifier = modifier
@@ -203,15 +208,15 @@ internal fun ModernExpandedPlayer(
                     appearance = appearance.artwork,
                     modifier = Modifier
                         .onGloballyPositioned { coordinates ->
-                            expandedMeasurements?.artwork(
-                                coordinates.defaultPlayerDestinationBounds(unclippedDestinations)
-                            )
+                            if (canPublishDestinations()) destinationPublisher?.artwork(
+                                coordinates.defaultPlayerDestinationBounds(unclippedDestinations))
                         }
                         .hiddenFromDefaultMorph(morphOwnsPersistentContent),
                     gesturesEnabled = !lyricsTransitionState.lyricsInteractive &&
                         (runtimePlan == null || expandedOwnsPersistentContent),
                     renderArtwork = expandedOwnsPersistentContent,
                     decoratePages = defaultMorphVisualState == null,
+                    artworkRequestSizePx = expandedArtworkRequestSizePx,
                     onViewArtwork = modernArtworkClickCallback(
                         onViewArtwork, displayedCarouselSongs.current, currentSong,
                         playerMorphState, lyricsTransitionState, carouselState,
@@ -228,11 +233,11 @@ internal fun ModernExpandedPlayer(
                     style = style,
                     layoutAppearance = appearance.layout,
                     unclippedDestinationBounds = unclippedDestinations,
-                    measurementIdentity = expandedMeasurements?.identity,
+                    measurementIdentity = destinationPublisher?.identity,
                     runtimePlan = runtimePlan,
                     modifier = Modifier.fillMaxWidth(),
                     onPersistentContentBoundsChanged = { bounds ->
-                        expandedMeasurements?.metadata(bounds)
+                        if (canPublishDestinations()) destinationPublisher?.metadata(bounds)
                     },
                     hidePersistentContent = morphOwnsPersistentContent,
                     onOpenAlbumClick = onOpenAlbumClick.takeUnless { plannedEndpointHidden },
@@ -314,9 +319,8 @@ internal fun ModernExpandedPlayer(
                     modifier = Modifier.suppressDefaultMorphSemantics(!expandedControlsInteractive),
                     primaryControlModifier = Modifier
                         .onGloballyPositioned { coordinates ->
-                            expandedMeasurements?.playPause(
-                                coordinates.defaultPlayerDestinationBounds(unclippedDestinations)
-                            )
+                            if (canPublishDestinations()) destinationPublisher?.playPause(
+                                coordinates.defaultPlayerDestinationBounds(unclippedDestinations))
                         }
                         .hiddenFromDefaultMorph(morphOwnsPersistentContent),
                     expandedControlsAlpha =

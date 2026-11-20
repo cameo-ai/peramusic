@@ -11,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rsgarrido.sazanami.ui.state.LocalDirectSeekPreview
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -111,6 +112,8 @@ import io.github.rsgarrido.sazanami.ui.library.LibrarySortState
 import io.github.rsgarrido.sazanami.ui.library.sortedLibraryArtistGroups
 import io.github.rsgarrido.sazanami.lyrics.LyricsPlaybackUiState
 import io.github.rsgarrido.sazanami.player.RepeatMode
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerLayoutRequest
+import io.github.rsgarrido.sazanami.player.customization.normalizeDefaultPlayerLayout
 import io.github.rsgarrido.sazanami.ui.player.ArtworkViewerEntryTag
 import io.github.rsgarrido.sazanami.ui.player.PlayerEndpointBounds
 import io.github.rsgarrido.sazanami.ui.player.PlayerBoundsMeasurement
@@ -146,6 +149,11 @@ import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerMorphBounds
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerMorphGeometry
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerArrangement
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerLayout
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultMorphDestination
+import io.github.rsgarrido.sazanami.ui.player.modern.LiveDefaultPlayerConfiguration
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.rememberLiveDefaultPlayerConfiguration
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerInsets
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
@@ -3789,7 +3797,9 @@ class MusicPlayerPresentationTest {
                     val expanded = cached?.morphField("expanded") as? DefaultPlayerMorphGeometry
                     val sameMeasurements = cached != null && cached.morphField("measurements") === measurements
                     val expandedSurface = (fixture.endpoints.expanded as? PlayerBoundsMeasurement.Measured)?.bounds
-                    val expectedBoundary: Any = if (fixture.adaptiveDefaultLayout.value) {
+                    val expectedBoundary: Any = if (fixture.useLiveDefaultConfiguration) {
+                        fixture.shellLayout.value to fixture.liveDefault?.layoutBoundary
+                    } else if (fixture.adaptiveDefaultLayout.value) {
                         Pair(fixture.shellLayout.value, layout)
                     } else fixture.shellLayout.value
                     val boundaryMatches = frame != null && frame.layoutBoundary == expectedBoundary
@@ -4566,6 +4576,284 @@ class MusicPlayerPresentationTest {
             shellLayout.value = MusicShellLayout(MusicNavigationMode.Rail)
         }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun liveDefaultKeepsExpandedOwnersWhileReplacementGeometryIsPending() {
+        val fixture = liveDefaultFixture()
+        composeRule.setContent { fixture.Content() }
+        val initial = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        val endpoints = fixture.endpoints
+        val carousel = composeRule.runOnIdle { fixture.liveDefault!!.carousel!!.state }
+        val owner = composeRule.runOnIdle { rememberedDefaultMorphBounds(fixture.playerComposition).single() }
+        val obsolete = composeRule.runOnIdle { owner.expandedMeasurements() }
+        val song = fixture.current.value!!
+        val hidden = liveRequest(fixture, listOf("artwork", "title", "artist", "elapsed_time"), reorder = true)
+        composeRule.runOnIdle {
+            // Withhold the mini source using the real screen lifetime, keeping the new expanded
+            // measurements in the live host but preventing promotion of a complete geometry.
+            fixture.miniVisible.value = false
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { fixture.committedDefault.value = hidden }
+        awaitLiveApplied(fixture, hidden)
+        composeRule.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(0)
+        composeRule.onNodeWithText(song.title).assertDoesNotExist()
+        composeRule.onNodeWithText(song.artist).assertDoesNotExist()
+        composeRule.onNodeWithText(song.album).assertIsDisplayed().performClick()
+        composeRule.onAllNodesWithContentDescription(text(R.string.player_play)).assertCountEquals(1)
+        composeRule.onNodeWithContentDescription(text(R.string.player_play)).performClick()
+        composeRule.onNodeWithContentDescription(text(R.string.player_open_queues)).performClick()
+        composeRule.onNodeWithContentDescription(text(R.string.player_more_actions)).performClick()
+        composeRule.runOnIdle {
+            assertEquals(0.dp, fixture.liveDefault!!.layout.artworkSize)
+            assertEquals(DefaultMorphDestination.Absent, owner.artworkDestination)
+            assertEquals(DefaultMorphDestination.Absent, owner.metadataDestination)
+            assertFalse(owner.hasRequiredElements)
+            obsolete.artwork(initial.expanded.artwork)
+            assertNull(owner.expandedArtwork)
+            assertEquals(listOf(song), fixture.openedAlbums)
+            assertEquals(listOf("play-pause", "queue", "more"), fixture.calls)
+            assertTrue(fixture.seeks.isEmpty())
+        }
+        val restored = liveRequest(fixture, listOf("artist", "total_time"), trailing = true)
+        composeRule.runOnIdle { fixture.committedDefault.value = restored }
+        awaitLiveApplied(fixture, restored)
+        val artwork = composeRule.onNodeWithTag(ArtworkViewerEntryTag).assertIsDisplayed()
+        val pixels = artwork.captureToImage().toPixelMap()
+        assertTrue("The pending artwork draws against the pure-black backdrop",
+            (0 until pixels.height).any { y -> (0 until pixels.width).any { x ->
+                val pixel = pixels[x, y]
+                pixel.red > .08f || pixel.green > .08f || pixel.blue > .08f
+            } })
+        artwork.performClick()
+        composeRule.onNodeWithText(song.title).assertIsDisplayed()
+        composeRule.onNodeWithText(song.artist).assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertFalse(owner.hasRequiredElements)
+            assertSame(endpoints, fixture.endpoints)
+            assertSame(carousel, fixture.liveDefault!!.carousel!!.state)
+            fixture.miniVisible.value = true
+        }
+        val ready = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        assertTrue(ready.expanded.artwork.left > ready.expanded.text.right)
+        composeRule.onAllNodesWithContentDescription(text(R.string.player_play)).assertCountEquals(1)
+        artwork.performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf(song, song), fixture.artworks)
+            assertSame(song, fixture.current.value)
+            assertSame(owner, rememberedDefaultMorphBounds(fixture.playerComposition).single())
+            fixture.committedDefault.value = DefaultPlayerConfigurationSnapshot.fromLegacy(fixture.appearance.value)
+        }
+        awaitLiveApplied(fixture, DefaultPlayerConfigurationSnapshot.fromLegacy(fixture.appearance.value))
+        val returned = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        assertTrue(returned.expanded.artwork.right < returned.expanded.text.left)
+        composeRule.runOnIdle {
+            val playPause = owner.expandedPlayPause
+            obsolete.playPause(initial.expanded.playPause.translate(0f, 20f))
+            assertEquals(playPause, owner.expandedPlayPause)
+        }
+    }
+
+    @Test fun liveDefaultLegacyRecipesKeepTheEstablishedResolvedGeometry() {
+        val fixture = liveDefaultFixture()
+        composeRule.setContent { fixture.Content() }
+        for ((size, preference, arrangement) in listOf(
+            Triple(DpSize(412.dp, 850.dp), ModernLandscapeLayout.BALANCED, DefaultPlayerArrangement.Vertical),
+            Triple(DpSize(1200.dp, 720.dp), ModernLandscapeLayout.BALANCED, DefaultPlayerArrangement.Balanced),
+            Triple(DpSize(1200.dp, 720.dp), ModernLandscapeLayout.WIDE_WAVEFORM, DefaultPlayerArrangement.WideWaveform)
+        )) for (recipe in ModernAppearancePreset.entries) {
+            val appearance = recipe.appearance()
+            composeRule.runOnIdle {
+                fixture.appearance.value = appearance
+                fixture.viewport.value = size
+                fixture.landscapeLayout.value = preference
+            }
+            awaitLiveApplied(fixture, DefaultPlayerConfigurationSnapshot.fromLegacy(appearance))
+            val rendered = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+            assertEquals(arrangement, rendered.arrangement)
+            composeRule.runOnIdle {
+                // requiredSize rounds the requested dp to pixels before BoxWithConstraints
+                // converts the constraints back to dp. Compare both paths at that same viewport.
+                val viewport = fixture.constrainedPlayerViewport
+                val legacyLayout = resolveDefaultPlayerLayout(
+                    viewport.width, viewport.height,
+                    insets = fixture.playerInsets.value,
+                    fontScale = fixture.fontScale.value,
+                    appearance = appearance,
+                    preferredLandscapeLayout = preference
+                )
+                assertEquals("$recipe in $arrangement at $viewport", legacyLayout, fixture.liveDefault!!.layout)
+                assertTrue(fixture.calls.isEmpty())
+            }
+        }
+    }
+
+    @Test fun liveDefaultDefersLatestRequestThroughReversalAndAppliesItWhileCollapsed() {
+        val fixture = liveDefaultFixture()
+        composeRule.setContent { fixture.Content() }
+        awaitExpandedSnapshot(fixture)
+        val legacy = composeRule.runOnIdle { fixture.liveDefault!!.applied }
+        val first = liveRequest(fixture, listOf("artwork"))
+        val latest = liveRequest(fixture, listOf("title", "artist", "album"), reorder = true)
+        composeRule.runOnIdle {
+            fixture.morph.updateProgressFromDrag(.5f)
+            fixture.committedDefault.value = first
+        }
+        composeRule.runOnIdle {
+            assertEquals(legacy, fixture.liveDefault!!.applied)
+            fixture.morph.updateProgressFromDrag(.8f)
+            fixture.committedDefault.value = latest
+            fixture.landscapeLayout.value = ModernLandscapeLayout.WIDE_WAVEFORM
+        }
+        composeRule.runOnIdle {
+            assertEquals(legacy, fixture.liveDefault!!.applied)
+            fixture.morph.collapse()
+        }
+        awaitLiveApplied(fixture, latest)
+        mini(fixture).assertIsDisplayed().performClick()
+        awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        composeRule.runOnIdle {
+            assertEquals(DefaultMorphDestination.Absent,
+                rememberedDefaultMorphBounds(fixture.playerComposition).single().metadataDestination)
+        }
+        composeRule.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(1)
+        composeRule.onNodeWithText(fixture.current.value!!.album).assertDoesNotExist()
+        composeRule.runOnIdle { assertTrue(fixture.calls.isEmpty() && fixture.seeks.isEmpty()) }
+    }
+
+    @Test fun liveDefaultAdaptsTheSameIntentAcrossArrangementsAndResolvedTabletThemes() {
+        val fixture = liveDefaultFixture().apply { deviceKind.value = PlayerDeviceKind.TABLET }
+        val request = liveRequest(fixture, listOf("elapsed_time", "total_time"), reorder = true, trailing = true)
+        fixture.committedDefault.value = request
+        composeRule.setContent { fixture.Content() }
+        val balanced = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        assertEquals(DefaultPlayerArrangement.Balanced, balanced.arrangement)
+        assertTrue(balanced.expanded.artwork.left > balanced.expanded.text.right)
+        assertTrue(placedProgressBounds().bottom <= balanced.expanded.playPause.top)
+        composeRule.runOnIdle { fixture.landscapeLayout.value = ModernLandscapeLayout.WIDE_WAVEFORM }
+        val wide = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        assertEquals(DefaultPlayerArrangement.WideWaveform, wide.arrangement)
+        assertTrue(placedProgressBounds().top >= wide.expanded.playPause.bottom)
+        composeRule.runOnIdle { fixture.viewport.value = DpSize(412.dp, 850.dp) }
+        val vertical = awaitExpandedSnapshot(fixture)
+        assertEquals(DefaultPlayerArrangement.Vertical, vertical.arrangement)
+        assertTrue(placedProgressBounds().bottom <= vertical.expanded.playPause.top)
+        composeRule.runOnIdle {
+            assertEquals(request.layout.toRequest(), fixture.liveDefault!!.applied.layout.toRequest())
+            fixture.viewport.value = DpSize(1280.dp, 800.dp)
+            fixture.tabletLandscapeTheme.value = TabletLandscapeTheme.POCKET_ADVANCE
+        }
+        composeRule.waitUntil(5_000) { fixture.resolvedIdentity == PlayerPresentationIdentity.PocketAdvance }
+        val latest = liveRequest(fixture, listOf("artwork", "title"))
+        composeRule.runOnIdle {
+            assertNull(fixture.liveDefault)
+            fixture.committedDefault.value = latest
+            fixture.tabletLandscapeTheme.value = TabletLandscapeTheme.POCKET_HORIZON
+        }
+        composeRule.waitUntil(5_000) { fixture.resolvedIdentity == PlayerPresentationIdentity.PocketHorizon }
+        composeRule.runOnIdle {
+            assertNull(fixture.liveDefault)
+            fixture.tabletLandscapeTheme.value = TabletLandscapeTheme.NORMAL_PLAYER
+        }
+        awaitLiveApplied(fixture, latest)
+        awaitExpandedSnapshot(fixture)
+        composeRule.runOnIdle {
+            assertEquals(DefaultMorphDestination.Absent,
+                rememberedDefaultMorphBounds(fixture.playerComposition).single().artworkDestination)
+            assertTrue(fixture.calls.isEmpty() && fixture.seeks.isEmpty())
+            assertSame(fixture.songs[1], fixture.current.value)
+        }
+    }
+
+    @Test fun liveDefaultWaitsForTheActualDirectSeekTransactionBeforeApplying() {
+        val fixture = liveDefaultFixture()
+        val environment = DirectSeekGestureEnvironment({ DirectScrubAuthority(true, 1, 0, true) }) {}
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDirectSeekGestureEnvironment provides environment) { fixture.Content() }
+        }
+        awaitExpandedSnapshot(fixture)
+        val latest = liveRequest(fixture, listOf("elapsed_time", "total_time"), reorder = true)
+        val seek = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress), useUnmergedTree = true)
+        seek.performTouchInput { down(Offset(width * .25f, centerY)); moveTo(Offset(width * .5f, centerY)) }
+        composeRule.runOnIdle { assertTrue(environment.hasActiveDirectSeek); fixture.committedDefault.value = latest }
+        composeRule.runOnIdle {
+            assertTrue(fixture.seeks.isEmpty())
+            assertTrue(fixture.liveDefault!!.applied != latest)
+        }
+        seek.performTouchInput { moveTo(Offset(width * .7f, centerY)); up() }
+        awaitLiveApplied(fixture, latest)
+        awaitExpandedSnapshot(fixture)
+        composeRule.runOnIdle {
+            assertFalse(environment.hasActiveDirectSeek)
+            assertEquals(1, fixture.seeks.size)
+            assertTrue(fixture.calls.isEmpty())
+        }
+        seek.performSemanticsAction(SemanticsActions.SetProgress) { it(45_000f) }
+        composeRule.runOnIdle { assertEquals(2, fixture.seeks.size); assertEquals(45_000, fixture.seeks.last()) }
+    }
+
+    @Test fun liveDefaultRestoresCommittedIntentAndMeasuresAfterStationaryLyricsCloses() {
+        val fixture = liveDefaultFixture()
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { fixture.Content() }
+        awaitExpandedSnapshot(fixture)
+        composeRule.runOnIdle { fixture.lyrics.openLyrics() }
+        composeRule.waitUntil(5_000) { composeRule.runOnIdle { fixture.lyrics.progress == 1f } }
+        val latest = liveRequest(fixture, listOf("album", "artist"), trailing = true)
+        composeRule.runOnIdle { fixture.committedDefault.value = latest }
+        awaitLiveApplied(fixture, latest)
+        composeRule.runOnIdle {
+            val bounds = rememberedDefaultMorphBounds(fixture.playerComposition).single()
+            assertEquals(DefaultMorphDestination.Pending, bounds.playPauseDestination)
+            fixture.lyrics.returnToExpanded()
+        }
+        val current = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        val oldOwner = composeRule.runOnIdle { fixture.endpoints }
+        restoration.emulateSavedInstanceStateRestore()
+        awaitLiveApplied(fixture, latest)
+        val restored = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        assertRectNear(current.expanded.artwork, restored.expanded.artwork)
+        assertRectNear(current.expanded.playPause, restored.expanded.playPause)
+        composeRule.runOnIdle {
+            assertNotSame(oldOwner, fixture.endpoints)
+            assertTrue(fixture.calls.isEmpty() && fixture.seeks.isEmpty())
+        }
+    }
+
+    @Test fun liveDefaultFloatingArtworkMatchesItsPhysicalDestinationInRtl() {
+        val fixture = liveDefaultFixture()
+        fixture.committedDefault.value = liveRequest(fixture, emptyList(), trailing = true)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { fixture.Content() }
+        }
+        val snapshot = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        assertTrue(snapshot.expanded.artwork.right < snapshot.expanded.text.left)
+        val artwork = composeRule.onNodeWithTag(ArtworkViewerEntryTag).fetchSemanticsNode().boundsInRoot
+        assertRectNear(snapshot.expanded.artwork, artwork)
+    }
+
+    private fun liveDefaultFixture() = tabletFixture().apply {
+        useLiveDefaultConfiguration = true
+        observeDefaultMorphGeometry = true
+        appearance.value = appearance.value.copy(background = appearance.value.background.copy(
+            style = ModernBackgroundStyle.PURE_BLACK))
+    }
+
+    private fun awaitLiveApplied(fixture: Fixture, expected: DefaultPlayerConfigurationSnapshot) {
+        composeRule.waitUntil(5_000) { composeRule.runOnIdle { fixture.liveDefault?.applied == expected } }
+        composeRule.waitForIdle()
+    }
+
+    private fun liveRequest(fixture: Fixture, hidden: List<String>, reorder: Boolean = false, trailing: Boolean = false):
+        DefaultPlayerConfigurationSnapshot {
+        val request = DefaultPlayerLayoutRequest()
+        val sections = if (reorder) listOf("progress", "playback_controls", "metadata", "utility_actions", "artwork")
+            .map { id -> request.sections.single { it.sectionId == id } } else request.sections
+        return DefaultPlayerConfigurationSnapshot(fixture.appearance.value,
+            normalizeDefaultPlayerLayout(request.copy(hiddenElementIds = hidden, sections = sections.map {
+                if (trailing && it.sectionId == "artwork") it.copy(regionId = "artwork_trailing") else it
+            })).configuration)
+    }
+
     private fun tallerPlayerAppearance() = ModernPlayerAppearance.Default.let { appearance ->
         appearance.copy(
             controls = appearance.controls.copy(size = ModernControlSize.LARGE),
@@ -4663,6 +4951,9 @@ class MusicPlayerPresentationTest {
         val appearance = mutableStateOf(ModernPlayerAppearance.Default)
         val landscapeLayout = mutableStateOf(ModernLandscapeLayout.BALANCED)
         val playerInsets = mutableStateOf(DefaultPlayerInsets())
+        var useLiveDefaultConfiguration = false
+        val committedDefault = mutableStateOf<DefaultPlayerConfigurationSnapshot?>(null)
+        var liveDefault: LiveDefaultPlayerConfiguration? = null
         // Opt-in observation of the existing bounds owner; never compose a second owner.
         var observeDefaultMorphGeometry = false
         var observeAdvanceMorphGeometry = false
@@ -4672,6 +4963,8 @@ class MusicPlayerPresentationTest {
         var playerComposition: CompositionData? = null
         var playerLayoutDirection = LayoutDirection.Ltr
         var resolvedPlayerLayout: DefaultPlayerLayout? = null
+        var constrainedPlayerViewport = DpSize(0.dp, 0.dp)
+            private set
         var contentPaddingPx = 0f
         var receivedPadding: Dp? = null
         var observedShellAccent: Color? = null
@@ -4724,13 +5017,13 @@ class MusicPlayerPresentationTest {
                             Modifier.consumeWindowInsets(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout))
                         } else Modifier)
                 ) {
-                    val playerLayout = if (adaptiveDefaultLayout.value) {
+                    constrainedPlayerViewport = DpSize(maxWidth, maxHeight)
+                    val playerLayout = if (adaptiveDefaultLayout.value && !useLiveDefaultConfiguration) {
                         resolveDefaultPlayerLayout(maxWidth, maxHeight,
                             insets = playerInsets.value,
                             fontScale = LocalDensity.current.fontScale, appearance = appearance.value,
                             preferredLandscapeLayout = landscapeLayout.value)
                     } else null
-                    resolvedPlayerLayout = playerLayout
                     val primaryTokens = theme.value.defaultTokens().applyOverrides(primaryTokenOverrides.value)
                     val requestedPresentation = resolvePlayerPresentation(
                         primaryTheme = theme.value,
@@ -4756,6 +5049,23 @@ class MusicPlayerPresentationTest {
                         }
                     )
                     val presentation = boundary.presentation
+                    val live = if (useLiveDefaultConfiguration) rememberLiveDefaultPlayerConfiguration(
+                        identity = presentation.identity,
+                        committed = committedDefault.value ?: DefaultPlayerConfigurationSnapshot.fromLegacy(appearance.value),
+                        morph = morph,
+                        width = maxWidth,
+                        height = maxHeight,
+                        preferredLandscapeLayout = landscapeLayout.value,
+                        insets = playerInsets.value,
+                        currentSong = current.value,
+                        previousSong = previous.value,
+                        nextSong = next.value,
+                        onPreviousClick = { calls += "previous" },
+                        onNextClick = { calls += "next" },
+                        composePlayerOverlays = overlaysVisible.value
+                    ) else null
+                    liveDefault = live
+                    resolvedPlayerLayout = live?.layout ?: playerLayout
                     resolvedIdentity = presentation.identity
                     presentationEpoch = boundary.epoch
                     val player = prepareMusicPlayerPresentation(
@@ -4835,6 +5145,7 @@ class MusicPlayerPresentationTest {
                         onViewArtwork = { artworks += it },
                         shellLayout = shellLayout.value,
                         defaultPlayerLayout = playerLayout,
+                        liveDefault = live,
                         pocketAdvanceNavigationState = advanceNavigation,
                         pocketHorizonNavigationState = horizonNavigation,
                         isLibraryReady = libraryReady.value,
@@ -4843,12 +5154,7 @@ class MusicPlayerPresentationTest {
                         playerPresentationEpoch = boundary.epoch,
                         playerPresentationInputEnabled = boundary.inputEnabled,
                     )
-                    PlayerMorphHost(
-                        morph, Modifier.fillMaxSize().testTag("player-host"),
-                        if (adaptiveDefaultLayout.value) Pair(shellLayout.value, playerLayout)
-                        else shellLayout.value,
-                        measurementIdentity = boundary.epoch
-                    ) { measuredEndpoints ->
+                    val playerContent: @Composable BoxScope.(PlayerEndpointBounds) -> Unit = { measuredEndpoints ->
                         endpoints = measuredEndpoints
                         CompositionLocalProvider(LocalPocketHorizonStyle provides remember(horizonAppearance.value) { PocketHorizonStyle.from(horizonAppearance.value) }) {
                             player(measuredEndpoints)
@@ -4856,6 +5162,18 @@ class MusicPlayerPresentationTest {
                         if (observeDefaultMorphGeometry || observeAdvanceMorphGeometry || observeHorizonGeometry) {
                             playerComposition = currentComposer.compositionData
                         }
+                    }
+                    val hostModifier = Modifier.fillMaxSize().testTag("player-host")
+                    if (useLiveDefaultConfiguration) {
+                        MusicScreenPlayerHost(morph, hostModifier, boundary.epoch, shellLayout.value, live, playerContent)
+                    } else {
+                        PlayerMorphHost(
+                            morph, hostModifier,
+                            if (adaptiveDefaultLayout.value) Pair(shellLayout.value, playerLayout)
+                            else shellLayout.value,
+                            measurementIdentity = boundary.epoch,
+                            content = playerContent
+                        )
                     }
                 }
             }

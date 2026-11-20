@@ -59,7 +59,8 @@ internal fun ModernPlayerArtwork(
     gesturesEnabled: Boolean = true,
     renderArtwork: Boolean = true,
     onViewArtwork: ((Song) -> Unit)? = null,
-    decoratePages: Boolean = true
+    decoratePages: Boolean = true,
+    artworkRequestSizePx: Int? = null
 ) {
     val carouselItems = carouselSongs.items()
 
@@ -81,6 +82,7 @@ internal fun ModernPlayerArtwork(
                 appearance = appearance,
                 artworkSize = artworkSize,
                 decoratePages = decoratePages,
+                artworkRequestSizePx = artworkRequestSizePx,
                 onViewArtwork = onViewArtwork
             )
         }

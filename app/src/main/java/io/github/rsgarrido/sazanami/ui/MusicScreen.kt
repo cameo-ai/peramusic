@@ -112,11 +112,12 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
 import io.github.rsgarrido.sazanami.ui.theme.SazanamiAccent
 import io.github.rsgarrido.sazanami.ui.player.rememberPlayerLyricsTransitionState
-import io.github.rsgarrido.sazanami.ui.player.modern.defaultPlayerLayout
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
+import io.github.rsgarrido.sazanami.ui.player.modern.defaultPlayerInsets
+import io.github.rsgarrido.sazanami.ui.player.modern.rememberLiveDefaultPlayerConfiguration
 import io.github.rsgarrido.sazanami.ui.player.pockethorizon.rememberPocketHorizonNavigationState
 import io.github.rsgarrido.sazanami.ui.state.PlaybackUiState
 import io.github.rsgarrido.sazanami.ui.state.LibraryUiState
-import io.github.rsgarrido.sazanami.ui.player.PlayerMorphHost
 import io.github.rsgarrido.sazanami.ui.player.PlayerPresentationIdentity
 import io.github.rsgarrido.sazanami.ui.player.resolvePlayerPresentation
 import io.github.rsgarrido.sazanami.ui.player.tabletLandscapePlayerCandidate
@@ -344,7 +345,9 @@ internal fun MusicScreen(
     reconciliationActions: ListeningHistoryReconciliationUiActions,
     spotifyImportActions: SpotifyImportUiActions,
     playbackState: PlaybackUiState? = null,
-    libraryState: LibraryUiState? = null
+    libraryState: LibraryUiState? = null,
+    // Internal normalized request seam. Normal callers use the existing appearance selection.
+    committedDefaultPlayerConfiguration: DefaultPlayerConfigurationSnapshot? = null
 ) {
     val appShellAccent = rememberAppShellAccent(
         playerTheme = selectedPlayerTheme,
@@ -1417,10 +1420,21 @@ internal fun MusicScreen(
                 val shellLayout = musicShellLayout(
                     maxWidth, maxHeight, topInsetAlreadyReserved = directStatusVisible
                 )
-                val defaultLayout = defaultPlayerLayout(
-                    maxWidth, maxHeight, selectedModernPlayerAppearance,
-                    topInsetAlreadyReserved = directStatusVisible,
-                    preferredLandscapeLayout = selectedModernLandscapeLayout
+                val liveDefault = rememberLiveDefaultPlayerConfiguration(
+                    identity = resolvedPlayerPresentation.identity,
+                    committed = committedDefaultPlayerConfiguration
+                        ?: DefaultPlayerConfigurationSnapshot.fromLegacy(selectedModernPlayerAppearance),
+                    morph = playerMorphState,
+                    width = maxWidth,
+                    height = maxHeight,
+                    insets = defaultPlayerInsets(topInsetAlreadyReserved = directStatusVisible),
+                    preferredLandscapeLayout = selectedModernLandscapeLayout,
+                    currentSong = currentSong,
+                    previousSong = previousPreviewSong,
+                    nextSong = nextPreviewSong,
+                    onPreviousClick = onPreviousClick,
+                    onNextClick = onNextClick,
+                    composePlayerOverlays = shouldComposePlayerOverlays
                 )
                 val targetBottomContentPadding = shellLayout.bottomContentPadding(
                     compactNavigationBarInset = navigationBarInset,
@@ -1507,16 +1521,14 @@ internal fun MusicScreen(
                     onTrackInfoClick = onTrackInfoClick,
                     onViewArtwork = onViewArtwork,
                     shellLayout = shellLayout,
-                    defaultPlayerLayout = defaultLayout,
+                    liveDefault = liveDefault,
                 )
-                PlayerMorphHost(
+                MusicScreenPlayerHost(
                     morphState = playerMorphState,
                     modifier = Modifier.fillMaxSize(),
-                    measurementIdentity = playerBoundary.epoch,
-                    layoutBoundary = shellLayout to
-                        defaultLayout.takeIf {
-                            resolvedPlayerPresentation.identity == PlayerPresentationIdentity.Existing(PlayerTheme.DEFAULT)
-                        }
+                    presentationEpoch = playerBoundary.epoch,
+                    shellLayout = shellLayout,
+                    liveDefault = liveDefault
                 ) { playerEndpointBounds ->
                     playerPresentation(playerEndpointBounds)
                 }

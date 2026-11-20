@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -213,25 +212,15 @@ private fun defaultPlayerContentBudget(plan: DefaultPlayerRuntimePlan, metadata:
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-internal fun defaultPlayerLayout(
-    width: Dp,
-    height: Dp,
-    appearance: ModernPlayerAppearance,
-    topInsetAlreadyReserved: Boolean = false,
-    preferredLandscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED
-): DefaultPlayerLayout {
+internal fun defaultPlayerInsets(topInsetAlreadyReserved: Boolean): DefaultPlayerInsets {
     val density = LocalDensity.current
     val safeInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
-    val insets = with(density) {
+    return with(density) {
         DefaultPlayerInsets(
             safeInsets.getLeft(this, LayoutDirection.Ltr).toDp(),
             if (topInsetAlreadyReserved) 0.dp else safeInsets.getTop(this).toDp(),
             safeInsets.getRight(this, LayoutDirection.Ltr).toDp(),
             safeInsets.getBottom(this).toDp()
         )
-    }
-    return remember(width, height, insets, density.fontScale, appearance, preferredLandscapeLayout) {
-        resolveDefaultPlayerLayout(width, height, insets, density.fontScale, appearance,
-            preferredLandscapeLayout = preferredLandscapeLayout)
     }
 }

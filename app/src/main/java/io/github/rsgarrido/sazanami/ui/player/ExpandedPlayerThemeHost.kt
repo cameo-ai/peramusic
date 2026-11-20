@@ -41,6 +41,9 @@ import io.github.rsgarrido.sazanami.ui.player.classicwheel.resolveClassicWheelSh
 import io.github.rsgarrido.sazanami.ui.player.classicwheel.resolveClassicWheelMiniChromeGeometry
 import io.github.rsgarrido.sazanami.ui.player.classicwheel.classicWheelMorphTravelDistance
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerLayout
+import io.github.rsgarrido.sazanami.ui.player.modern.LiveDefaultPlayerConfiguration
+import io.github.rsgarrido.sazanami.ui.player.modern.shouldShowExpandedWhileMeasuring
+import io.github.rsgarrido.sazanami.ui.player.modern.usesDefaultPlayerVerticalScroll
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernExpandedPlayer
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
@@ -114,7 +117,7 @@ import io.github.rsgarrido.sazanami.data.membershipKey
 import kotlin.math.roundToInt
 
 @Composable
-fun ExpandedPlayerThemeHost(
+internal fun ExpandedPlayerThemeHost(
     playerPresentation: ResolvedPlayerPresentation,
     currentSong: Song?,
     previousPreviewSong: Song?,
@@ -166,7 +169,8 @@ fun ExpandedPlayerThemeHost(
     isLibraryReady: Boolean = true,
     songsRepeatAllowed: Boolean = true,
     artistSortState: LibrarySortState = LibrarySortState(LibrarySortOption.NAME, LibrarySortDirection.ASCENDING),
-    albumSortState: LibrarySortState = LibrarySortState(LibrarySortOption.TITLE, LibrarySortDirection.ASCENDING)
+    albumSortState: LibrarySortState = LibrarySortState(LibrarySortOption.TITLE, LibrarySortDirection.ASCENDING),
+    liveDefault: LiveDefaultPlayerConfiguration? = null
 ) {
     val selectedPlayerTheme = when (val identity = playerPresentation.identity) {
         is PlayerPresentationIdentity.Existing -> identity.theme
@@ -249,15 +253,16 @@ fun ExpandedPlayerThemeHost(
         }
     }
     val tokens = playerPresentation.tokens
+    val appliedAppearance = liveDefault?.applied?.appearance ?: modernPlayerAppearance
     val shouldLoadWaveform = shouldLoadExpandedPlayerWaveform(
         presentation = playerPresentation.identity,
-        modernSeekbarStyle = modernPlayerAppearance.seekbar.style
+        modernSeekbarStyle = appliedAppearance.seekbar.style
     ) && when (selectedPlayerTheme) {
         PlayerTheme.DEFAULT -> shouldRunDefaultExpandedWork(playerMorphState.progress)
         else -> true
     }
     val shouldPrefetchWaveforms = selectedPlayerTheme == PlayerTheme.DEFAULT &&
-            modernPlayerAppearance.seekbar.style.usesWaveformData
+            appliedAppearance.seekbar.style.usesWaveformData
     val nearbyWaveformSongs = remember(
         shouldPrefetchWaveforms,
         currentSong?.id,
@@ -334,6 +339,7 @@ fun ExpandedPlayerThemeHost(
             PlayerTheme.DEFAULT -> {
                 if (currentSong != null) {
                     val modernStyle = ModernPlayerDefaults.style()
+                    val appliedLayout = liveDefault?.layout ?: defaultPlayerLayout
                     val geometry = resolveDefaultPlayerMorphGeometry(
                         progress = playerMorphState.progress,
                         endpointBounds = endpointBounds,
@@ -343,15 +349,15 @@ fun ExpandedPlayerThemeHost(
                         hostWidthPx,
                         hostHeightPx,
                         hostDensity,
-                        modernPlayerAppearance,
-                        defaultPlayerLayout
+                        appliedAppearance,
+                        appliedLayout
                     ) {
                         modernArtworkPreloadPolicy(
                             viewportWidthPx = hostWidthPx.roundToInt(),
                             viewportHeightPx = hostHeightPx.roundToInt(),
                             density = hostDensity,
-                            appearance = modernPlayerAppearance,
-                            playerLayout = defaultPlayerLayout
+                            appearance = appliedAppearance,
+                            playerLayout = appliedLayout
                         )
                     }
                     val artworkPalette = rememberModernArtworkPalette(
@@ -360,7 +366,7 @@ fun ExpandedPlayerThemeHost(
                     )
                     // Resolved geometry is available before anchors refresh. Never preload at a
                     // retained destination size from the previous arrangement during a resize.
-                    val expandedArtworkRequestSizePx = if (defaultPlayerLayout != null) {
+                    val expandedArtworkRequestSizePx = if (appliedLayout != null) {
                         artworkPreloadPolicy.targetSizePx
                     } else {
                         defaultMorphBounds.expandedArtwork?.let { bounds ->
@@ -375,7 +381,7 @@ fun ExpandedPlayerThemeHost(
                         includeCurrentSong = geometry == null
                     )
                     val carouselPresentation =
-                        rememberModernArtworkCarouselPresentation(
+                        liveDefault?.carousel ?: rememberModernArtworkCarouselPresentation(
                             currentSong = currentSong,
                             previousPreviewSong = previousPreviewSong,
                             nextPreviewSong = nextPreviewSong,
@@ -385,7 +391,9 @@ fun ExpandedPlayerThemeHost(
                     // Without expanded artwork, metadata motion uses the measured host width.
                     // Visible artwork retains its existing placeholder-owned width updates.
                     androidx.compose.runtime.SideEffect {
-                        geometry?.carouselFallbackWidthPx?.let { width ->
+                        val measuredWidth = geometry?.carouselFallbackWidthPx ?: endpointBounds.layoutFrame
+                            ?.boundsInRoot?.width?.takeIf { liveDefault?.plan?.hasArtwork == false }
+                        measuredWidth?.let { width ->
                             carouselPresentation.state.updateArtworkWidth(width.roundToInt().coerceAtLeast(1))
                         }
                     }
@@ -403,10 +411,13 @@ fun ExpandedPlayerThemeHost(
                         isPlaying = isPlaying,
                         onPlayPauseClick = onPlayPauseClick,
                         style = modernStyle,
-                        appearance = modernPlayerAppearance,
+                        appearance = appliedAppearance,
                         artworkPalette = artworkPalette,
                         expandedArtworkRequestSizePx = expandedArtworkRequestSizePx,
-                        persistentContentPadding = defaultPlayerLayout?.takeIf { it.scrollVertical }?.foregroundPadding,
+                        persistentContentPadding = appliedLayout?.takeIf {
+                            usesDefaultPlayerVerticalScroll(appliedAppearance, it, liveDefault?.plan)
+                        }?.foregroundPadding,
+                        showExpandedWhileMeasuring = shouldShowExpandedWhileMeasuring(liveDefault, playerMorphState),
                         onViewArtwork = modernArtworkClickCallback(
                             onViewArtwork, carouselPresentation.songs.current, currentSong,
                             playerMorphState, lyricsTransitionState, carouselPresentation.state,
@@ -440,8 +451,10 @@ fun ExpandedPlayerThemeHost(
                             previousPreviewSong = previousPreviewSong,
                             nextPreviewSong = nextPreviewSong,
                             artworkTransitionStyle = modernArtworkTransitionStyle,
-                            appearance = modernPlayerAppearance,
-                            defaultPlayerLayout = defaultPlayerLayout,
+                            appearance = appliedAppearance,
+                            defaultPlayerLayout = appliedLayout,
+                            runtimePlan = liveDefault?.plan,
+                            expandedArtworkRequestSizePx = expandedArtworkRequestSizePx,
                             waveformData = waveformData,
                             artworkPalette = artworkPalette,
                             isPlaying = isPlaying,

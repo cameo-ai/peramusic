@@ -21,11 +21,13 @@ internal fun defaultPlayerStructuralActivity(
     settled: PlayerPresentation,
     dragging: Boolean,
     animating: Boolean,
-    carouselIdle: Boolean = true
+    carouselIdle: Boolean = true,
+    seekActive: Boolean = false
 ): DefaultPlayerStructuralActivity = DefaultPlayerStructuralActivity(
     morphAtEndpoint = progress == (if (settled == PlayerPresentation.Expanded) 1f else 0f),
     morphMoving = dragging || animating || target != settled,
-    carouselIdle = carouselIdle
+    carouselIdle = carouselIdle,
+    seekActive = seekActive
 )
 
 /**
@@ -34,22 +36,24 @@ internal fun defaultPlayerStructuralActivity(
  * coordinator from the latest committed input. Geometry and host resize are derived downstream.
  *
  * A host that already has a carousel owner can supply its observable idle state, or true
- * after disposal. Seek, scroll and lyrics are handled by the editor/input lifecycle.
+ * after disposal. A participating seek environment supplies its actual direct transaction state.
  */
 @Composable
 internal fun rememberAppliedDefaultPlayerConfiguration(
     committed: DefaultPlayerConfigurationSnapshot,
     morph: PlayerMorphState,
+    seekActive: () -> Boolean = { false },
     carouselIdle: () -> Boolean = { true }
 ): DefaultPlayerConfigurationSnapshot {
     val latestRequest by rememberUpdatedState(committed)
     val latestCarouselIdle by rememberUpdatedState(carouselIdle)
+    val latestSeekActive by rememberUpdatedState(seekActive)
     val coordinator = remember(morph) { DefaultPlayerStructuralApplication(committed) }
     var applied by remember(coordinator) { mutableStateOf(coordinator.applied) }
     LaunchedEffect(coordinator) {
         fun activity() = defaultPlayerStructuralActivity(
             morph.progress, morph.targetPresentation, morph.settledPresentation,
-            morph.isDragging, morph.isAnimating, latestCarouselIdle()
+            morph.isDragging, morph.isAnimating, latestCarouselIdle(), latestSeekActive()
         )
         snapshotFlow { latestRequest to activity() }.collect {
             // The collection may resume after a newer request or drag starts.

@@ -8,8 +8,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -23,7 +26,8 @@ import kotlin.math.min
 
 /** One currently touched control; no commands, source positions or USB ownership live here. */
 internal class DirectSeekGestureEnvironment(val authority: ()->DirectScrubAuthority,val preview: (Int?)->Unit) {
-    private var active: DirectSeekGestureControl?=null
+    private var active: DirectSeekGestureControl? by mutableStateOf(null)
+    val hasActiveDirectSeek: Boolean get() = active?.dispatch?.hasActiveDirectSeek == true
     private var multitouch=false
     fun pointerSequence() {multitouch=false}
     fun activate(control: DirectSeekGestureControl) {
