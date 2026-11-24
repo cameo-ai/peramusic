@@ -364,8 +364,6 @@ class TabletLandscapeThemeSettingsTest {
                 onResetPocketHorizonAppearance = { scope.launch { repository.resetPocketHorizonAppearance() } },
                 onUpdatePlayerThemeTokenOverride = { _, _, _ -> }, onResetPlayerThemeTokenOverrides = {},
                 selectedModernArtworkTransitionStyle = state.modernArtworkTransitionStyle, onModernArtworkTransitionStyleSelected = {},
-                selectedModernPlayerAppearance = state.modernPlayerAppearance, activeModernAppearanceChoice = state.activeModernAppearanceChoice,
-                onModernAppearanceChoiceSelected = {}, onModernPlayerAppearanceEdited = {}, onResetModernPlayerAppearance = {},
                 previewSong = null, selectedReplayGainMode = state.replayGainMode, onReplayGainModeSelected = {},
                 selectedAudioOffloadPreference = state.audioOffloadPreference, onAudioOffloadPreferenceSelected = {})
         }

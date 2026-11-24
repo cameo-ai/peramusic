@@ -4,14 +4,13 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerBuiltInPreset
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerLayoutRequest
-import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetConstraints
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.BuiltIn
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.User
-import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreset
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetError
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetResult
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
@@ -27,6 +26,8 @@ import kotlinx.serialization.SerializationException
 import java.io.IOException
 
 internal val defaultPlayerPresetPayloadKey = stringPreferencesKey("default_player_preset_catalog")
+/** Local invalidation token for open editors and dialogs across a full preferences restore. */
+internal val defaultPlayerPresetReplacementEpochKey = longPreferencesKey("default_player_preset_replacement_epoch")
 private val defaultIdentity = BuiltIn(DefaultPlayerBuiltInPreset.DEFAULT)
 private const val MIGRATED_ID = "legacy-my-player"
 private const val MIGRATED_NAME = "My Player"
@@ -63,41 +64,67 @@ internal class DefaultPlayerPresetRepository(private val dataStore: DataStore<Pr
 
     suspend fun create(
         id: String, name: String, appearance: ModernPlayerAppearance,
-        layout: DefaultPlayerLayoutRequest, selectAfterSave: Boolean = false
-    ) = mutate { it.create(id, name, appearance, layout, selectAfterSave) }
+        layout: DefaultPlayerLayoutRequest, selectAfterSave: Boolean = false,
+        expectedReplacementEpoch: Long? = null
+    ) = mutate(expectedReplacementEpoch) { it.create(id, name, appearance, layout, selectAfterSave) }
 
-    suspend fun select(identity: DefaultPlayerPresetIdentity) = mutate { it.select(identity) }
+    suspend fun select(identity: DefaultPlayerPresetIdentity, expectedReplacementEpoch: Long? = null) =
+        mutate(expectedReplacementEpoch) { it.select(identity) }
 
     suspend fun update(
         identity: DefaultPlayerPresetIdentity, appearance: ModernPlayerAppearance,
-        layout: DefaultPlayerLayoutRequest, selectAfterSave: Boolean = false
-    ) = mutate { it.update(identity, appearance, layout, selectAfterSave) }
+        layout: DefaultPlayerLayoutRequest, selectAfterSave: Boolean = false,
+        expectedReplacementEpoch: Long? = null
+    ) = mutate(expectedReplacementEpoch) { it.update(identity, appearance, layout, selectAfterSave) }
 
-    suspend fun rename(identity: DefaultPlayerPresetIdentity, name: String) = mutate { it.rename(identity, name) }
+    /** The stable target and restore epoch are captured by the caller when customization opens. */
+    suspend fun editAppearance(
+        identity: User,
+        expectedReplacementEpoch: Long,
+        transform: (ModernPlayerAppearance) -> ModernPlayerAppearance
+    ) = mutate(expectedReplacementEpoch) { state ->
+        val latest = state.resolve(identity)?.configuration
+            ?: return@mutate DefaultPlayerPresetResult.Rejected(DefaultPlayerPresetError.UNKNOWN_PRESET)
+        state.update(identity, transform(latest.appearance), latest.layout.toRequest())
+    }
 
-    suspend fun duplicate(source: DefaultPlayerPresetIdentity, id: String, name: String) =
-        mutate { it.duplicate(source, id, name) }
+    suspend fun rename(identity: DefaultPlayerPresetIdentity, name: String, expectedReplacementEpoch: Long? = null) =
+        mutate(expectedReplacementEpoch) { it.rename(identity, name) }
 
-    suspend fun delete(identity: DefaultPlayerPresetIdentity) = mutate { it.delete(identity) }
+    suspend fun duplicate(
+        source: DefaultPlayerPresetIdentity, id: String, name: String, expectedReplacementEpoch: Long? = null
+    ) = mutate(expectedReplacementEpoch) { it.duplicate(source, id, name) }
 
-    private suspend fun mutate(operation: (DefaultPlayerPresetState) -> DefaultPlayerPresetResult) =
-        transaction { preferences, storage ->
-            if (storage !is DefaultPlayerPresetStorage.Writable) {
-                return@transaction DefaultPlayerPresetWriteResult.Blocked(storage)
-            }
-            val old = storage.catalog
-            when (val result = operation(old.state)) {
-                is DefaultPlayerPresetResult.Rejected -> DefaultPlayerPresetWriteResult.Rejected(result.reason)
-                is DefaultPlayerPresetResult.Success -> {
-                    if (result.state != old.state) {
-                        val updated = old.withState(result.state)
-                        preferences.writeDefaultPlayerPresets(updated)
-                        preferences.projectDefaultPlayerPresets(updated)
-                    }
-                    DefaultPlayerPresetWriteResult.Success(result.state)
+    suspend fun copyAndSelect(
+        source: DefaultPlayerPresetIdentity, id: String, name: String, expectedReplacementEpoch: Long? = null
+    ) = mutate(expectedReplacementEpoch) { it.duplicate(source, id, name, selectAfterSave = true) }
+
+    suspend fun delete(identity: DefaultPlayerPresetIdentity, expectedReplacementEpoch: Long? = null) =
+        mutate(expectedReplacementEpoch) { it.delete(identity) }
+
+    private suspend fun mutate(
+        expectedReplacementEpoch: Long?,
+        operation: (DefaultPlayerPresetState) -> DefaultPlayerPresetResult
+    ): DefaultPlayerPresetWriteResult = transaction { preferences, storage ->
+        if (storage !is DefaultPlayerPresetStorage.Writable) {
+            return@transaction DefaultPlayerPresetWriteResult.Blocked(storage)
+        }
+        if (expectedReplacementEpoch != null && expectedReplacementEpoch != storage.replacementEpoch) {
+            return@transaction DefaultPlayerPresetWriteResult.Rejected(DefaultPlayerPresetError.CATALOG_REPLACED)
+        }
+        val old = storage.catalog
+        when (val result = operation(old.state)) {
+            is DefaultPlayerPresetResult.Rejected -> DefaultPlayerPresetWriteResult.Rejected(result.reason)
+            is DefaultPlayerPresetResult.Success -> {
+                if (result.state != old.state) {
+                    val updated = old.withState(result.state)
+                    preferences.writeDefaultPlayerPresets(updated)
+                    preferences.projectDefaultPlayerPresets(updated)
                 }
+                DefaultPlayerPresetWriteResult.Success(result.state)
             }
         }
+    }
 
     private suspend fun transaction(
         apply: (MutablePreferences, DefaultPlayerPresetStorage) -> DefaultPlayerPresetWriteResult
@@ -117,7 +144,11 @@ internal class DefaultPlayerPresetRepository(private val dataStore: DataStore<Pr
 internal fun Preferences.readDefaultPlayerPresetStorage(): DefaultPlayerPresetStorage =
     when (val value = asMap()[defaultPlayerPresetPayloadKey]) {
         null -> DefaultPlayerPresetStorage.Uninitialized
-        is String -> DefaultPlayerPresetCodec.decode(value)
+        is String -> when (val storage = DefaultPlayerPresetCodec.decode(value)) {
+            is DefaultPlayerPresetStorage.Writable ->
+                storage.copy(replacementEpoch = this[defaultPlayerPresetReplacementEpochKey] ?: 0L)
+            else -> storage
+        }
         else -> DefaultPlayerPresetStorage.ReadOnly(DefaultPlayerPresetStorage.Reason.MALFORMED)
     }
 
@@ -136,51 +167,10 @@ internal fun legacyDefaultPlayerPresets(
     if (!hasSavedCustomization && appearance == ModernAppearancePreset.DEFAULT.appearance()) {
         return StoredDefaultPlayerPresets(state)
     }
-    val catalog = StoredDefaultPlayerPresets(state)
-    return catalog.saveLegacyAppearance(appearance)
-        .let { if (identity is BuiltIn) it.withState(it.state.selectOrKeep(identity)) else it }
-}
-
-/**
- * Keep already-initialized catalogs coherent with explicit edits made through legacy Settings.
- * The link identifies which custom snapshot backs its single editable slot.
- */
-internal fun MutablePreferences.syncLegacyDefaultPlayerPresets(appearanceChanged: Boolean) {
-    val stored = readDefaultPlayerPresetStorage() as? DefaultPlayerPresetStorage.Writable ?: return
-    val old = stored.catalog
-    val choice = legacyDefaultPlayerChoice().configurationIdentity()
-    val updated = when {
-        choice is BuiltIn -> old.withState(old.state.selectOrKeep(choice))
-        appearanceChanged && (old.legacySlot != null || hasLegacyDefaultPlayerAppearance()) ->
-            old.saveLegacyAppearance(readLegacyDefaultPlayerAppearance())
-        else -> old.withState(old.state.selectOrKeep(old.legacySlot ?: defaultIdentity))
-    }
-    if (updated != old) writeDefaultPlayerPresets(updated)
-}
-
-private fun StoredDefaultPlayerPresets.saveLegacyAppearance(
-    appearance: ModernPlayerAppearance
-): StoredDefaultPlayerPresets {
-    val target = legacySlot?.let { state.resolve(it) as? DefaultPlayerPreset.Custom }
-    if (target != null) {
-        val result = state.update(target.identity, appearance, target.configuration.layout.toRequest(), selectAfterSave = true)
-        return withState((result as DefaultPlayerPresetResult.Success).state)
-    }
-    val ids = state.customPresets.mapTo(mutableSetOf()) { it.identity.id }
-    val names = state.customPresets.mapTo(mutableSetOf()) { DefaultPlayerPresetConstraints.nameComparisonKey(it.name) }
-    val id = legacySlotValue(MIGRATED_ID, ids::contains) { suffix -> "$MIGRATED_ID-$suffix" }
-    val name = legacySlotValue(MIGRATED_NAME, { DefaultPlayerPresetConstraints.nameComparisonKey(it) in names }) {
-        suffix -> "$MIGRATED_NAME ($suffix)"
-    }
-    val result = state.create(id, name, appearance, selectAfterSave = true)
-    return withState((result as DefaultPlayerPresetResult.Success).state)
-}
-
-private fun legacySlotValue(
-    base: String, isUsed: (String) -> Boolean, withSuffix: (Int) -> String
-): String {
-    if (!isUsed(base)) return base
-    return generateSequence(2) { it + 1 }.map(withSuffix).first { !isUsed(it) }
+    // This path is only used when the catalog is absent or a historical archive replaces it.
+    val migrated = state.create(MIGRATED_ID, MIGRATED_NAME, appearance, selectAfterSave = identity !is BuiltIn)
+        as DefaultPlayerPresetResult.Success
+    return StoredDefaultPlayerPresets(migrated.state, User(MIGRATED_ID))
 }
 
 private fun DefaultPlayerPresetState.selectOrKeep(identity: DefaultPlayerPresetIdentity): DefaultPlayerPresetState =

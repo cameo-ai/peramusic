@@ -52,9 +52,7 @@ import io.github.rsgarrido.sazanami.ui.library.LibraryViewCategory
 import io.github.rsgarrido.sazanami.ui.library.LibraryViewOption
 import io.github.rsgarrido.sazanami.ui.library.folderBrowseBackDestination
 import io.github.rsgarrido.sazanami.ui.navigation.MainDestination
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokenField
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokens
@@ -167,13 +165,8 @@ internal fun prepareMusicBodyPresentation(
     onResetPlayerThemeTokenOverrides: (PlayerTheme) -> Unit,
     selectedModernArtworkTransitionStyle: ModernArtworkTransitionStyle,
     onModernArtworkTransitionStyleSelected: (ModernArtworkTransitionStyle) -> Unit,
-    selectedModernPlayerAppearance: ModernPlayerAppearance,
-    activeModernAppearanceChoice: ModernAppearanceChoice,
     selectedModernLandscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED,
     onModernLandscapeLayoutSelected: (ModernLandscapeLayout) -> Unit = {},
-    onModernAppearanceChoiceSelected: (ModernAppearanceChoice) -> Unit,
-    onModernPlayerAppearanceEdited: ((ModernPlayerAppearance) -> ModernPlayerAppearance) -> Unit,
-    onResetModernPlayerAppearance: () -> Unit,
     selectedReplayGainMode: ReplayGainMode,
     onReplayGainModeSelected: (ReplayGainMode) -> Unit,
     selectedAudioOffloadPreference: AudioOffloadPreference,
@@ -602,13 +595,8 @@ internal fun prepareMusicBodyPresentation(
             onResetPlayerThemeTokenOverrides = onResetPlayerThemeTokenOverrides,
             selectedModernArtworkTransitionStyle = selectedModernArtworkTransitionStyle,
             onModernArtworkTransitionStyleSelected = onModernArtworkTransitionStyleSelected,
-            selectedModernPlayerAppearance = selectedModernPlayerAppearance,
-            activeModernAppearanceChoice = activeModernAppearanceChoice,
             selectedModernLandscapeLayout = selectedModernLandscapeLayout,
             onModernLandscapeLayoutSelected = onModernLandscapeLayoutSelected,
-            onModernAppearanceChoiceSelected = onModernAppearanceChoiceSelected,
-            onModernPlayerAppearanceEdited = onModernPlayerAppearanceEdited,
-            onResetModernPlayerAppearance = onResetModernPlayerAppearance,
             selectedReplayGainMode = selectedReplayGainMode,
             onReplayGainModeSelected = onReplayGainModeSelected,
             selectedAudioOffloadPreference = selectedAudioOffloadPreference,

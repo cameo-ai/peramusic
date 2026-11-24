@@ -23,7 +23,7 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
-/** The slot is a temporary projection for the legacy Settings screen, independent of selection. */
+/** The slot is retained for legacy appearance projection and schema-19 archive compatibility. */
 internal data class StoredDefaultPlayerPresets(
     val state: DefaultPlayerPresetState,
     val legacySlot: User? = null
@@ -38,7 +38,8 @@ internal sealed interface DefaultPlayerPresetStorage {
     data object Uninitialized : DefaultPlayerPresetStorage
     data class Writable(
         val catalog: StoredDefaultPlayerPresets,
-        val recoveredSelection: Boolean = false
+        val recoveredSelection: Boolean = false,
+        val replacementEpoch: Long = 0
     ) : DefaultPlayerPresetStorage
     data class ReadOnly(
         val reason: Reason,

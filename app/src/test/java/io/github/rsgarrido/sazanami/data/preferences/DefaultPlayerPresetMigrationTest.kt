@@ -58,18 +58,21 @@ class DefaultPlayerPresetMigrationTest {
         assertEquals(migrated, raw.legacyDefaultPlayerPresets().state.selectedIdentity)
     }
 
-    @Test fun firstLegacyEditOfUnboundCatalogDoesNotOverwriteExistingIdOrName() {
+    @Test fun loadedReplacementEpochIsSeparateFromSchema19SlotAndPayload() {
         val raw = mutablePreferencesOf()
         val original = DefaultPlayerPresetState.empty().create(
             migrated.id, "MY PLAYER", ModernAppearancePreset.MINIMAL.appearance()
         ) as DefaultPlayerPresetResult.Success
-        raw.writeDefaultPlayerPresets(StoredDefaultPlayerPresets(original.state))
-        raw.editModernPlayerAppearance { ModernAppearancePreset.COLORFUL.appearance() }
-        raw.syncLegacyDefaultPlayerPresets(appearanceChanged = true)
-        val updated = (raw.readDefaultPlayerPresetStorage() as DefaultPlayerPresetStorage.Writable).catalog
-        assertEquals(original.state.customPresets.single(), updated.state.customPresets.first())
-        assertEquals(User("legacy-my-player-2"), updated.state.selectedIdentity)
-        assertEquals("My Player (2)", updated.state.customPresets.last().name)
+        raw.writeDefaultPlayerPresets(StoredDefaultPlayerPresets(original.state, legacySlot = migrated))
+        val payload = requireNotNull(raw[defaultPlayerPresetPayloadKey])
+        raw[defaultPlayerPresetReplacementEpochKey] = 5L
+        val decoded = raw.readDefaultPlayerPresetStorage() as DefaultPlayerPresetStorage.Writable
+        assertEquals(original.state, decoded.catalog.state)
+        assertEquals(migrated, decoded.catalog.legacySlot)
+        assertEquals(default, decoded.catalog.state.selectedIdentity)
+        assertEquals(5L, decoded.replacementEpoch)
+        assertEquals(payload, DefaultPlayerPresetCodec.encode(decoded.catalog).toString())
+        assertEquals(0L, (DefaultPlayerPresetCodec.decode(payload) as DefaultPlayerPresetStorage.Writable).replacementEpoch)
     }
 
     @Test fun wrongTypeAtCatalogKeyIsUnreadableRatherThanUninitialized() {

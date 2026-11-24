@@ -251,56 +251,30 @@ class AppPreferencesRepository internal constructor(
         it.writeModernLandscapeLayout(layout)
     }
 
-    suspend fun setModernSeekbarStyle(style: ModernSeekbarStyle) =
+    internal suspend fun setModernSeekbarStyle(style: ModernSeekbarStyle) =
         editModernPlayerAppearance { current ->
             current.copy(seekbar = current.seekbar.copy(style = style))
         }
 
-    suspend fun selectModernAppearanceChoice(choice: ModernAppearanceChoice) = edit {
-        it.selectModernAppearanceChoice(choice)
-        it.syncLegacyDefaultPlayerPresets(appearanceChanged = false)
+    /** Compatibility for pre-catalog migration callers. Catalog writes use defaultPlayerPresets. */
+    internal suspend fun selectModernAppearanceChoice(choice: ModernAppearanceChoice) = edit {
+        if (it.readDefaultPlayerPresetStorage() == DefaultPlayerPresetStorage.Uninitialized) {
+            it.selectModernAppearanceChoice(choice)
+        }
     }
 
-    suspend fun editModernPlayerAppearance(
+    internal suspend fun editModernPlayerAppearance(
         transform: (ModernPlayerAppearance) -> ModernPlayerAppearance
     ) = edit { preferences ->
-        preferences.editModernPlayerAppearance(transform)
-        preferences.syncLegacyDefaultPlayerPresets(appearanceChanged = true)
+        if (preferences.readDefaultPlayerPresetStorage() == DefaultPlayerPresetStorage.Uninitialized) {
+            preferences.editModernPlayerAppearance(transform)
+        }
     }
 
-    suspend fun setModernWaveformSize(size: ModernWaveformSize) =
-        editModernPlayerAppearance { current ->
-            current.copy(seekbar = current.seekbar.copy(waveformSize = size))
+    internal suspend fun resetModernPlayerAppearance() = edit { preferences ->
+        if (preferences.readDefaultPlayerPresetStorage() == DefaultPlayerPresetStorage.Uninitialized) {
+            preferences.resetMyPlayerAppearance()
         }
-
-    suspend fun setModernWaveformDensity(density: ModernWaveformDensity) =
-        editModernPlayerAppearance { current ->
-            current.copy(seekbar = current.seekbar.copy(waveformDensity = density))
-        }
-
-    suspend fun setModernSeekbarColorMode(mode: ModernSeekbarColorMode) =
-        editModernPlayerAppearance { current ->
-            current.copy(seekbar = current.seekbar.copy(colorMode = mode))
-        }
-
-    suspend fun setModernBackgroundStyle(style: ModernBackgroundStyle) =
-        editModernPlayerAppearance { current ->
-            current.copy(background = current.background.copy(style = style))
-        }
-
-    suspend fun setModernBlurStrength(strength: ModernBlurStrength) =
-        editModernPlayerAppearance { current ->
-            current.copy(background = current.background.copy(blurStrength = strength))
-        }
-
-    suspend fun setModernDimmingStrength(strength: ModernDimmingStrength) =
-        editModernPlayerAppearance { current ->
-            current.copy(background = current.background.copy(dimmingStrength = strength))
-        }
-
-    suspend fun resetModernPlayerAppearance() = edit { preferences ->
-        preferences.resetMyPlayerAppearance()
-        preferences.syncLegacyDefaultPlayerPresets(appearanceChanged = true)
     }
 
     suspend fun setReplayGainMode(mode: ReplayGainMode) = edit {
@@ -697,7 +671,9 @@ class AppPreferencesRepository internal constructor(
     )
 
     internal suspend fun replaceAll(restored: AppPreferencesState, catalog: StoredDefaultPlayerPresets) = edit { preferences ->
+        val replacementEpoch = (preferences[defaultPlayerPresetReplacementEpochKey] ?: 0L) + 1L
         preferences.clear()
+        preferences[defaultPlayerPresetReplacementEpochKey] = replacementEpoch
         preferences.writeAppFont(restored.appFont)
         preferences[Keys.appAppearance] = restored.appAppearance.storageValue
         preferences[Keys.selectedPlayerTheme] = restored.selectedPlayerTheme.id

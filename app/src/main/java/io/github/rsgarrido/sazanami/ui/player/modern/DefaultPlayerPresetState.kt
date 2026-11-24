@@ -56,10 +56,11 @@ class DefaultPlayerPresetState private constructor(
     fun duplicate(
         source: DefaultPlayerPresetIdentity,
         newId: String,
-        newName: String
+        newName: String,
+        selectAfterSave: Boolean = false
     ): DefaultPlayerPresetResult {
         val preset = resolve(source) ?: return Rejected(DefaultPlayerPresetError.UNKNOWN_PRESET)
-        return insert(newId, newName, preset.configuration, selectAfterSave = false)
+        return insert(newId, newName, preset.configuration, selectAfterSave)
     }
 
     fun update(

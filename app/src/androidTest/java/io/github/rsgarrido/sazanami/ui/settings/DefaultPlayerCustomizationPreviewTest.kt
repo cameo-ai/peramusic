@@ -9,15 +9,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import io.github.rsgarrido.sazanami.R
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformDensity
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformSize
+import io.github.rsgarrido.sazanami.ui.player.modern.labelRes
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -27,32 +29,38 @@ class DefaultPlayerCustomizationPreviewTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun landscapeChoiceUsesItsOwnCallbackAndKeepsTheExistingAppearancePreview() {
-        val layout = mutableStateOf(ModernLandscapeLayout.BALANCED)
-        val selections = mutableListOf<ModernLandscapeLayout>()
-        var appearanceCalls = 0
+    fun waveformSizeEditPreservesNewerAppearanceFieldsAndKeepsThePreview() {
+        val initial = ModernPlayerAppearance.Default
+        val renderedAppearance = mutableStateOf(initial)
+        val latest = initial.copy(
+            artwork = initial.artwork.copy(shape = ModernArtworkShape.SQUARE),
+            seekbar = initial.seekbar.copy(waveformDensity = ModernWaveformDensity.DETAILED)
+        )
+        var savedAppearance = latest
+        var edits = 0
         composeRule.setContent {
             MaterialTheme {
                 DefaultPlayerCustomizationScreen(
-                    appearance = ModernPlayerAppearance.Default,
-                    activeChoice = ModernAppearanceChoice.MINIMAL,
-                    landscapeLayout = layout.value,
-                    onLandscapeLayoutSelected = { layout.value = it; selections += it },
+                    presetName = "My waveform",
+                    appearance = renderedAppearance.value,
                     previewSong = null,
-                    onChoiceSelected = { appearanceCalls++ },
-                    onAppearanceEdited = { appearanceCalls++ },
-                    onReset = { appearanceCalls++ },
+                    onAppearanceEdited = { transform ->
+                        savedAppearance = transform(savedAppearance)
+                        renderedAppearance.value = savedAppearance
+                        edits++
+                    },
+                    onReset = {},
                     onBackClick = {}
                 )
             }
         }
-        val wide = composeRule.activity.getString(R.string.modern_option_landscape_wide_waveform)
-        composeRule.onNodeWithText(wide).performScrollTo().performClick()
+        val tall = composeRule.activity.getString(ModernWaveformSize.TALL.labelRes)
+        composeRule.onNodeWithText(tall).performScrollTo().performClick()
         composeRule.runOnIdle {
-            assertEquals(listOf(ModernLandscapeLayout.WIDE_WAVEFORM), selections)
-            assertEquals(0, appearanceCalls)
+            assertEquals(1, edits)
+            assertEquals(latest.copy(seekbar = latest.seekbar.copy(waveformSize = ModernWaveformSize.TALL)), savedAppearance)
         }
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.modern_landscape_layout_description)).assertExists()
+        composeRule.onNodeWithText(tall).assertIsSelected()
         // The existing preview remains a single compact appearance preview, without a live viewer.
         composeRule.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(0)
     }

@@ -109,7 +109,6 @@ import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokens
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
 import io.github.rsgarrido.sazanami.ui.theme.SazanamiAccent
 import io.github.rsgarrido.sazanami.ui.player.rememberPlayerLyricsTransitionState
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
@@ -307,12 +306,8 @@ internal fun MusicScreen(
     selectedModernArtworkTransitionStyle: ModernArtworkTransitionStyle,
     onModernArtworkTransitionStyleSelected: (ModernArtworkTransitionStyle) -> Unit,
     selectedModernPlayerAppearance: ModernPlayerAppearance,
-    activeModernAppearanceChoice: ModernAppearanceChoice,
     selectedModernLandscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED,
     onModernLandscapeLayoutSelected: (ModernLandscapeLayout) -> Unit = {},
-    onModernAppearanceChoiceSelected: (ModernAppearanceChoice) -> Unit,
-    onModernPlayerAppearanceEdited: ((ModernPlayerAppearance) -> ModernPlayerAppearance) -> Unit,
-    onResetModernPlayerAppearance: () -> Unit,
     selectedReplayGainMode: ReplayGainMode,
     onReplayGainModeSelected: (ReplayGainMode) -> Unit,
     selectedAudioOffloadPreference: AudioOffloadPreference,
@@ -346,8 +341,8 @@ internal fun MusicScreen(
     spotifyImportActions: SpotifyImportUiActions,
     playbackState: PlaybackUiState? = null,
     libraryState: LibraryUiState? = null,
-    // Internal normalized request seam. Normal callers use the existing appearance selection.
-    committedDefaultPlayerConfiguration: DefaultPlayerConfigurationSnapshot? = null
+    // The full committed request from the selected preset or the storage fallback.
+    committedDefaultPlayerConfiguration: DefaultPlayerConfigurationSnapshot
 ) {
     val appShellAccent = rememberAppShellAccent(
         playerTheme = selectedPlayerTheme,
@@ -1251,13 +1246,8 @@ internal fun MusicScreen(
         onResetPlayerThemeTokenOverrides = onResetPlayerThemeTokenOverrides,
         selectedModernArtworkTransitionStyle = selectedModernArtworkTransitionStyle,
         onModernArtworkTransitionStyleSelected = onModernArtworkTransitionStyleSelected,
-        selectedModernPlayerAppearance = selectedModernPlayerAppearance,
-        activeModernAppearanceChoice = activeModernAppearanceChoice,
         selectedModernLandscapeLayout = selectedModernLandscapeLayout,
         onModernLandscapeLayoutSelected = onModernLandscapeLayoutSelected,
-        onModernAppearanceChoiceSelected = onModernAppearanceChoiceSelected,
-        onModernPlayerAppearanceEdited = onModernPlayerAppearanceEdited,
-        onResetModernPlayerAppearance = onResetModernPlayerAppearance,
         selectedReplayGainMode = selectedReplayGainMode,
         onReplayGainModeSelected = onReplayGainModeSelected,
         selectedAudioOffloadPreference = selectedAudioOffloadPreference,
@@ -1422,8 +1412,7 @@ internal fun MusicScreen(
                 )
                 val liveDefault = rememberLiveDefaultPlayerConfiguration(
                     identity = resolvedPlayerPresentation.identity,
-                    committed = committedDefaultPlayerConfiguration
-                        ?: DefaultPlayerConfigurationSnapshot.fromLegacy(selectedModernPlayerAppearance),
+                    committed = committedDefaultPlayerConfiguration,
                     morph = playerMorphState,
                     width = maxWidth,
                     height = maxHeight,

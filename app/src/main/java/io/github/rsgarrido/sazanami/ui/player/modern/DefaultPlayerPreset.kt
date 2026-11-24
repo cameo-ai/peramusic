@@ -34,7 +34,8 @@ enum class DefaultPlayerPresetError {
     DUPLICATE_NAME,
     UNKNOWN_PRESET,
     IMMUTABLE_PRESET,
-    UNSUPPORTED_LAYOUT_SCHEMA
+    UNSUPPORTED_LAYOUT_SCHEMA,
+    CATALOG_REPLACED
 }
 
 /** Decoded values for recovery. An invalid or unknown identity is represented by null. */

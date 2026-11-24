@@ -60,7 +60,6 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBlurStrength
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShadow
@@ -69,7 +68,6 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAccent
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerControlsContent
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreviewEnvironment
@@ -96,12 +94,9 @@ import io.github.rsgarrido.sazanami.ui.player.modern.resolveModernAlbumGradient
 
 @Composable
 internal fun DefaultPlayerCustomizationScreen(
+    presetName: String,
     appearance: ModernPlayerAppearance,
-    activeChoice: ModernAppearanceChoice,
-    landscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED,
-    onLandscapeLayoutSelected: (ModernLandscapeLayout) -> Unit = {},
     previewSong: Song?,
-    onChoiceSelected: (ModernAppearanceChoice) -> Unit,
     onAppearanceEdited: ((ModernPlayerAppearance) -> ModernPlayerAppearance) -> Unit,
     onReset: () -> Unit,
     onBackClick: () -> Unit,
@@ -128,9 +123,9 @@ internal fun DefaultPlayerCustomizationScreen(
                     contentDescription = stringResource(R.string.modern_back)
                 )
             }
-            Column(modifier = Modifier.padding(start = 4.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
                 Text(
-                    text = stringResource(R.string.modern_customize_default_player),
+                    text = stringResource(R.string.default_player_presets_customize_title, presetName),
                     style = AppShellTypography.ScreenTitle,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -151,22 +146,6 @@ internal fun DefaultPlayerCustomizationScreen(
                 appearance = appearance,
                 previewSong = previewSong,
                 modifier = Modifier.padding(12.dp)
-            )
-        }
-
-        SettingsSectionSpacer()
-
-        SettingsSection(
-            title = stringResource(R.string.modern_presets),
-            description = stringResource(R.string.modern_presets_description),
-            icon = AppShellIcons.Palette
-        ) {
-            ChoiceGroup(
-                title = stringResource(R.string.modern_current_appearance),
-                options = ModernAppearanceChoice.entries,
-                selected = activeChoice,
-                label = { stringResource(it.labelRes) },
-                onSelected = onChoiceSelected
             )
         }
 
@@ -357,19 +336,6 @@ internal fun DefaultPlayerCustomizationScreen(
             description = stringResource(R.string.modern_layout_description),
             icon = AppShellIcons.ListView
         ) {
-            ChoiceGroup(
-                title = stringResource(R.string.modern_landscape_layout),
-                options = ModernLandscapeLayout.entries,
-                selected = landscapeLayout,
-                label = { it.localizedLabel() },
-                onSelected = onLandscapeLayoutSelected
-            )
-            Text(
-                text = stringResource(R.string.modern_landscape_layout_description),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
             ChoiceGroup(stringResource(R.string.modern_density), ModernLayoutDensity.entries, appearance.layout.density,
                 { it.localizedLabel() }) { value ->
                 onAppearanceEdited { current ->
@@ -447,7 +413,7 @@ internal fun DefaultPlayerCustomizationScreen(
             title = { Text(stringResource(R.string.modern_reset_confirm_title)) },
             text = {
                 Text(
-                    stringResource(R.string.modern_reset_confirm_body)
+                    stringResource(R.string.modern_reset_confirm_body, presetName)
                 )
             },
             dismissButton = {

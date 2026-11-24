@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
@@ -97,13 +98,20 @@ import io.github.rsgarrido.sazanami.controller.PlaybackQueueHubUiState
 import io.github.rsgarrido.sazanami.data.PlayerTheme
 import io.github.rsgarrido.sazanami.data.TabletLandscapeTheme
 import io.github.rsgarrido.sazanami.ui.settings.TabletLandscapeThemeSettings
+import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerPresetManagementAction
+import io.github.rsgarrido.sazanami.ui.settings.applyManagementAction
 import io.github.rsgarrido.sazanami.data.PocketAdvanceAppearance
 import io.github.rsgarrido.sazanami.data.PocketAdvanceConsoleFinish
 import io.github.rsgarrido.sazanami.data.PocketAdvanceLcdPalette
 import io.github.rsgarrido.sazanami.data.PocketAdvanceControlsFinish
+import io.github.rsgarrido.sazanami.data.preferences.AppPreferencesRepository
+import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetStorage
+import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetWriteResult
 import io.github.rsgarrido.sazanami.data.preferences.decodeAppPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStoreFile
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.data.stableUiKey
 import io.github.rsgarrido.sazanami.ui.library.LibraryAlbumGroup
@@ -173,12 +181,25 @@ import io.github.rsgarrido.sazanami.ui.player.rememberPlayerLyricsTransitionStat
 import io.github.rsgarrido.sazanami.ui.player.rememberPlayerMorphState
 import io.github.rsgarrido.sazanami.ui.player.theme.defaultTokens
 import io.github.rsgarrido.sazanami.ui.state.PlaybackProgressUiState
+import io.github.rsgarrido.sazanami.ui.state.committedDefaultPlayerConfiguration
 import io.github.rsgarrido.sazanami.ui.state.DirectSeekGestureEnvironment
 import io.github.rsgarrido.sazanami.ui.state.DirectScrubAuthority
 import io.github.rsgarrido.sazanami.ui.state.LocalDirectSeekGestureEnvironment
 import io.github.rsgarrido.sazanami.ui.theme.SazanamiTheme
 import io.github.rsgarrido.sazanami.ui.navigation.MainDestination
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerBuiltInPreset
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.BuiltIn
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.User
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
+import io.github.rsgarrido.sazanami.viewmodel.DefaultPlayerPresetAuthority
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -4579,6 +4600,109 @@ class MusicPlayerPresentationTest {
             shellLayout.value = MusicShellLayout(MusicNavigationMode.Rail)
         }
 
+    @Test fun persistedPresetSelectionReachesLiveDefaultThroughTheProductionAdapter() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "live_default_presets_${System.nanoTime()}.preferences_pb"
+        val file = context.preferencesDataStoreFile(name)
+        val job = SupervisorJob()
+        try {
+            val scope = CoroutineScope(job + Dispatchers.IO)
+            val preferences = AppPreferencesRepository.create(
+                context = context,
+                scope = scope,
+                dataStoreFileName = name,
+                legacyStores = emptyList()
+            )
+            val presets = preferences.defaultPlayerPresets
+            val fixture = liveDefaultFixture().apply {
+                deviceKind.value = PlayerDeviceKind.TABLET
+                playing.value = true
+                shuffle.value = true
+                repeat.value = RepeatMode.ALL
+                progress.value = PlaybackProgressUiState(currentPosition = 37_000, duration = 180_000)
+            }
+            val default = BuiltIn(DefaultPlayerBuiltInPreset.DEFAULT)
+            val custom = User("live-layout")
+            val authority = DefaultPlayerPresetAuthority(presets, scope)
+            val intended = liveRequest(
+                fixture, listOf("artist", "total_time"), reorder = true, trailing = true
+            ).copy(appearance = ModernAppearancePreset.COLORFUL.appearance())
+            runBlocking {
+                withTimeout(5_000) {
+                    val initialized = authority.storage.first { it is DefaultPlayerPresetStorage.Writable }
+                        as DefaultPlayerPresetStorage.Writable
+                    assertEquals(default, initialized.catalog.state.selectedIdentity)
+                    assertTrue(initialized.catalog.state.customPresets.isEmpty())
+                    val created = presets.create(custom.id, "Tablet colors", intended.appearance, intended.layout.toRequest())
+                    assertTrue(created is DefaultPlayerPresetWriteResult.Success)
+                }
+            }
+            fun commit(action: DefaultPlayerPresetManagementAction) = runBlocking {
+                withTimeout(5_000) {
+                    val storage = authority.storage.value as DefaultPlayerPresetStorage.Writable
+                    val result = presets.applyManagementAction(action, storage.replacementEpoch)
+                    assertTrue("Expected persisted preset operation: $result", result is DefaultPlayerPresetWriteResult.Success)
+                }
+            }
+            var observedCatalog: DefaultPlayerPresetState? = null
+            composeRule.setContent {
+                val storage = authority.storage.collectAsStateWithLifecycle().value
+                SideEffect { observedCatalog = (storage as? DefaultPlayerPresetStorage.Writable)?.catalog?.state }
+                fixture.Content(storage)
+            }
+            composeRule.waitUntil(5_000) { composeRule.runOnIdle { observedCatalog?.selectedIdentity == default } }
+            val original = DefaultPlayerConfigurationSnapshot.fromLegacy(ModernPlayerAppearance.Default)
+            awaitLiveApplied(fixture, original)
+            val before = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+            assertEquals(DefaultPlayerArrangement.Balanced, before.arrangement)
+            assertTrue(before.expanded.artwork.right < before.expanded.text.left)
+            val song = fixture.current.value!!
+            composeRule.onNodeWithText(song.artist).assertIsDisplayed()
+
+            composeRule.runOnIdle { fixture.morph.updateProgressFromDrag(.55f) }
+            commit(DefaultPlayerPresetManagementAction.Select(custom))
+            composeRule.waitUntil(5_000) {
+                composeRule.runOnIdle { observedCatalog?.selectedIdentity == custom }
+            }
+            composeRule.runOnIdle {
+                assertEquals(intended, observedCatalog?.selectedPreset?.configuration)
+                assertTrue(fixture.morph.isDragging)
+                assertEquals(original, fixture.liveDefault!!.applied)
+                fixture.morph.snapTo(PlayerPresentation.Expanded)
+            }
+            awaitLiveApplied(fixture, intended)
+            val after = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+            assertTrue(after.expanded.artwork.left > after.expanded.text.right)
+            assertTrue(placedProgressBounds().bottom <= after.expanded.playPause.top)
+            composeRule.onNodeWithText(song.title).assertIsDisplayed()
+            composeRule.onNodeWithText(song.artist).assertDoesNotExist()
+            composeRule.onNodeWithText(formatDuration(180_000)).assertDoesNotExist()
+            composeRule.onAllNodesWithContentDescription(text(R.string.player_pause)).assertCountEquals(1)
+
+            commit(DefaultPlayerPresetManagementAction.Rename(custom, "Renamed colors"))
+            composeRule.waitUntil(5_000) {
+                composeRule.runOnIdle { observedCatalog?.customPresets?.singleOrNull()?.name == "Renamed colors" }
+            }
+            assertEquals(after.frame, awaitExpandedSnapshot(fixture, requireLiveArtwork = true).frame)
+            composeRule.runOnIdle { fixture.morph.collapse() }
+            composeRule.waitUntil(5_000) { composeRule.runOnIdle { fixture.morph.isCollapsedAndIdle } }
+            commit(DefaultPlayerPresetManagementAction.Select(default))
+            awaitLiveApplied(fixture, original)
+            mini(fixture).assertIsDisplayed().performClick()
+            val restored = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+            assertTrue(restored.expanded.artwork.right < restored.expanded.text.left)
+            composeRule.runOnIdle {
+                assertEquals(intended, observedCatalog?.resolve(custom)?.configuration)
+                assertSame(song, fixture.current.value)
+                assertEquals(37_000, fixture.progress.value.currentPosition)
+                assertTrue(fixture.calls.isEmpty() && fixture.seeks.isEmpty() && fixture.songSelections.isEmpty())
+            }
+        } finally {
+            runBlocking { job.cancelAndJoin() }
+            check(!file.exists() || file.delete())
+        }
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test fun liveDefaultKeepsExpandedOwnersWhileReplacementGeometryIsPending() {
         val fixture = liveDefaultFixture()
@@ -5104,20 +5228,20 @@ class MusicPlayerPresentationTest {
         lateinit var horizonNavigation: PocketHorizonNavigationState
 
         @Composable
-        fun Content() {
+        fun Content(presetStorage: DefaultPlayerPresetStorage? = null) {
             val inheritedDensity = LocalDensity.current
             val advancePalette = remember(advanceAppearance.value) { PocketAdvancePalette.from(advanceAppearance.value) }
             CompositionLocalProvider(LocalPocketAdvancePalette provides advancePalette, LocalDensity provides if (viewport.value != null) {
                 // Fit a deterministic tablet-sized logical window on phone test devices.
                 Density(0.25f, fontScale.value)
             } else inheritedDensity) {
-                ContentInViewport()
+                ContentInViewport(presetStorage)
             }
         }
 
         @Composable
         @OptIn(ExperimentalLayoutApi::class)
-        private fun ContentInViewport() {
+        private fun ContentInViewport(presetStorage: DefaultPlayerPresetStorage?) {
             playerLayoutDirection = LocalLayoutDirection.current
             contentPaddingPx = with(LocalDensity.current) { 16.dp.toPx() }
             advanceNavigation = rememberPocketAdvanceNavigationState()
@@ -5172,7 +5296,8 @@ class MusicPlayerPresentationTest {
                     val presentation = boundary.presentation
                     val live = if (useLiveDefaultConfiguration) rememberLiveDefaultPlayerConfiguration(
                         identity = presentation.identity,
-                        committed = committedDefault.value ?: DefaultPlayerConfigurationSnapshot.fromLegacy(appearance.value),
+                        committed = committedDefault.value
+                            ?: presetStorage.committedDefaultPlayerConfiguration(appearance.value),
                         morph = morph,
                         width = maxWidth,
                         height = maxHeight,

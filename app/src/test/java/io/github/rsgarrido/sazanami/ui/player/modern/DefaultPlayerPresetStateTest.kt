@@ -208,6 +208,19 @@ class DefaultPlayerPresetStateTest {
     }
 
     @Test
+    fun copyingAndSelectingCommitsTheCompleteCopyInOneState() {
+        val state = DefaultPlayerPresetState.empty()
+            .create(first.id, "Source", colorfulAppearance, editedLayout).state()
+        val copied = state.duplicate(first, second.id, "Copy", selectAfterSave = true).state()
+
+        assertEquals(second, copied.selectedIdentity)
+        assertEquals(state.resolve(first)?.configuration, copied.selectedPreset.configuration)
+        assertSame(state.customPresets.single(), copied.customPresets.first())
+        assertEquals(default, state.selectedIdentity)
+        assertNull(state.resolve(second))
+    }
+
+    @Test
     fun deletionPreservesInactiveSelectionAndFallsBackToDefaultWhenDeletingTheActivePreset() {
         val state = stateWithTwoPresets().select(first).state()
         val inactiveRemoved = state.delete(second).state()

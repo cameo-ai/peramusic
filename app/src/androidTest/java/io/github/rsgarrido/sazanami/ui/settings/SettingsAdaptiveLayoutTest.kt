@@ -15,7 +15,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,9 +35,8 @@ import io.github.rsgarrido.sazanami.player.IntegratedDirectPlaybackState
 import io.github.rsgarrido.sazanami.player.audio.AudioOffloadPreference
 import io.github.rsgarrido.sazanami.player.replaygain.ReplayGainMode
 import io.github.rsgarrido.sazanami.player.usb.UsbAudioDiagnosticState
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -105,6 +107,36 @@ class SettingsAdaptiveLayoutTest {
     }
 
     @Test
+    fun defaultPlayerLandscapeArrangementStillUsesTheGlobalSettingsCallback() {
+        val arrangement = mutableStateOf(ModernLandscapeLayout.BALANCED)
+        val changes = mutableListOf<ModernLandscapeLayout>()
+        val actions = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                SettingsFixture(
+                    scroll = rememberScrollState(),
+                    font = AppFont.SAZANAMI,
+                    actions = actions,
+                    landscapeLayout = arrangement.value,
+                    onLandscapeLayoutSelected = {
+                        arrangement.value = it
+                        changes += it
+                    },
+                    onFontSelected = { actions += "font" }
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.modern_landscape_layout)).performScrollTo().performClick()
+        val wideWaveform = text(R.string.modern_option_landscape_wide_waveform)
+        compose.onNode(hasText(wideWaveform) and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText(wideWaveform).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(listOf(ModernLandscapeLayout.WIDE_WAVEFORM), changes)
+            assertTrue(actions.isEmpty())
+        }
+    }
+
+    @Test
     fun usbConfigurationKeepsItsDisclosureAndRoutesNoOutputCommandsOnResize() {
         val width = mutableStateOf(1400.dp)
         val actions = mutableListOf<String>()
@@ -146,6 +178,8 @@ class SettingsAdaptiveLayoutTest {
         scroll: ScrollState,
         font: AppFont,
         actions: MutableList<String>,
+        landscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED,
+        onLandscapeLayoutSelected: (ModernLandscapeLayout) -> Unit = {},
         onFontSelected: (AppFont) -> Unit
     ) {
         SettingsScreen(
@@ -182,11 +216,8 @@ class SettingsAdaptiveLayoutTest {
             onResetPlayerThemeTokenOverrides = {},
             selectedModernArtworkTransitionStyle = ModernArtworkTransitionStyle.SLIDE,
             onModernArtworkTransitionStyleSelected = {},
-            selectedModernPlayerAppearance = ModernPlayerAppearance.Default,
-            activeModernAppearanceChoice = ModernAppearanceChoice.DEFAULT,
-            onModernAppearanceChoiceSelected = {},
-            onModernPlayerAppearanceEdited = {},
-            onResetModernPlayerAppearance = {},
+            selectedModernLandscapeLayout = landscapeLayout,
+            onModernLandscapeLayoutSelected = onLandscapeLayoutSelected,
             previewSong = null,
             selectedReplayGainMode = ReplayGainMode.OFF,
             onReplayGainModeSelected = {},

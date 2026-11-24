@@ -14,12 +14,17 @@ import io.github.rsgarrido.sazanami.data.FolderSelection
 import io.github.rsgarrido.sazanami.data.FolderSelectionMode
 import io.github.rsgarrido.sazanami.player.replaygain.ReplayGainMode
 import io.github.rsgarrido.sazanami.player.audio.AudioOffloadPreference
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerBuiltInPreset
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.BuiltIn
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.User
 import io.github.rsgarrido.sazanami.ui.library.LibraryViewCategory
 import io.github.rsgarrido.sazanami.ui.library.LibraryViewMode
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.data.backup.BackupPreferences
 import io.github.rsgarrido.sazanami.data.backup.toModernAppearanceState
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokenOverrides
@@ -94,10 +99,23 @@ class AppPreferencesMigrationTest {
             val selected = withTimeout(5_000) { repository.state.firstMatching { it.tabletLandscapeTheme == TabletLandscapeTheme.POCKET_ADVANCE } }
             assertEquals(restored.selectedPlayerTheme, selected.selectedPlayerTheme)
             assertEquals(restored.playerThemeTokenOverrides, selected.playerThemeTokenOverrides)
-            repository.selectModernAppearanceChoice(ModernAppearanceChoice.MINIMAL)
+            val minimal = BuiltIn(DefaultPlayerBuiltInPreset.MINIMAL)
+            assertTrue(repository.defaultPlayerPresets.select(minimal) is DefaultPlayerPresetWriteResult.Success)
             withTimeout(5_000) { repository.state.firstMatching { it.activeModernAppearanceChoice == ModernAppearanceChoice.MINIMAL } }
-            repository.resetModernPlayerAppearance()
-            val reset = withTimeout(5_000) { repository.state.firstMatching { it.activeModernAppearanceChoice == ModernAppearanceChoice.MY_PLAYER } }
+            val target = User("tablet-test")
+            assertTrue(repository.defaultPlayerPresets.copyAndSelect(minimal, target.id, "Tablet preset")
+                is DefaultPlayerPresetWriteResult.Success)
+            withTimeout(5_000) { repository.state.firstMatching {
+                it.activeModernAppearanceChoice == ModernAppearanceChoice.MY_PLAYER &&
+                    it.modernPlayerAppearance == ModernAppearancePreset.MINIMAL.appearance()
+            } }
+            val catalog = repository.defaultPlayerPresets.storage.first() as DefaultPlayerPresetStorage.Writable
+            assertTrue(repository.defaultPlayerPresets.editAppearance(target, catalog.replacementEpoch) {
+                ModernPlayerAppearance.Default
+            } is DefaultPlayerPresetWriteResult.Success)
+            val reset = withTimeout(5_000) { repository.state.firstMatching {
+                it.modernPlayerAppearance == ModernPlayerAppearance.Default
+            } }
             assertEquals(TabletLandscapeTheme.POCKET_ADVANCE, reset.tabletLandscapeTheme)
             assertEquals(restored.playerThemeTokenOverrides, reset.playerThemeTokenOverrides)
             repository.replaceAll(restored.copy(tabletLandscapeTheme = TabletLandscapeTheme.NORMAL_PLAYER))

@@ -1,0 +1,270 @@
+package io.github.rsgarrido.sazanami.ui.settings
+
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
+import androidx.datastore.preferences.preferencesDataStoreFile
+import androidx.test.core.app.ApplicationProvider
+import io.github.rsgarrido.sazanami.R
+import io.github.rsgarrido.sazanami.data.preferences.AppPreferencesRepository
+import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetStorage
+import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetWriteResult
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerBuiltInPreset
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.User
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
+import io.github.rsgarrido.sazanami.ui.player.modern.configurationSnapshot
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+class DefaultPlayerPresetManagementTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private lateinit var repository: AppPreferencesRepository
+    private lateinit var file: File
+    private lateinit var job: Job
+    private val presets get() = repository.defaultPlayerPresets
+    private val defaultId = DefaultPlayerPresetIdentity.BuiltIn(DefaultPlayerBuiltInPreset.DEFAULT)
+    private val minimalId = DefaultPlayerPresetIdentity.BuiltIn(DefaultPlayerBuiltInPreset.MINIMAL)
+    private val customizationTargets = mutableListOf<Pair<User, Long>>()
+    private var storageOverride by mutableStateOf<DefaultPlayerPresetStorage?>(null)
+    private val submissions = mutableListOf<DefaultPlayerPresetManagementAction>()
+    private var failNextOperation = false
+    private var managerMounted = false
+    private var renderedStorage: DefaultPlayerPresetStorage? = null
+
+    @Before
+    fun initialize() = runBlocking<Unit> {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val filename = "preset_management_${System.nanoTime()}.preferences_pb"
+        file = context.preferencesDataStoreFile(filename)
+        job = SupervisorJob()
+        repository = AppPreferencesRepository.create(context, CoroutineScope(job + Dispatchers.IO), filename, emptyList())
+        assertTrue(presets.initialize() is DefaultPlayerPresetWriteResult.Success)
+    }
+
+    @After
+    fun removeTestStore() = runBlocking<Unit> {
+        if (::job.isInitialized) job.cancelAndJoin()
+        if (::file.isInitialized) check(!file.exists() || file.delete())
+    }
+
+    @Test
+    fun groupsShowSelectedAndEmptyStatesThenCreateCommitsOnlyAfterConfirmation() {
+        showManager()
+        row("defaultPlayerPreset-builtIn-default").assertIsSelected()
+        findListText(R.string.default_player_presets_built_in)
+        findListText(R.string.default_player_presets_custom)
+        findListText(R.string.default_player_presets_empty)
+
+        listItem("defaultPlayerPresetCreate").performClick()
+        compose.onNodeWithTag("defaultPlayerPresetName").performTextReplacement("Abandoned")
+        compose.onNodeWithText(text(R.string.settings_cancel)).performClick()
+        assertTrue(awaitWritable().catalog.state.customPresets.isEmpty())
+        compose.runOnIdle { assertTrue(submissions.isEmpty()) }
+
+        listItem("defaultPlayerPresetCreate").performClick()
+        enterAndConfirm("  夜 🌊  ")
+        val afterCreate = awaitWritable { it.customPresets.singleOrNull()?.name == "夜 🌊" }.catalog.state
+        val created = afterCreate.customPresets.single()
+        assertEquals(created.identity, afterCreate.selectedIdentity)
+        assertEquals(DefaultPlayerBuiltInPreset.DEFAULT.configurationSnapshot(), created.configuration)
+        row("defaultPlayerPreset-user-${created.identity.id}").assertIsSelected()
+        row("defaultPlayerPreset-builtIn-default").assertIsNotSelected()
+        row("defaultPlayerPreset-builtIn-minimal").performClick()
+        val afterSelect = awaitWritable { it.selectedIdentity == minimalId }.catalog.state
+        assertEquals(listOf(created), afterSelect.customPresets)
+    }
+
+    @Test
+    fun customizeCopyRenameDuplicateAndDeleteRespectTheirSelectionContracts() {
+        showManager()
+        menu("defaultPlayerPreset-builtIn-minimal", R.string.default_player_presets_customize_copy)
+        enterAndConfirm("Reading")
+        val catalog = awaitWritable { it.customPresets.singleOrNull()?.name == "Reading" }
+        val created = catalog.catalog.state.customPresets.single()
+        assertEquals(minimalId.preset.configurationSnapshot(), created.configuration)
+        assertEquals(created.identity, catalog.catalog.state.selectedIdentity)
+        compose.waitUntil(timeoutMillis = 5_000) { compose.runOnIdle { customizationTargets.isNotEmpty() } }
+        compose.runOnIdle { assertEquals(listOf(created.identity to catalog.replacementEpoch), customizationTargets) }
+
+        val createdTag = "defaultPlayerPreset-user-${created.identity.id}"
+        menu(createdTag, R.string.default_player_presets_rename)
+        enterAndConfirm("READING")
+        awaitWritable { it.customPresets.singleOrNull()?.name == "READING" }
+        menu(createdTag, R.string.default_player_presets_duplicate)
+        enterAndConfirm("Reading copy")
+        val duplicated = awaitWritable { it.customPresets.size == 2 }.catalog.state
+        val copy = duplicated.customPresets.last()
+        assertEquals(created.configuration, copy.configuration)
+        assertEquals(created.identity, duplicated.selectedIdentity)
+
+        menu("defaultPlayerPreset-user-${copy.identity.id}", R.string.default_player_presets_delete)
+        confirm()
+        assertEquals(created.identity, awaitWritable { it.customPresets.size == 1 }.catalog.state.selectedIdentity)
+        menu(createdTag, R.string.default_player_presets_delete)
+        compose.onNodeWithText(text(R.string.default_player_presets_delete_active_message,
+            "READING", text(R.string.modern_choice_default))).assertIsDisplayed()
+        confirm()
+        assertEquals(defaultId, awaitWritable { it.customPresets.isEmpty() }.catalog.state.selectedIdentity)
+    }
+
+    @Test
+    fun nameValidationAndFailedPersistenceKeepInputAvailableWithoutOptimisticSelection() {
+        runBlocking { presets.copyAndSelect(defaultId, "saved", "Saved") }
+        showManager()
+        listItem("defaultPlayerPresetCreate").performClick()
+        enterAndConfirm(" ")
+        awaitMessage(R.string.default_player_presets_name_blank)
+        enterAndConfirm(" SAVED ")
+        awaitMessage(R.string.default_player_presets_name_duplicate)
+        enterAndConfirm(" ${text(R.string.modern_choice_default)} ")
+        awaitMessage(R.string.default_player_presets_name_builtin)
+
+        compose.runOnIdle { failNextOperation = true }
+        enterAndConfirm("Retry this")
+        awaitMessage(R.string.default_player_presets_write_failed)
+        compose.onNodeWithTag("defaultPlayerPresetName").assertTextContains("Retry this")
+        assertEquals(User("saved"), awaitWritable().catalog.state.selectedIdentity)
+        confirm()
+        val successful = awaitWritable { it.customPresets.size == 2 }.catalog.state
+        assertEquals(successful.customPresets.last().identity, successful.selectedIdentity)
+    }
+
+    @Test
+    fun replacementClosesObsoleteDialogAndReadOnlyDoesNotExposeWritableSelection() {
+        val initialized = awaitWritable()
+        showManager()
+        listItem("defaultPlayerPresetCreate").performClick()
+        compose.onNodeWithTag("defaultPlayerPresetName").performTextReplacement("Stale draft")
+        compose.runOnIdle { storageOverride = initialized.copy(replacementEpoch = initialized.replacementEpoch + 1) }
+        compose.onNodeWithTag("defaultPlayerPresetName").assertDoesNotExist()
+        compose.runOnIdle { assertTrue(submissions.isEmpty()) }
+
+        compose.runOnIdle {
+            storageOverride = DefaultPlayerPresetStorage.ReadOnly(
+                DefaultPlayerPresetStorage.Reason.LOSSY_RECOVERY, safeState = initialized.catalog.state
+            )
+        }
+        compose.onNodeWithText(text(R.string.default_player_presets_read_only)).assertIsDisplayed()
+        row("defaultPlayerPreset-builtIn-default").assertIsNotEnabled().assertIsNotSelected()
+        listItem("defaultPlayerPresetCreate").assertIsNotEnabled()
+        assertEquals(defaultId, awaitWritable().catalog.state.selectedIdentity)
+    }
+
+    private fun showManager() {
+        compose.setContent {
+            val storage by presets.storage.collectAsState(initial = null)
+            val visibleStorage = storageOverride ?: storage
+            SideEffect { renderedStorage = visibleStorage }
+            MaterialTheme {
+                DefaultPlayerPresetManagementScreen(
+                    storage = visibleStorage,
+                    onOperation = { action, epoch ->
+                        submissions += action
+                        if (failNextOperation) {
+                            failNextOperation = false
+                            DefaultPlayerPresetWriteResult.StorageFailed(IOException("test storage failure"))
+                        } else {
+                            presets.applyManagementAction(action, epoch)
+                        }
+                    },
+                    onCustomize = { id, epoch -> customizationTargets += id to epoch },
+                    onBackClick = {}
+                )
+            }
+        }
+        managerMounted = true
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasTestTag("defaultPlayerPresetList")).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun listItem(tag: String) = compose.onNodeWithTag("defaultPlayerPresetList")
+        .performScrollToNode(hasTestTag(tag)).let { compose.onNodeWithTag(tag) }
+
+    private fun row(tag: String) = listItem(tag).assertIsDisplayed()
+
+    private fun findListText(res: Int) {
+        compose.onNodeWithTag("defaultPlayerPresetList").performScrollToNode(hasText(text(res)))
+        compose.onNodeWithText(text(res)).assertIsDisplayed()
+    }
+
+    private fun menu(rowTag: String, choice: Int) {
+        val actionTag = "$rowTag-actions"
+        listItem(actionTag)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasTestTag(actionTag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag(actionTag).performClick()
+        compose.onNodeWithText(text(choice)).performClick()
+    }
+
+    private fun enterAndConfirm(name: String) {
+        compose.onNodeWithTag("defaultPlayerPresetName").performTextReplacement(name)
+        confirm()
+    }
+
+    private fun confirm() {
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasTestTag("defaultPlayerPresetConfirm") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("defaultPlayerPresetConfirm").performClick()
+    }
+
+    private fun awaitMessage(res: Int) {
+        val message = text(res)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText(message)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(message).assertIsDisplayed()
+    }
+
+    private fun awaitWritable(
+        predicate: (DefaultPlayerPresetState) -> Boolean = { true }
+    ): DefaultPlayerPresetStorage.Writable = runBlocking {
+        withTimeout(5_000) {
+            presets.storage.filterIsInstance<DefaultPlayerPresetStorage.Writable>()
+                .first { predicate(it.catalog.state) }
+        }
+    }.also { writable ->
+        if (managerMounted) compose.waitUntil(timeoutMillis = 5_000) {
+            compose.runOnIdle { storageOverride != null || renderedStorage == writable }
+        }
+    }
+
+    private fun text(res: Int, vararg args: Any) = compose.activity.getString(res, *args)
+}

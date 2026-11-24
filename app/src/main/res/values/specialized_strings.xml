@@ -138,13 +138,9 @@
         <item quantity="other">%1$d lyrics folders could not be scanned.</item>
     </plurals>
     <string name="modern_back">Back</string>
-    <string name="modern_customize_default_player">Customize Default Player</string>
-    <string name="modern_changes_preview">Changes appear instantly in the preview and expanded player.</string>
+    <string name="modern_changes_preview">Changes save as you edit and update the preview. Select this preset to use it in the player.</string>
     <string name="modern_preview">Preview</string>
     <string name="modern_preview_description">A compact view of the current Default player appearance.</string>
-    <string name="modern_presets">Presets</string>
-    <string name="modern_presets_description">Apply a coordinated look, then fine-tune any setting below.</string>
-    <string name="modern_current_appearance">Current appearance</string>
     <string name="modern_seekbar">Seekbar</string>
     <string name="modern_seekbar_description">Choose the progress style and waveform presentation.</string>
     <string name="modern_style">Style</string>
@@ -166,17 +162,17 @@
     <string name="modern_accent">Accent</string>
     <string name="modern_layout">Layout</string>
     <string name="modern_landscape_layout">Landscape player layout</string>
-    <string name="modern_landscape_layout_description">Applies to the Default player when the window has enough space. Compact and portrait windows keep the existing layout. The appearance preview stays compact.</string>
+    <string name="modern_landscape_layout_description">Applies to the Default Player when the window has enough space. Compact and portrait windows use the vertical layout.</string>
     <string name="modern_layout_description">Tune spacing, metadata alignment, and technical details.</string>
     <string name="modern_density">Density</string>
     <string name="modern_metadata_alignment">Metadata alignment</string>
     <string name="modern_audio_quality_badge">Audio quality badge</string>
     <string name="modern_audio_quality_badge_description">Show format and bit-depth details when available.</string>
     <string name="modern_reset">Reset</string>
-    <string name="modern_reset_description">Restore Sazanami’s intended Modern player defaults.</string>
-    <string name="modern_reset_default_appearance">Reset Default Player Appearance</string>
-    <string name="modern_reset_confirm_title">Reset Default Player Appearance?</string>
-    <string name="modern_reset_confirm_body">This restores all Default player appearance settings. Other player themes are unchanged.</string>
+    <string name="modern_reset_description">Restore the factory appearance of this preset.</string>
+    <string name="modern_reset_default_appearance">Reset preset appearance</string>
+    <string name="modern_reset_confirm_title">Reset preset appearance?</string>
+    <string name="modern_reset_confirm_body">Restore the factory appearance for %1$s and keep its layout.</string>
     <string name="modern_cancel">Cancel</string>
     <string name="modern_solid_color">Solid color</string>
     <string name="modern_hue">Hue</string>

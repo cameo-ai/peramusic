@@ -29,6 +29,11 @@ import io.github.rsgarrido.sazanami.ui.state.LocalPlaybackStatus
 import io.github.rsgarrido.sazanami.ui.state.resolve
 import androidx.compose.ui.platform.LocalResources
 import io.github.rsgarrido.sazanami.viewmodel.MusicViewModel
+import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetWriteResult
+import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerPresetSettings
+import io.github.rsgarrido.sazanami.ui.settings.LocalDefaultPlayerPresetSettings
+import io.github.rsgarrido.sazanami.ui.settings.errorMessageRes
+import io.github.rsgarrido.sazanami.ui.state.committedDefaultPlayerConfiguration
 import io.github.rsgarrido.sazanami.ui.state.displayText
 import io.github.rsgarrido.sazanami.ui.playlist.rememberPlaylistExportActions
 import io.github.rsgarrido.sazanami.ui.playlist.rememberPlaylistImportActions
@@ -93,6 +98,7 @@ internal fun MusicRoute(
     val sleepTimerUiState by musicViewModel.sleepTimerUiState.collectAsStateWithLifecycle()
     val playerAppearanceUiState by
     musicViewModel.playerAppearanceUiState.collectAsStateWithLifecycle()
+    val defaultPlayerPresetStorage by musicViewModel.defaultPlayerPresetAuthority.storage.collectAsStateWithLifecycle()
     val appFont by musicViewModel.appFont.collectAsStateWithLifecycle()
     val appAppearance by musicViewModel.appAppearance.collectAsStateWithLifecycle()
     val libraryAppearanceUiState by
@@ -317,6 +323,19 @@ internal fun MusicRoute(
     }
 
     CompositionLocalProvider(
+        LocalDefaultPlayerPresetSettings provides DefaultPlayerPresetSettings(
+            storage = defaultPlayerPresetStorage,
+            onOperation = musicViewModel::changeDefaultPlayerPreset,
+            onAppearanceEdit = { id, replacementEpoch, transform ->
+                routeScope.launch {
+                    val result = musicViewModel.editDefaultPlayerPresetAppearance(id, replacementEpoch, transform)
+                    if (result !is DefaultPlayerPresetWriteResult.Success) {
+                        snackbarHostState.showSnackbar(resources.getString(result.errorMessageRes()))
+                    }
+                }
+            },
+            onRetry = musicViewModel.defaultPlayerPresetAuthority::retry
+        ),
         LocalSongRatingUi provides SongRatingUiEnvironment(
             state = songRatingUiState,
             filter = libraryUiState.songRatingFilter,
@@ -700,13 +719,12 @@ internal fun MusicRoute(
                 playerAppearanceUiState.modernArtworkTransitionStyle,
             onModernArtworkTransitionStyleSelected =
                 musicViewModel::selectModernArtworkTransitionStyle,
-            selectedModernPlayerAppearance = playerAppearanceUiState.modernPlayerAppearance,
-            activeModernAppearanceChoice = playerAppearanceUiState.activeModernAppearanceChoice,
+            selectedModernPlayerAppearance = playerAppearanceUiState.legacyModernPlayerAppearance,
+            committedDefaultPlayerConfiguration = defaultPlayerPresetStorage.committedDefaultPlayerConfiguration(
+                playerAppearanceUiState.legacyModernPlayerAppearance
+            ),
             selectedModernLandscapeLayout = playerAppearanceUiState.modernLandscapeLayout,
             onModernLandscapeLayoutSelected = musicViewModel::selectModernLandscapeLayout,
-            onModernAppearanceChoiceSelected = musicViewModel::selectModernAppearanceChoice,
-            onModernPlayerAppearanceEdited = musicViewModel::editModernPlayerAppearance,
-            onResetModernPlayerAppearance = musicViewModel::resetModernPlayerAppearance,
             selectedReplayGainMode = playerAppearanceUiState.replayGainMode,
             onReplayGainModeSelected = { replayGainMode ->
                 musicViewModel.selectReplayGainMode(replayGainMode)

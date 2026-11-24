@@ -133,8 +133,6 @@
     <string name="pocket_advance_controls_deep_navy">Deep Navy</string>
     <string name="settings_artwork_transition_style">Artwork transition style</string>
     <string name="settings_choose_artwork_transition_style">Choose artwork transition style</string>
-    <string name="settings_customize_default_player">Customize Default Player</string>
-    <string name="settings_customize_default_player_summary">Appearance, controls, and layout</string>
     <string name="settings_customize_theme_colors">Customize theme colors</string>
     <string name="settings_history_section">Listening history</string>
     <string name="settings_import_history">Import listening history</string>
