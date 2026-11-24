@@ -33,6 +33,7 @@ import io.github.rsgarrido.sazanami.data.home.sanitizeHomePins
 import io.github.rsgarrido.sazanami.player.replaygain.ReplayGainMode
 import io.github.rsgarrido.sazanami.data.preferences.AppPreferencesRepository
 import io.github.rsgarrido.sazanami.data.preferences.AppPreferencesState
+import io.github.rsgarrido.sazanami.data.preferences.StoredDefaultPlayerPresets
 import io.github.rsgarrido.sazanami.data.preferences.AppAppearance
 import io.github.rsgarrido.sazanami.data.preferences.CrossfadePreferences
 import io.github.rsgarrido.sazanami.data.local.AppDatabase
@@ -103,7 +104,7 @@ class BackupRepository(
     private val visualAssetStore = VisualAssetStore(this.context)
 
     suspend fun createBackup(): AppBackup = withContext(Dispatchers.IO) {
-        val appPreferences = appPreferencesRepository.awaitLoadedState()
+        val (appPreferences, presetPayload) = appPreferencesRepository.snapshotForBackup()
         val canonical = canonicalHistoryRepository.exportWithRatings()
         val backup = AppBackup(
             schemaVersion = AppBackupJson.CURRENT_SCHEMA_VERSION,
@@ -164,7 +165,8 @@ class BackupRepository(
                 showNotCountedPlays = appPreferences.showNotCountedPlays,
                 equalizer = appPreferences
                     .equalizerPreferences
-                    .toBackupEqualizerPreferences()
+                    .toBackupEqualizerPreferences(),
+                defaultPlayerPresets = BackupDefaultPlayerPresets.Present(presetPayload)
             ).withMyPlayerAppearance(appPreferences)
         )
         val payloads = collectVisualAssetPayloads(
@@ -206,6 +208,10 @@ class BackupRepository(
         onDatabaseCommitted: () -> Unit = {}
     ): BackupRestoreResult =
         withContext(Dispatchers.IO) {
+                // Validate independently of the import parser before any destructive restore work.
+                val presetCatalog = backup.preferences.requirePresetCatalog(
+                    allowLegacy = backup.schemaVersion < AppBackupJson.FIRST_PRESET_SCHEMA_VERSION
+                )
                 val summary = summarizeRestore(backup)
                 val validatedHistory = ListeningHistoryBackupValidator.validate(
                     backup.requiredCanonicalListeningHistory()
@@ -251,7 +257,7 @@ class BackupRepository(
                         assignment.assetReference
                     )
                 }
-                restorePreferences(backup.preferences, restoredPlaylistIds)
+                restorePreferences(backup.preferences, restoredPlaylistIds, presetCatalog)
 
                 BackupRestoreResult(
                     favoriteCount = summary.favoriteCount,
@@ -440,7 +446,8 @@ class BackupRepository(
 
     private suspend fun restorePreferences(
         preferences: BackupPreferences,
-        restoredPlaylistIds: Map<Long, Long>
+        restoredPlaylistIds: Map<Long, Long>,
+        presetCatalog: StoredDefaultPlayerPresets
     ) {
         val overrides = PlayerTheme.entries.mapNotNull { theme ->
             val backup = preferences.playerThemeTokenOverrides[theme.id] ?: return@mapNotNull null
@@ -531,7 +538,8 @@ class BackupRepository(
                     preferences.equalizer
                         .toEqualizerPreferencesState(),
                 isLoaded = true
-            )
+            ),
+            presetCatalog
         )
     }
 

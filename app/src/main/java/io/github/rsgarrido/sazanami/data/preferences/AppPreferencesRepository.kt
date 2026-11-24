@@ -68,6 +68,7 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.configurationIdentity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarColorMode
@@ -94,6 +95,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 data class AppPreferencesState(
     val appFont: AppFont = AppFont.SAZANAMI,
@@ -137,7 +139,7 @@ data class AppPreferencesState(
         get() = modernPlayerAppearance.seekbar.style
 }
 
-class AppPreferencesRepository private constructor(
+class AppPreferencesRepository internal constructor(
     private val dataStore: DataStore<Preferences>,
     scope: CoroutineScope
 ) {
@@ -161,6 +163,21 @@ class AppPreferencesRepository private constructor(
     }.stateIn(scope, SharingStarted.Eagerly, false)
 
     suspend fun awaitLoadedState(): AppPreferencesState = state.filter { it.isLoaded }.first()
+
+    internal val defaultPlayerPresets = DefaultPlayerPresetRepository(dataStore)
+
+    /** Read both representations at the same point in time, without initializing the catalog. */
+    internal suspend fun snapshotForBackup(): Pair<AppPreferencesState, JsonObject> {
+        val preferences = dataStore.data.first()
+        val catalog = when (val storage = preferences.readDefaultPlayerPresetStorage()) {
+            DefaultPlayerPresetStorage.Uninitialized -> preferences.legacyDefaultPlayerPresets()
+            is DefaultPlayerPresetStorage.Writable -> storage.catalog
+            is DefaultPlayerPresetStorage.ReadOnly ->
+                throw IOException("Default Player presets cannot be exported losslessly: ${storage.reason}.")
+            is DefaultPlayerPresetStorage.ReadFailed -> throw storage.cause
+        }
+        return decodeAppPreferences(preferences) to DefaultPlayerPresetCodec.encode(catalog)
+    }
 
     /** Call only from the explicit experimental-feature confirmation. Does not select an output. */
     suspend fun acknowledgeExperimentalUsbDirect() = withContext(NonCancellable) {
@@ -241,11 +258,15 @@ class AppPreferencesRepository private constructor(
 
     suspend fun selectModernAppearanceChoice(choice: ModernAppearanceChoice) = edit {
         it.selectModernAppearanceChoice(choice)
+        it.syncLegacyDefaultPlayerPresets(appearanceChanged = false)
     }
 
     suspend fun editModernPlayerAppearance(
         transform: (ModernPlayerAppearance) -> ModernPlayerAppearance
-    ) = edit { preferences -> preferences.editModernPlayerAppearance(transform) }
+    ) = edit { preferences ->
+        preferences.editModernPlayerAppearance(transform)
+        preferences.syncLegacyDefaultPlayerPresets(appearanceChanged = true)
+    }
 
     suspend fun setModernWaveformSize(size: ModernWaveformSize) =
         editModernPlayerAppearance { current ->
@@ -279,6 +300,7 @@ class AppPreferencesRepository private constructor(
 
     suspend fun resetModernPlayerAppearance() = edit { preferences ->
         preferences.resetMyPlayerAppearance()
+        preferences.syncLegacyDefaultPlayerPresets(appearanceChanged = true)
     }
 
     suspend fun setReplayGainMode(mode: ReplayGainMode) = edit {
@@ -668,7 +690,13 @@ class AppPreferencesRepository private constructor(
         Keys.themeFields.forEach { field -> preferences.remove(Keys.themeColor(theme, field)) }
     }
 
-    suspend fun replaceAll(restored: AppPreferencesState) = edit { preferences ->
+    suspend fun replaceAll(restored: AppPreferencesState) = replaceAll(
+        restored,
+        legacyDefaultPlayerPresets(restored.activeModernAppearanceChoice, restored.myPlayerAppearance,
+            hasSavedCustomization = false)
+    )
+
+    internal suspend fun replaceAll(restored: AppPreferencesState, catalog: StoredDefaultPlayerPresets) = edit { preferences ->
         preferences.clear()
         preferences.writeAppFont(restored.appFont)
         preferences[Keys.appAppearance] = restored.appAppearance.storageValue
@@ -682,7 +710,9 @@ class AppPreferencesRepository private constructor(
         preferences[Keys.pocketHorizonWaveTreatment] = restored.pocketHorizonAppearance.waveTreatment.id
         preferences[Keys.modernArtworkTransitionStyle] =
             restored.modernArtworkTransitionStyle.storageValue
-        preferences.writeRestoredModernAppearance(restored)
+        preferences.writeDefaultPlayerPresets(catalog)
+        preferences.projectDefaultPlayerPresets(catalog,
+            preserveDefaultMyPlayerChoice = restored.activeModernAppearanceChoice == ModernAppearanceChoice.MY_PLAYER)
         preferences.writeModernLandscapeLayout(restored.modernLandscapeLayout)
         preferences[Keys.replayGainMode] = restored.replayGainMode.name
         preferences[Keys.audioOffloadPreference] = restored.audioOffloadPreference.name
@@ -952,26 +982,37 @@ internal fun MutablePreferences.resetMyPlayerAppearance() {
 }
 
 internal fun MutablePreferences.clearModernPlayerAppearance() {
-    listOf(
-        Keys.modernSeekbarStyle,
-        Keys.modernWaveformSize,
-        Keys.modernWaveformDensity,
-        Keys.modernSeekbarColorMode,
-        Keys.modernBackgroundStyle,
-        Keys.modernBlurStrength,
-        Keys.modernDimmingStrength
-    ).forEach(::remove)
-    remove(Keys.modernSolidColorArgb)
-    remove(Keys.modernArtworkShape)
-    remove(Keys.modernArtworkSize)
-    remove(Keys.modernArtworkFit)
-    remove(Keys.modernArtworkShadow)
-    remove(Keys.modernControlStyle)
-    remove(Keys.modernControlSize)
-    remove(Keys.modernControlAccent)
-    remove(Keys.modernLayoutDensity)
-    remove(Keys.modernMetadataAlignment)
-    remove(Keys.modernShowAudioQualityBadge)
+    Keys.myPlayerAppearanceKeys.forEach { remove(it) }
+}
+
+internal fun Preferences.legacyDefaultPlayerChoice(): ModernAppearanceChoice =
+    ModernAppearanceChoice.fromStorageValue(this[Keys.activeModernAppearanceChoice])
+
+internal fun Preferences.readLegacyDefaultPlayerAppearance(): ModernPlayerAppearance =
+    decodeMyPlayerAppearance(this)
+
+internal fun Preferences.hasLegacyDefaultPlayerAppearance(): Boolean =
+    Keys.myPlayerAppearanceKeys.any(asMap()::containsKey)
+
+internal fun Preferences.legacyDefaultPlayerPresets(): StoredDefaultPlayerPresets = legacyDefaultPlayerPresets(
+    legacyDefaultPlayerChoice(), readLegacyDefaultPlayerAppearance(), hasLegacyDefaultPlayerAppearance()
+)
+
+/** Project only the selected appearance and Settings' editable slot into the legacy keys. */
+internal fun MutablePreferences.projectDefaultPlayerPresets(
+    catalog: StoredDefaultPlayerPresets,
+    preserveDefaultMyPlayerChoice: Boolean = false
+) {
+    val selection = catalog.state.selectedIdentity
+    val slotAppearance = catalog.legacySlot?.let { catalog.state.resolve(it)?.configuration?.appearance }
+    if (slotAppearance != null) writeModernPlayerAppearance(slotAppearance) else clearModernPlayerAppearance()
+    val legacyChoice = ModernAppearanceChoice.entries.firstOrNull { it.configurationIdentity() == selection }
+        ?: ModernAppearanceChoice.MY_PLAYER
+    selectModernAppearanceChoice(
+        if (preserveDefaultMyPlayerChoice && slotAppearance == null && legacyChoice == ModernAppearanceChoice.DEFAULT) {
+            ModernAppearanceChoice.MY_PLAYER
+        } else legacyChoice
+    )
 }
 
 private fun emptyOverrides() = PlayerThemeTokenOverrides()
@@ -1356,6 +1397,13 @@ private object Keys {
     val modernLayoutDensity = stringPreferencesKey("modern_layout_density")
     val modernMetadataAlignment = stringPreferencesKey("modern_metadata_alignment")
     val modernShowAudioQualityBadge = booleanPreferencesKey("modern_show_audio_quality_badge")
+    val myPlayerAppearanceKeys: List<Preferences.Key<*>> = listOf(
+        modernSeekbarStyle, modernWaveformSize, modernWaveformDensity, modernSeekbarColorMode,
+        modernBackgroundStyle, modernBlurStrength, modernDimmingStrength, modernSolidColorArgb,
+        modernArtworkShape, modernArtworkSize, modernArtworkFit, modernArtworkShadow, modernControlStyle,
+        modernControlSize, modernControlAccent, modernLayoutDensity, modernMetadataAlignment,
+        modernShowAudioQualityBadge
+    )
     val replayGainMode = stringPreferencesKey("replay_gain_mode")
     val audioOffloadPreference = stringPreferencesKey("audio_offload_preference")
     val experimentalUsbDirectEnabled = booleanPreferencesKey("experimental_usb_direct_enabled")

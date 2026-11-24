@@ -1,0 +1,96 @@
+package io.github.rsgarrido.sazanami.data.preferences
+
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShadow
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBlurStrength
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAccent
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarColorMode
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformDensity
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformSize
+import io.github.rsgarrido.sazanami.ui.player.modern.sanitizeModernSolidColorArgb
+import kotlinx.serialization.Serializable
+
+/** Wire values use the existing explicit storage strings and the existing fallback decoders. */
+@Serializable
+internal data class PresetAppearanceRecord(
+    val seekbarStyle: String? = null,
+    val waveformSize: String? = null,
+    val waveformDensity: String? = null,
+    val seekbarColorMode: String? = null,
+    val backgroundStyle: String? = null,
+    val blurStrength: String? = null,
+    val dimmingStrength: String? = null,
+    val solidColorArgb: Long? = null,
+    val artworkShape: String? = null,
+    val artworkSize: String? = null,
+    val artworkFit: String? = null,
+    val artworkShadow: String? = null,
+    val controlStyle: String? = null,
+    val controlSize: String? = null,
+    val controlAccent: String? = null,
+    val layoutDensity: String? = null,
+    val metadataAlignment: String? = null,
+    val showAudioQualityBadge: Boolean? = null
+) {
+    fun toAppearance() = ModernPlayerAppearance(
+        seekbar = ModernSeekbarAppearance(
+            ModernSeekbarStyle.fromStorageValue(seekbarStyle), ModernWaveformSize.fromStorageValue(waveformSize),
+            ModernWaveformDensity.fromStorageValue(waveformDensity), ModernSeekbarColorMode.fromStorageValue(seekbarColorMode)
+        ),
+        background = ModernBackgroundAppearance(
+            ModernBackgroundStyle.fromStorageValue(backgroundStyle), ModernBlurStrength.fromStorageValue(blurStrength),
+            ModernDimmingStrength.fromStorageValue(dimmingStrength), sanitizeModernSolidColorArgb(solidColorArgb)
+        ),
+        artwork = ModernArtworkAppearance(
+            ModernArtworkShape.fromStorageValue(artworkShape), ModernArtworkSize.fromStorageValue(artworkSize),
+            ModernArtworkFit.fromStorageValue(artworkFit), ModernArtworkShadow.fromStorageValue(artworkShadow)
+        ),
+        controls = ModernControlAppearance(
+            ModernControlStyle.fromStorageValue(controlStyle), ModernControlSize.fromStorageValue(controlSize),
+            ModernControlAccent.fromStorageValue(controlAccent)
+        ),
+        layout = ModernLayoutAppearance(
+            ModernLayoutDensity.fromStorageValue(layoutDensity),
+            ModernMetadataAlignment.fromStorageValue(metadataAlignment),
+            showAudioQualityBadge ?: ModernPlayerAppearance.Default.layout.showAudioQualityBadge
+        )
+    )
+
+    companion object {
+        fun from(appearance: ModernPlayerAppearance) = PresetAppearanceRecord(
+            seekbarStyle = appearance.seekbar.style.storageValue,
+            waveformSize = appearance.seekbar.waveformSize.storageValue,
+            waveformDensity = appearance.seekbar.waveformDensity.storageValue,
+            seekbarColorMode = appearance.seekbar.colorMode.storageValue,
+            backgroundStyle = appearance.background.style.storageValue,
+            blurStrength = appearance.background.blurStrength.storageValue,
+            dimmingStrength = appearance.background.dimmingStrength.storageValue,
+            solidColorArgb = appearance.background.solidColorArgb,
+            artworkShape = appearance.artwork.shape.storageValue,
+            artworkSize = appearance.artwork.size.storageValue,
+            artworkFit = appearance.artwork.fit.storageValue,
+            artworkShadow = appearance.artwork.shadow.storageValue,
+            controlStyle = appearance.controls.style.storageValue,
+            controlSize = appearance.controls.size.storageValue,
+            controlAccent = appearance.controls.accent.storageValue,
+            layoutDensity = appearance.layout.density.storageValue,
+            metadataAlignment = appearance.layout.metadataAlignment.storageValue,
+            showAudioQualityBadge = appearance.layout.showAudioQualityBadge
+        )
+    }
+}

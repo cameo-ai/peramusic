@@ -1,0 +1,150 @@
+package io.github.rsgarrido.sazanami.data.preferences
+
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerBuiltInPreset
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerElement
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.BuiltIn
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.User
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerRegion
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShadow
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBlurStrength
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAccent
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarColorMode
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformDensity
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformSize
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DefaultPlayerPresetCodecTest {
+    @Test fun independentlyWrittenFixturePreservesEveryAppearanceValueAndCanonicalStructure() {
+        val storage = writable(catalogJson())
+        val selection = storage.catalog.state.selectedPreset
+        assertEquals(User("default"), selection.identity)
+        assertEquals(User("default"), storage.catalog.legacySlot)
+        assertEquals("夜 🌊", storage.catalog.state.customPresets.single().name)
+        assertEquals(
+            ModernPlayerAppearance(
+                ModernSeekbarAppearance(ModernSeekbarStyle.SEGMENTED, ModernWaveformSize.TALL,
+                    ModernWaveformDensity.SPARSE, ModernSeekbarColorMode.APP_ACCENT),
+                ModernBackgroundAppearance(ModernBackgroundStyle.SOLID_COLOR, ModernBlurStrength.HIGH,
+                    ModernDimmingStrength.LOW, 0xFF123456L),
+                ModernArtworkAppearance(ModernArtworkShape.EXTRA_ROUNDED, ModernArtworkSize.LARGE,
+                    ModernArtworkFit.SHOW_FULL, ModernArtworkShadow.STRONG),
+                ModernControlAppearance(ModernControlStyle.TONAL, ModernControlSize.LARGE, ModernControlAccent.ALBUM_DERIVED),
+                ModernLayoutAppearance(ModernLayoutDensity.RELAXED, ModernMetadataAlignment.CENTER, false)
+            ),
+            selection.configuration.appearance
+        )
+        assertEquals(listOf(DefaultPlayerSection.PROGRESS, DefaultPlayerSection.METADATA, DefaultPlayerSection.ARTWORK,
+            DefaultPlayerSection.UTILITY_ACTIONS, DefaultPlayerSection.PLAYBACK_CONTROLS),
+            selection.configuration.layout.sections.map { it.section })
+        assertEquals(DefaultPlayerRegion.ARTWORK_TRAILING,
+            selection.configuration.layout.sections.single { it.section == DefaultPlayerSection.ARTWORK }.region)
+        assertEquals(setOf(DefaultPlayerElement.ARTWORK, DefaultPlayerElement.TITLE, DefaultPlayerElement.ARTIST,
+            DefaultPlayerElement.TOTAL_TIME), selection.configuration.layout.hiddenElements)
+        assertFalse(storage.recoveredSelection)
+
+        val reencoded = DefaultPlayerPresetCodec.encode(storage.catalog)
+        assertEquals(storage, DefaultPlayerPresetCodec.decode(reencoded))
+        assertTrue(reencoded.toString().contains("\"selected\":{\"kind\":\"custom\",\"id\":\"default\"}"))
+    }
+
+    @Test fun builtInSelectionAndCustomIdsRemainDistinctAndInsertionOrderSurvivesEncoding() {
+        val second = record.replace("\"default\"", "\"second\"").replace("夜 🌊", "Second")
+        val raw = catalogJson("$second,$record", selected = """{"kind":"builtin","id":"default"}""")
+        val catalog = writable(raw).catalog
+        assertEquals(BuiltIn(DefaultPlayerBuiltInPreset.DEFAULT), catalog.state.selectedIdentity)
+        assertEquals(listOf(User("second"), User("default")), catalog.state.customPresets.map { it.identity })
+        assertEquals(catalog, writable(DefaultPlayerPresetCodec.encode(catalog).toString()).catalog)
+    }
+
+    @Test fun absenceEmptyAndRepairableSelectionHaveDifferentInterpretations() {
+        assertEquals(DefaultPlayerPresetStorage.Uninitialized, DefaultPlayerPresetCodec.decode(null as String?))
+        val empty = writable(catalogJson(records = "", selected = """{"kind":"builtin","id":"default"}"""))
+        assertTrue(empty.catalog.state.customPresets.isEmpty())
+        assertFalse(empty.recoveredSelection)
+        val noSelection = writable("""{"formatVersion":1,"customPresets":[""" + record + "]}")
+        assertTrue(noSelection.recoveredSelection)
+        assertEquals(empty.catalog.state.selectedIdentity, noSelection.catalog.state.selectedIdentity)
+        assertEquals(User("default"), noSelection.catalog.state.customPresets.single().identity)
+        assertTrue(writable(catalogJson(selected = """{"kind":"custom","id":"deleted"}""")).recoveredSelection)
+        val noAppearanceFields = writable(catalogJson(presetRecord("{}")))
+        assertFalse(noAppearanceFields.recoveredSelection)
+        val selected = noAppearanceFields.catalog.state.selectedPreset
+        assertEquals(User("default"), selected.identity)
+        assertEquals(ModernPlayerAppearance.Default, selected.configuration.appearance)
+    }
+
+    @Test fun malformedAndFuturePayloadsAreNeverWritable() {
+        assertEquals(DefaultPlayerPresetStorage.Reason.MALFORMED, readOnly("[").reason)
+        assertEquals(DefaultPlayerPresetStorage.Reason.MALFORMED, readOnly("""{"formatVersion":1}""").reason)
+        val future = readOnly(catalogJson().replace("\"formatVersion\":1", "\"formatVersion\":85"))
+        assertEquals(DefaultPlayerPresetStorage.Reason.UNSUPPORTED_FORMAT, future.reason)
+        assertEquals(85, future.formatVersion)
+    }
+
+    @Test fun lossyRecoveryRetainsAnInterpretationButRejectsCanonicalRewrite() {
+        val duplicateName = record.replace("\"default\"", "\"another\"")
+        val inputs = listOf(
+            catalogJson("$record,$record"),
+            catalogJson("$record,$duplicateName"),
+            catalogJson("$record,17"),
+            catalogJson("$record,${record.replace("\"default\"", "\" invalid\"")}"),
+            catalogJson(record.replace("\"segmented\"", "\"future_style\"")),
+            catalogJson(record.replace("\"schemaVersion\":1", "\"schemaVersion\":8")),
+            catalogJson(record.replace("\"progress\"", "\"future_section\"")),
+            catalogJson(record.replace("\"total_time\"", "\"future_element\"")),
+            catalogJson(record.replace("\"solidColorArgb\"", "\"unknownField\"")),
+            catalogJson(selected = """{"kind":"future","id":"default"}""")
+        )
+        inputs.forEach { source ->
+            val blocked = readOnly(source)
+            assertEquals(DefaultPlayerPresetStorage.Reason.LOSSY_RECOVERY, blocked.reason)
+            assertEquals(User("default"), requireNotNull(blocked.safeState).customPresets.single().identity)
+        }
+    }
+
+    private fun writable(raw: String) = DefaultPlayerPresetCodec.decode(raw) as DefaultPlayerPresetStorage.Writable
+    private fun readOnly(raw: String) = DefaultPlayerPresetCodec.decode(raw) as DefaultPlayerPresetStorage.ReadOnly
+
+    private fun catalogJson(
+        records: String = record,
+        selected: String = """{"kind":"custom","id":"default"}"""
+    ) = """{"formatVersion":1,"customPresets":[$records],"selected":$selected}"""
+
+    private val appearance = """
+        {"seekbarStyle":"segmented","waveformSize":"tall","waveformDensity":"sparse","seekbarColorMode":"app_accent",
+         "backgroundStyle":"solid_color","blurStrength":"high","dimmingStrength":"low","solidColorArgb":4279383126,
+         "artworkShape":"extra_rounded","artworkSize":"large","artworkFit":"show_full","artworkShadow":"strong",
+         "controlStyle":"tonal","controlSize":"large","controlAccent":"album_derived","layoutDensity":"relaxed",
+         "metadataAlignment":"center","showAudioQualityBadge":false}
+    """.trimIndent()
+
+    private val record = presetRecord(appearance)
+
+    private fun presetRecord(appearanceJson: String) = """
+        {"id":"default","name":"夜 🌊","appearance":$appearanceJson,"layout":{
+          "schemaVersion":1,"sections":[{"sectionId":"progress","regionId":"content"},
+          {"sectionId":"metadata","regionId":"content"},{"sectionId":"artwork","regionId":"artwork_trailing"},
+          {"sectionId":"utility_actions","regionId":"content"},{"sectionId":"playback_controls","regionId":"content"}],
+          "hiddenElementIds":["artwork","title","artist","total_time"]}}
+    """.trimIndent()
+}

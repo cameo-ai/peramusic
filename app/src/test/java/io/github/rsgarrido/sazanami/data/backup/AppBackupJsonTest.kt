@@ -200,7 +200,7 @@ class AppBackupJsonTest {
 
         val decoded = AppBackupJson.decodeBackup(AppBackupJson.encodeBackup(backup))
 
-        assertEquals(preferences, decoded.preferences)
+        assertEquals(preferences.withPresetCatalogForExport(allowLegacy = true), decoded.preferences)
         assertEquals(reference, decoded.favorites.single().reference)
     }
 
@@ -277,7 +277,8 @@ class AppBackupJsonTest {
 
     @Test
     fun emptyBackup_roundTrips() {
-        val backup = emptyBackup()
+        val base = emptyBackup()
+        val backup = base.copy(preferences = base.preferences.withPresetCatalogForExport(allowLegacy = true))
 
         assertEquals(backup, AppBackupJson.decodeBackup(AppBackupJson.encodeBackup(backup)))
     }

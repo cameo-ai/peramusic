@@ -4,6 +4,8 @@ import io.github.rsgarrido.sazanami.data.PocketHorizonAppearance
 import io.github.rsgarrido.sazanami.data.preferences.AppAppearance
 import io.github.rsgarrido.sazanami.data.TabletLandscapeTheme
 import io.github.rsgarrido.sazanami.data.PocketAdvanceAppearance
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
@@ -93,7 +95,10 @@ data class BackupPreferences(
     val showRecentlyAddedOnHome: Boolean = true,
     val showNotCountedPlays: Boolean = false,
     val equalizer: BackupEqualizerPreferences =
-        BackupEqualizerPreferences()
+        BackupEqualizerPreferences(),
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val defaultPlayerPresets: BackupDefaultPlayerPresets = BackupDefaultPlayerPresets.Absent
 )
 
 @Serializable

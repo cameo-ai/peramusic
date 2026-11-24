@@ -22,7 +22,8 @@ import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 
 object AppBackupJson {
-    const val CURRENT_SCHEMA_VERSION = 18
+    const val CURRENT_SCHEMA_VERSION = 19
+    internal const val FIRST_PRESET_SCHEMA_VERSION = 19
     private const val OLDEST_SUPPORTED_SCHEMA_VERSION = 1
 
     private val json = Json {
@@ -116,6 +117,14 @@ object AppBackupJson {
         }
         if (migrated.schemaVersion == 17) {
             migrated = migrated.copy(schemaVersion = 18, lyricsOverrides = emptyList())
+        }
+        if (migrated.schemaVersion == 18) {
+            migrated = migrated.copy(
+                schemaVersion = FIRST_PRESET_SCHEMA_VERSION,
+                preferences = migrated.preferences.withPresetCatalogForExport(allowLegacy = true)
+            )
+        } else {
+            migrated.preferences.requirePresetCatalog(allowLegacy = false)
         }
         migrated = migrated.copy(
             preferences = migrated.preferences.copy(
@@ -512,7 +521,7 @@ private fun AppBackup.sanitizedForExport(): AppBackup = copy(
     lyricsOverrides = lyricsOverrides.also { LyricsBackup.validate(it) },
     canonicalListeningHistory = canonicalListeningHistory
         ?: BackupListeningHistoryV2(),
-    preferences = preferences.copy(
+    preferences = preferencesWithPresetCatalogForExport().copy(
         crossfadeDurationMs = CrossfadePreferences.clampDurationMs(
             preferences.crossfadeDurationMs
         ),
@@ -544,6 +553,15 @@ private fun AppBackup.sanitizedForExport(): AppBackup = copy(
         history.copy(reference = history.reference?.withoutAbsolutePath())
     }
 )
+
+private fun AppBackup.preferencesWithPresetCatalogForExport(): BackupPreferences =
+    if (schemaVersion == AppBackupJson.CURRENT_SCHEMA_VERSION ||
+        preferences.defaultPlayerPresets is BackupDefaultPlayerPresets.Present
+    ) {
+        preferences.withPresetCatalogForExport(allowLegacy = true)
+    } else {
+        preferences
+    }
 
 private fun BackupSongReference.withoutAbsolutePath(): BackupSongReference = copy(
     relativePath = relativePath.takeUnless { it.isAbsolutePathLike() }.orEmpty()
