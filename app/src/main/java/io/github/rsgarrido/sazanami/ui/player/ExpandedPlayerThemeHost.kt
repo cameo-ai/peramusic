@@ -41,7 +41,9 @@ import io.github.rsgarrido.sazanami.ui.player.classicwheel.resolveClassicWheelSh
 import io.github.rsgarrido.sazanami.ui.player.classicwheel.resolveClassicWheelMiniChromeGeometry
 import io.github.rsgarrido.sazanami.ui.player.classicwheel.classicWheelMorphTravelDistance
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerLayout
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerArrangement
 import io.github.rsgarrido.sazanami.ui.player.modern.LiveDefaultPlayerConfiguration
+import io.github.rsgarrido.sazanami.ui.player.modern.isCustomFlow
 import io.github.rsgarrido.sazanami.ui.player.modern.shouldShowExpandedWhileMeasuring
 import io.github.rsgarrido.sazanami.ui.player.modern.usesDefaultPlayerVerticalScroll
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernExpandedPlayer
@@ -340,6 +342,7 @@ internal fun ExpandedPlayerThemeHost(
                 if (currentSong != null) {
                     val modernStyle = ModernPlayerDefaults.style()
                     val appliedLayout = liveDefault?.layout ?: defaultPlayerLayout
+                    val runtimePlan = liveDefault?.plan
                     val geometry = resolveDefaultPlayerMorphGeometry(
                         progress = playerMorphState.progress,
                         endpointBounds = endpointBounds,
@@ -392,7 +395,7 @@ internal fun ExpandedPlayerThemeHost(
                     // Visible artwork retains its existing placeholder-owned width updates.
                     androidx.compose.runtime.SideEffect {
                         val measuredWidth = geometry?.carouselFallbackWidthPx ?: endpointBounds.layoutFrame
-                            ?.boundsInRoot?.width?.takeIf { liveDefault?.plan?.hasArtwork == false }
+                            ?.boundsInRoot?.width?.takeIf { runtimePlan?.hasArtwork == false }
                         measuredWidth?.let { width ->
                             carouselPresentation.state.updateArtworkWidth(width.roundToInt().coerceAtLeast(1))
                         }
@@ -415,9 +418,11 @@ internal fun ExpandedPlayerThemeHost(
                         artworkPalette = artworkPalette,
                         expandedArtworkRequestSizePx = expandedArtworkRequestSizePx,
                         persistentContentPadding = appliedLayout?.takeIf {
-                            usesDefaultPlayerVerticalScroll(appliedAppearance, it, liveDefault?.plan)
+                            usesDefaultPlayerVerticalScroll(appliedAppearance, it, runtimePlan)
                         }?.foregroundPadding,
                         showExpandedWhileMeasuring = shouldShowExpandedWhileMeasuring(liveDefault, playerMorphState),
+                        keepExpandedScrollEndpoint = runtimePlan?.arrangement == DefaultPlayerArrangement.Vertical &&
+                            runtimePlan.isCustomFlow(appliedAppearance),
                         onViewArtwork = modernArtworkClickCallback(
                             onViewArtwork, carouselPresentation.songs.current, currentSong,
                             playerMorphState, lyricsTransitionState, carouselPresentation.state,
@@ -453,7 +458,7 @@ internal fun ExpandedPlayerThemeHost(
                             artworkTransitionStyle = modernArtworkTransitionStyle,
                             appearance = appliedAppearance,
                             defaultPlayerLayout = appliedLayout,
-                            runtimePlan = liveDefault?.plan,
+                            runtimePlan = runtimePlan,
                             expandedArtworkRequestSizePx = expandedArtworkRequestSizePx,
                             waveformData = waveformData,
                             artworkPalette = artworkPalette,

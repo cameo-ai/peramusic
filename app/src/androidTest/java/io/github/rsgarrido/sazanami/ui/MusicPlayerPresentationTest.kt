@@ -50,7 +50,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
@@ -62,6 +64,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
@@ -4831,7 +4834,122 @@ class MusicPlayerPresentationTest {
         assertRectNear(snapshot.expanded.artwork, artwork)
     }
 
-    private fun liveDefaultFixture() = tabletFixture().apply {
+    @Test fun liveDefaultScrollableVerticalKeepsTheRealActionsInTheReorderedScrollFlow() {
+        val fixture = liveDefaultFixture { song ->
+            song.copy(title = "${song.title} with a long title to exercise wrapping in the player")
+        }.apply {
+            viewport.value = DpSize(412.dp, 308.dp)
+            fontScale.value = 1.6f
+        }
+        val requested = DefaultPlayerLayoutRequest(hiddenElementIds = listOf("artist", "total_time"))
+        val order = listOf("artwork", "utility_actions", "metadata", "progress", "playback_controls")
+        fixture.committedDefault.value = DefaultPlayerConfigurationSnapshot(
+            fixture.appearance.value,
+            normalizeDefaultPlayerLayout(requested.copy(
+                sections = order.map { id -> requested.sections.single { it.sectionId == id } }
+            )).configuration
+        )
+        composeRule.setContent { fixture.Content() }
+        val measured = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        assertEquals(DefaultPlayerArrangement.Vertical, measured.arrangement)
+
+        val song = fixture.current.value!!
+        val scrollChild = hasAnyAncestor(hasScrollAction())
+        val artwork = composeRule.onNodeWithTag(ArtworkViewerEntryTag)
+        val more = composeRule.onNodeWithContentDescription(text(R.string.player_more_actions))
+        val title = composeRule.onNode(hasText(song.title) and scrollChild, useUnmergedTree = true)
+        val seekAction = SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
+        val seek = composeRule.onNode(seekAction, useUnmergedTree = true)
+        val play = composeRule.onNodeWithContentDescription(text(R.string.player_play))
+        val actionOrder = listOf(artwork, more, title, seek, play)
+
+        // Check the real semantic owners after measurement handoff, including controls initially
+        // outside the viewport. Bringing the play button into view requires an actual scroll ancestor.
+        actionOrder.forEach { it.assert(scrollChild) }
+        val tops = actionOrder.map { it.fetchSemanticsNode().positionInRoot.y }
+        assertTrue("Expected artwork, actions, metadata, seek and transport in that order: $tops",
+            tops.zipWithNext().all { (before, after) -> before < after })
+        composeRule.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(1)
+        composeRule.onAllNodesWithContentDescription(text(R.string.player_play)).assertCountEquals(1)
+        // The unmerged tree retains mini-player text below its semantics-clearing parent.
+        composeRule.onNode(hasText(song.artist) and scrollChild, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onAllNodes(hasText(song.title)).assertCountEquals(1)
+        composeRule.onNodeWithText(song.artist).assertDoesNotExist()
+        composeRule.onNodeWithText(fixture.next.value!!.title).assertDoesNotExist()
+        composeRule.onNodeWithText(formatDuration(180_000)).assertDoesNotExist()
+        play.assertIsNotDisplayed().performScrollTo().assertIsDisplayed().performClick()
+        for (description in listOf(R.string.player_previous_song, R.string.player_next_song,
+            R.string.player_shuffle_off, R.string.player_repeat_off)) {
+            composeRule.onNodeWithContentDescription(text(description)).assert(scrollChild).assertIsDisplayed()
+        }
+        seek.performScrollTo().assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(60_000f) }
+        artwork.performScrollTo().assertIsDisplayed().performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf("play-pause"), fixture.calls)
+            assertEquals(listOf(60_000), fixture.seeks)
+            assertEquals(listOf(song), fixture.artworks)
+            assertEquals(1f, fixture.morph.progress, 0f)
+        }
+    }
+
+    @Test fun liveDefaultBusyReturnToAppliedIntentKeepsPlaybackAcrossViewportChangesAndReopen() {
+        val fixture = liveDefaultFixture().apply {
+            playing.value = true
+            shuffle.value = true
+            repeat.value = RepeatMode.ALL
+            progress.value = PlaybackProgressUiState(currentPosition = 37_000, duration = 180_000)
+        }
+        composeRule.setContent { fixture.Content() }
+        awaitExpandedSnapshot(fixture)
+        val original = composeRule.runOnIdle { fixture.liveDefault!!.applied }
+        val owner = composeRule.runOnIdle { rememberedDefaultMorphBounds(fixture.playerComposition).single() }
+        val endpointOwner = composeRule.runOnIdle { fixture.endpoints }
+        val oldPublisher = composeRule.runOnIdle { owner.expandedMeasurements() }
+        val update = liveRequest(fixture, listOf("artwork", "artist"), reorder = true)
+
+        composeRule.runOnIdle {
+            fixture.morph.updateProgressFromDrag(.55f)
+            fixture.committedDefault.value = update
+        }
+        composeRule.runOnIdle {
+            assertSame(original, fixture.liveDefault!!.applied)
+            fixture.viewport.value = DpSize(412.dp, 850.dp)
+            fixture.progress.value = fixture.progress.value.copy(currentPosition = 49_000)
+        }
+        composeRule.runOnIdle {
+            assertTrue(fixture.morph.isDragging)
+            assertEquals(DefaultPlayerArrangement.Vertical, fixture.liveDefault!!.layout.arrangement)
+            assertSame(original, fixture.liveDefault!!.applied)
+            fixture.committedDefault.value = original.copy()
+        }
+        composeRule.runOnIdle { fixture.morph.snapTo(PlayerPresentation.Expanded) }
+        awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        composeRule.runOnIdle {
+            assertSame(original, fixture.liveDefault!!.applied)
+            assertSame(endpointOwner, fixture.endpoints)
+            val currentPlayPause = requireNotNull(owner.expandedPlayPause)
+            oldPublisher.playPause(currentPlayPause.translate(0f, 20f))
+            assertEquals(currentPlayPause, owner.expandedPlayPause)
+            fixture.morph.collapse()
+        }
+        composeRule.waitUntil(5_000) { composeRule.runOnIdle { fixture.morph.isCollapsedAndIdle } }
+        mini(fixture).assertIsDisplayed().performClick()
+        awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        composeRule.onNodeWithContentDescription(text(R.string.player_pause)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(text(R.string.player_shuffle_on)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(text(R.string.player_repeat_all)).assertIsDisplayed()
+        composeRule.onNodeWithText(formatDuration(49_000)).assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertSame(original, fixture.liveDefault!!.applied)
+            assertSame(fixture.songs[1], fixture.current.value)
+            assertTrue(fixture.calls.isEmpty() && fixture.seeks.isEmpty() && fixture.songSelections.isEmpty())
+        }
+        composeRule.onNodeWithContentDescription(text(R.string.player_open_queues)).performClick()
+        composeRule.runOnIdle { assertEquals(listOf("queue"), fixture.calls) }
+    }
+
+    private fun liveDefaultFixture(transformSong: (Song) -> Song = { it }) = tabletFixture(transformSong = transformSong).apply {
         useLiveDefaultConfiguration = true
         observeDefaultMorphGeometry = true
         appearance.value = appearance.value.copy(background = appearance.value.background.copy(
@@ -4969,6 +5087,9 @@ class MusicPlayerPresentationTest {
         var receivedPadding: Dp? = null
         var observedShellAccent: Color? = null
         val progress = MutableStateFlow(PlaybackProgressUiState(duration = 180_000))
+        val playing = mutableStateOf(false)
+        val shuffle = mutableStateOf(false)
+        val repeat = mutableStateOf(RepeatMode.OFF)
         val calls = mutableListOf<String>()
         val openedArtists = mutableListOf<Song>()
         val openedAlbums = mutableListOf<Song>()
@@ -5073,9 +5194,9 @@ class MusicPlayerPresentationTest {
                         currentSong = current.value,
                         previousPreviewSong = previous.value,
                         nextPreviewSong = next.value,
-                        isPlaying = false,
-                        isShuffleEnabled = false,
-                        repeatMode = RepeatMode.OFF,
+                        isPlaying = playing.value,
+                        isShuffleEnabled = shuffle.value,
+                        repeatMode = repeat.value,
                         playbackProgressUiState = progress,
                         lyricsPlaybackUiState = LyricsPlaybackUiState.Hidden,
                         onSongClick = { selected, context -> songSelections += selected to context.toList() },

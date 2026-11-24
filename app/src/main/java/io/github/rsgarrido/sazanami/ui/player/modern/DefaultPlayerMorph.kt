@@ -63,7 +63,7 @@ data class DefaultPlayerMorphVisualState(
     val metadataAlpha: Float,
     val controlsAlpha: Float,
     val expensiveContentActive: Boolean,
-    /** The measured expanded slots also draw the persistent visuals during this handoff. */
+    /** The expanded slots draw and expose the persistent elements when they own the endpoint. */
     val expandedOwnsPersistentContent: Boolean = false
 )
 
@@ -87,11 +87,15 @@ internal fun DefaultPlayerMorph(
     persistentContentPadding: PaddingValues? = null,
     // Opt-in hosts can retain the settled expanded surface until matching geometry is ready.
     showExpandedWhileMeasuring: Boolean = false,
+    keepExpandedScrollEndpoint: Boolean = false,
     expandedContent: @Composable (DefaultPlayerMorphVisualState) -> Unit
 ) {
     val safeProgress = progress.coerceIn(0f, 1f)
     val ready = geometry != null
-    val expandedFallback = !ready && showExpandedWhileMeasuring && safeProgress > 0f
+    // Accessibility scroll-to-item requires the real action to be a descendant of the scroll
+    // container. A floating sibling cannot scroll an offscreen destination into view.
+    val expandedScrollEndpoint = keepExpandedScrollEndpoint && safeProgress == 1f
+    val expandedFallback = !ready && (expandedScrollEndpoint || showExpandedWhileMeasuring && safeProgress > 0f)
     val visualState = DefaultPlayerMorphVisualState(
         isReady = ready,
         backgroundAlpha = if (ready) {
@@ -116,7 +120,7 @@ internal fun DefaultPlayerMorph(
             )
         } else if (expandedFallback) 1f else 0f,
         expensiveContentActive = expandedFallback || ready && shouldRunDefaultExpandedWork(safeProgress),
-        expandedOwnsPersistentContent = expandedFallback
+        expandedOwnsPersistentContent = expandedFallback || expandedScrollEndpoint
     )
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -162,8 +166,8 @@ internal fun DefaultPlayerMorph(
             expandedContent(visualState)
         }
 
-        if (geometry != null) {
-            // Only the short-window scroll fallback clips persistent visuals with its viewport.
+        if (geometry != null && !expandedScrollEndpoint) {
+            // Clip floating elements to the scroll viewport while they travel.
             // The clip changes neither the logical host origin nor endpoint rectangle coordinates.
             val density = LocalDensity.current
             val direction = LocalLayoutDirection.current

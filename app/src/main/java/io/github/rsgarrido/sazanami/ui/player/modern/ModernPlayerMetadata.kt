@@ -118,7 +118,10 @@ internal fun ModernPlayerMetadataCarousel(
                                 cameraDistance =
                                     COVER_FLOW_METADATA_CAMERA_DISTANCE_MULTIPLIER * density
                             }
-                        },
+                        }
+                        // Neighbor pages support carousel motion, just as in the floating owner.
+                        // Their text is not part of the accessible current-track presentation.
+                        .suppressDefaultMorphSemantics(runtimePlan != null && !item.isCurrent),
                     contentAlignment = if (
                         layoutAppearance.metadataAlignment == ModernMetadataAlignment.CENTER
                     ) Alignment.TopCenter else Alignment.TopStart

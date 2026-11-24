@@ -34,9 +34,8 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
  * or live gesture coordinator. Its local scrolling is presentation state only.
  * [layout] is resolved geometry, never persisted customization intent.
  *
- * [runtimePlan] opts isolated adapters into region ordering. Production leaves it null; live
- * structural/morph application is deliberately not connected here. Slots must use the same plan
- * for child visibility and must not publish custom fixture measurements to a live morph owner.
+ * [runtimePlan] provides region ordering. Live slots derive visibility and measurement publishers
+ * from the same applied configuration. Preview slots provide display-only inputs.
  * [afterUtilityActions] preserves the existing caller-provided extension; production leaves it empty.
  */
 @Composable
@@ -226,7 +225,7 @@ internal fun DefaultPlayerPresentation(
     }
 }
 
-private fun DefaultPlayerRuntimePlan?.isCustomFlow(appearance: ModernPlayerAppearance): Boolean =
+internal fun DefaultPlayerRuntimePlan?.isCustomFlow(appearance: ModernPlayerAppearance): Boolean =
     this != null && this != DefaultPlayerRuntimePlan.from(
         DefaultPlayerConfigurationSnapshot.fromLegacy(appearance), arrangement
     )

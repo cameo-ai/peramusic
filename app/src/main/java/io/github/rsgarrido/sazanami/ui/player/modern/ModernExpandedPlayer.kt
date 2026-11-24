@@ -116,9 +116,9 @@ internal fun ModernExpandedPlayer(
     val verticalScrollState = rememberScrollState()
     var containerHeightPx by remember { mutableFloatStateOf(1f) }
     val dragProgress = 1f - playerMorphState.progress
-    val morphOwnsPersistentContent = defaultMorphVisualState?.isReady == true
     val expandedOwnsPersistentContent = defaultMorphVisualState == null ||
         defaultMorphVisualState.expandedOwnsPersistentContent
+    val morphOwnsPersistentContent = defaultMorphVisualState?.isReady == true && !expandedOwnsPersistentContent
     val expandedVisible = expandedOwnsPersistentContent || morphOwnsPersistentContent
     val plannedEndpointHidden = runtimePlan != null && !expandedVisible
     val expandedControlsInteractive = !plannedEndpointHidden &&
