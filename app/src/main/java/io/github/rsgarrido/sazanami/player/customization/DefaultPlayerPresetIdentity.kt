@@ -14,16 +14,22 @@ enum class DefaultPlayerBuiltInPreset(val id: String) {
 }
 
 /**
- * Identity only, not a new active-selection store. Names and configurations do not determine IDs.
- * Session 6 will define encoding and transactions; existing ModernAppearanceChoice remains active.
+ * Names and configurations do not determine IDs. Built-in and user IDs occupy distinct namespaces.
  */
 sealed interface DefaultPlayerPresetIdentity {
+    /** Legacy selection token. The unified catalog represents a migrated My Player as [User]. */
     data object MyPlayer : DefaultPlayerPresetIdentity
     data class BuiltIn(val preset: DefaultPlayerBuiltInPreset) : DefaultPlayerPresetIdentity
 
     data class User(val id: String) : DefaultPlayerPresetIdentity {
         init {
-            require(id.isNotBlank() && id == id.trim()) { "User preset IDs must be nonblank and trimmed" }
+            require(id.isValidUserPresetId()) { "User preset IDs must be nonblank and trimmed" }
+        }
+
+        companion object {
+            /** Use when interpreting a caller-supplied or decoded ID without throwing. */
+            fun fromIdOrNull(id: String?): User? =
+                id?.takeIf { it.isValidUserPresetId() }?.let(::User)
         }
     }
 
@@ -31,9 +37,10 @@ sealed interface DefaultPlayerPresetIdentity {
     val isUserCreated: Boolean get() = this is User
 }
 
-/** Pure creation/rename constraints; no CRUD, truncation, ID generation, or collection persistence. */
+private fun String.isValidUserPresetId(): Boolean = isNotBlank() && this == trim()
+
+/** Display-name rules shared by management operations and recovery. */
 object DefaultPlayerPresetConstraints {
-    const val MAX_USER_PRESETS = 20
     const val MAX_NAME_CHARACTERS = 40
 
     /** Length counts Unicode code points, not UTF-16 units; whitespace is trimmed, never truncated. */
@@ -47,10 +54,9 @@ object DefaultPlayerPresetConstraints {
      */
     fun isNameAvailable(name: String, existingUserNames: Iterable<String>): Boolean {
         val normalized = normalizedNameOrNull(name) ?: return false
-        val comparisonKey = normalized.lowercase(Locale.ROOT)
-        return existingUserNames.none { it.trim().lowercase(Locale.ROOT) == comparisonKey }
+        val comparisonKey = nameComparisonKey(normalized)
+        return existingUserNames.none { nameComparisonKey(it) == comparisonKey }
     }
 
-    /** Creation limit only; loading must never truncate an existing collection to this count. */
-    fun canCreate(userPresetCount: Int): Boolean = userPresetCount in 0 until MAX_USER_PRESETS
+    internal fun nameComparisonKey(name: String): String = name.trim().lowercase(Locale.ROOT)
 }

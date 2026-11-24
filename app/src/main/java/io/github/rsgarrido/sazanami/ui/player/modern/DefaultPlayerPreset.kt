@@ -1,0 +1,59 @@
+package io.github.rsgarrido.sazanami.ui.player.modern
+
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerLayoutRequest
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity
+
+/** Preset metadata stays outside the configuration passed to the runtime. */
+sealed interface DefaultPlayerPreset {
+    val identity: DefaultPlayerPresetIdentity
+    val configuration: DefaultPlayerConfigurationSnapshot
+
+    data class BuiltIn internal constructor(
+        override val identity: DefaultPlayerPresetIdentity.BuiltIn
+    ) : DefaultPlayerPreset {
+        override val configuration = identity.preset.configurationSnapshot()
+    }
+
+    data class Custom internal constructor(
+        override val identity: DefaultPlayerPresetIdentity.User,
+        val name: String,
+        override val configuration: DefaultPlayerConfigurationSnapshot
+    ) : DefaultPlayerPreset
+}
+
+sealed interface DefaultPlayerPresetResult {
+    data class Success(val state: DefaultPlayerPresetState) : DefaultPlayerPresetResult
+    data class Rejected(val reason: DefaultPlayerPresetError) : DefaultPlayerPresetResult
+}
+
+enum class DefaultPlayerPresetError {
+    INVALID_IDENTIFIER,
+    DUPLICATE_IDENTIFIER,
+    BLANK_NAME,
+    NAME_TOO_LONG,
+    DUPLICATE_NAME,
+    UNKNOWN_PRESET,
+    IMMUTABLE_PRESET,
+    UNSUPPORTED_LAYOUT_SCHEMA
+}
+
+/** Decoded values for recovery. An invalid or unknown identity is represented by null. */
+data class DefaultPlayerPresetCandidate(
+    val identity: DefaultPlayerPresetIdentity?,
+    val name: String,
+    val appearance: ModernPlayerAppearance,
+    val layout: DefaultPlayerLayoutRequest
+)
+
+/**
+ * Safe interpretation of decoded state. The caller retains the original source for any repairs.
+ * Problems identify rejected records, except UNSUPPORTED_LAYOUT_SCHEMA, which keeps the record
+ * with a legacy layout for interpretation.
+ */
+data class DefaultPlayerPresetRecovery(
+    val state: DefaultPlayerPresetState,
+    val problems: List<Problem>,
+    val selectionFellBack: Boolean
+) {
+    data class Problem(val recordIndex: Int, val reason: DefaultPlayerPresetError)
+}

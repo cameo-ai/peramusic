@@ -38,7 +38,10 @@ class DefaultPlayerPresetIdentityTest {
     fun userIdsCannotBeBlankOrSilentlyTrimmed() {
         listOf("", " ", " id", "id ").forEach { id ->
             assertThrows(IllegalArgumentException::class.java) { DefaultPlayerPresetIdentity.User(id) }
+            assertNull(DefaultPlayerPresetIdentity.User.fromIdOrNull(id))
         }
+        assertNull(DefaultPlayerPresetIdentity.User.fromIdOrNull(null))
+        assertEquals(DefaultPlayerPresetIdentity.User("id"), DefaultPlayerPresetIdentity.User.fromIdOrNull("id"))
     }
 
     @Test
@@ -61,14 +64,5 @@ class DefaultPlayerPresetIdentityTest {
         assertFalse(DefaultPlayerPresetConstraints.isNameAvailable(" ", emptyList()))
         assertFalse(DefaultPlayerPresetConstraints.isNameAvailable("x".repeat(41), emptyList()))
         assertTrue(DefaultPlayerPresetConstraints.isNameAvailable("\u00e9", listOf("e\u0301")))
-    }
-
-    @Test
-    fun creationAllowsTwentyUserPresetsAndRejectsInvalidCounts() {
-        assertTrue(DefaultPlayerPresetConstraints.canCreate(0))
-        assertTrue(DefaultPlayerPresetConstraints.canCreate(19))
-        assertFalse(DefaultPlayerPresetConstraints.canCreate(20))
-        assertFalse(DefaultPlayerPresetConstraints.canCreate(21))
-        assertFalse(DefaultPlayerPresetConstraints.canCreate(-1))
     }
 }
