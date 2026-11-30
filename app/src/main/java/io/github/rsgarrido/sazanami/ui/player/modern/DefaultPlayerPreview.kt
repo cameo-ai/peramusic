@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.data.Song
@@ -93,7 +94,8 @@ internal fun DefaultPlayerPreview(
                         artworkSize = artworkSize,
                         style = style,
                         appearance = appearance.artwork,
-                        elevation = appearance.artwork.shadow.elevationDp.dp
+                        elevation = appearance.artwork.shadow.elevationDp.dp,
+                        modifier = Modifier.testTag("default_player_preview_artwork")
                     )
                 },
                 metadata = {
@@ -112,6 +114,7 @@ internal fun DefaultPlayerPreview(
                         waveformData = data.waveformData,
                         artworkPalette = palette,
                         style = style,
+                        modifier = Modifier.testTag("default_player_preview_progress"),
                         showElapsedTime = runtimePlan?.isVisible(DefaultPlayerElement.ELAPSED_TIME) ?: true,
                         showTotalTime = runtimePlan?.isVisible(DefaultPlayerElement.TOTAL_TIME) ?: true
                     )

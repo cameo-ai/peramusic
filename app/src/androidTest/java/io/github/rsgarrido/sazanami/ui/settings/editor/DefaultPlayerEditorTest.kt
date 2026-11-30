@@ -1,0 +1,866 @@
+package io.github.rsgarrido.sazanami.ui.settings.editor
+
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.rsgarrido.sazanami.R
+import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetStorage
+import io.github.rsgarrido.sazanami.data.preferences.StoredDefaultPlayerPresets
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerBuiltInPreset
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerElement
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerLayoutConfiguration
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerLayoutRequest
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.BuiltIn
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerRegion
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSectionRequest
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerVisibilityRule
+import io.github.rsgarrido.sazanami.ui.formatDuration
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreset
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetResult
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
+import io.github.rsgarrido.sazanami.ui.state.DirectScrubAuthority
+import io.github.rsgarrido.sazanami.ui.state.DirectSeekGestureControl
+import io.github.rsgarrido.sazanami.ui.state.DirectSeekGestureEnvironment
+import io.github.rsgarrido.sazanami.ui.state.LocalDirectSeekGestureEnvironment
+import io.github.rsgarrido.sazanami.ui.state.LocalDirectSeekPreview
+import io.github.rsgarrido.sazanami.ui.state.LocalPlaybackPlayPauseIntent
+import io.github.rsgarrido.sazanami.ui.theme.SazanamiTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class DefaultPlayerEditorTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val catalog = (DefaultPlayerPresetState.empty().create(
+        "editor-fixture", "Evening · 夜", ModernAppearancePreset.COLORFUL.appearance(),
+        DefaultPlayerLayoutRequest(
+            sections = listOf(
+                DefaultPlayerSectionRequest("progress"),
+                DefaultPlayerSectionRequest("artwork", "artwork_trailing")
+            ),
+            hiddenElementIds = listOf("artist", "total_time")
+        )
+    ) as DefaultPlayerPresetResult.Success).state
+    private val custom = catalog.customPresets.single()
+    private val epoch = 7L
+    private val storage = mutableStateOf(DefaultPlayerPresetStorage.Writable(StoredDefaultPlayerPresets(catalog),
+        replacementEpoch = epoch))
+    private val viewport = mutableStateOf(DpSize(412.dp, 870.dp))
+    private val fontScale = mutableFloatStateOf(1f)
+    private val darkTheme = mutableStateOf(true)
+    private var themeForeground = Color.Unspecified
+    private var editorForeground = Color.Unspecified
+    private val applies = mutableListOf<DefaultPlayerEditorDraft>()
+    private val copies = mutableListOf<DefaultPlayerEditorDraft>()
+    private var closed = 0
+    private lateinit var session: DefaultPlayerEditorSession
+    private lateinit var factory: ViewModelProvider.Factory
+    private val liveCommits = mutableListOf<Int>()
+    private val livePublications = mutableListOf<Int?>()
+    private val live = DirectSeekGestureEnvironment({ DirectScrubAuthority(true, 1, 0, true) }) {
+        livePublications += it
+    }
+
+    @Test fun compactAndExpandedKeepPreviewVisibleWhileControlsScroll() {
+        mount()
+        compose.onNodeWithTag("default_player_editor_Compact").assertIsDisplayed()
+        val preview = compose.onNodeWithTag("default_player_editor_preview")
+        val controls = compose.onNodeWithTag("default_player_editor_controls")
+        assertTrue(preview.fetchSemanticsNode().boundsInRoot.bottom <= controls.fetchSemanticsNode().boundsInRoot.top)
+        controls.performScrollToNode(hasTestTag("default_player_editor_reset_layout"))
+        compose.onNodeWithTag("default_player_editor_reset_layout").assertIsDisplayed()
+        preview.assertIsDisplayed()
+        compose.onNodeWithTag("default_player_editor_actions").assertIsDisplayed()
+        compose.onNodeWithTag("default_player_editor_category_Visibility").performClick().assertIsSelected()
+        compose.runOnIdle {
+            assertTrue(session.controlScroll(DefaultPlayerEditorCategory.Layout).value > 0)
+            assertEquals(0, session.controlScroll(DefaultPlayerEditorCategory.Visibility).value)
+            viewport.value = DpSize(1200.dp, 720.dp)
+        }
+
+        compose.onNodeWithTag("default_player_editor_Expanded").assertIsDisplayed()
+        assertTrue(preview.fetchSemanticsNode().boundsInRoot.right <= controls.fetchSemanticsNode().boundsInRoot.left)
+        compose.onNodeWithTag("default_player_editor_preview_Vertical").assertIsDisplayed()
+        compose.onNodeWithTag("default_player_editor_toggle_preview").assertDoesNotExist()
+        resizeGrip().assertDoesNotExist()
+        compose.onNodeWithTag("default_player_editor_category_Visibility").assertIsSelected()
+        assertFalse(requireNotNull(session.draft).isDirty)
+    }
+
+    @Test fun compactHorizontalArrangementsReclaimUnusedHeight() {
+        mount()
+        val canvas = compose.onNodeWithTag("default_player_editor_preview_canvas")
+        val controls = compose.onNodeWithTag("default_player_editor_controls")
+        val verticalHeight = canvas.fetchSemanticsNode().boundsInRoot.height
+        val verticalControlsTop = controls.fetchSemanticsNode().boundsInRoot.top
+        for (arrangement in listOf(
+            DefaultPlayerEditorPreviewArrangement.Balanced, DefaultPlayerEditorPreviewArrangement.WideWaveform
+        )) {
+            chooseArrangement(arrangement)
+            val frame = compose.onNodeWithTag("default_player_editor_preview_${arrangement.name}").assertIsDisplayed()
+            val canvasHeight = canvas.fetchSemanticsNode().boundsInRoot.height
+            // A fitted frame can be a pixel shorter after the dp-to-pixel conversion.
+            assertEquals(canvasHeight, frame.fetchSemanticsNode().boundsInRoot.height, 1f)
+            assertTrue(canvasHeight < verticalHeight)
+            assertTrue(controls.fetchSemanticsNode().boundsInRoot.top < verticalControlsTop)
+            controls.performScrollToNode(hasTestTag("default_player_editor_reset_layout"))
+            compose.onNodeWithTag("default_player_editor_reset_layout").assertIsDisplayed()
+            compose.onNodeWithTag("default_player_editor_actions").assertIsDisplayed()
+        }
+    }
+
+    @Test fun compactPreviewGripDragsBothWaysAndPreservesTheSettingsScroll() {
+        mount()
+        val original = compose.runOnIdle { requireNotNull(session.draft) }
+        val controls = compose.onNodeWithTag("default_player_editor_controls")
+        val controlsHeight = controls.fetchSemanticsNode().boundsInRoot.height
+        val initialHeight = previewHeight()
+        val density = resizeGrip().assertIsDisplayed().fetchSemanticsNode().layoutInfo.density
+        assertTrue(controlsHeight >= with(density) { 240.dp.toPx() })
+        assertEquals(DEFAULT_COMPACT_EDITOR_PREVIEW_SCALE, resizeRange().current, .0001f)
+        controls.performScrollToNode(hasTestTag("default_player_editor_reset_layout"))
+        val scrollPosition = compose.runOnIdle { session.controlScroll(DefaultPlayerEditorCategory.Layout).value }
+        assertTrue(scrollPosition > 0)
+
+        dragPreviewBy((-180).dp)
+        assertTrue(previewHeight() < initialHeight)
+        assertTrue(controls.fetchSemanticsNode().boundsInRoot.height > controlsHeight)
+        assertPreviewAspectRatio(DefaultPlayerEditorPreviewArrangement.Vertical)
+        compose.runOnIdle {
+            val scroll = session.controlScroll(DefaultPlayerEditorCategory.Layout)
+            assertEquals(minOf(scrollPosition, scroll.maxValue), scroll.value)
+        }
+
+        dragPreviewBy(320.dp)
+        assertTrue(previewHeight() > initialHeight)
+        val minimumSettingsHeight = with(density) { compactEditorMinimumControlsHeight(1f).roundToPx() }
+        assertTrue(controls.fetchSemanticsNode().boundsInRoot.height >= minimumSettingsHeight)
+        assertPreviewAspectRatio(DefaultPlayerEditorPreviewArrangement.Vertical)
+        controls.performScrollToNode(hasTestTag("default_player_editor_reset_layout"))
+        compose.onNodeWithTag("default_player_editor_reset_layout").assertIsDisplayed()
+        compose.onNodeWithTag("default_player_editor_actions").assertIsDisplayed()
+        compose.runOnIdle {
+            assertSame(original, session.draft)
+            assertFalse(original.isDirty)
+            assertFalse(session.isResizingPreview)
+        }
+    }
+
+    @Test fun accessibleResizeKeepsItsPreferenceAcrossClampsCategoriesAndCollapse() {
+        mount()
+        val original = compose.runOnIdle { requireNotNull(session.draft) }
+        val initial = resizeRange()
+        val min = initial.range.start
+        val max = initial.range.endInclusive
+        compose.onNodeWithContentDescription(text(R.string.default_player_editor_resize_preview)).assertIsDisplayed()
+        resizeGrip().assert(SemanticsMatcher.expectValue(
+            SemanticsProperties.StateDescription,
+            compose.activity.getString(R.string.default_player_editor_preview_scale, 28)
+        ))
+        resizePreviewTo(min - 1f)
+        assertEquals(min, resizeRange().current, 0f)
+        resizeGrip().performSemanticsAction(SemanticsActions.SetProgress) { assertFalse(it(min)) }
+        resizePreviewTo(max + 1f)
+        assertEquals(max, resizeRange().current, 0f)
+        resizeGrip().performSemanticsAction(SemanticsActions.SetProgress) { assertFalse(it(max)) }
+        val largeHeight = previewHeight()
+
+        compose.runOnIdle { viewport.value = DpSize(412.dp, 665.dp) }
+        assertTrue(resizeRange().current < max)
+        resizeGrip().performSemanticsAction(SemanticsActions.SetProgress) { assertFalse(it(max)) }
+        compose.runOnIdle {
+            assertEquals(max, session.preferredPreviewScale, 0f)
+            viewport.value = DpSize(412.dp, 870.dp)
+        }
+        assertEquals(max, resizeRange().current, 0f)
+        assertEquals(largeHeight, previewHeight(), 1f)
+
+        for (category in listOf(DefaultPlayerEditorCategory.Visibility, DefaultPlayerEditorCategory.Appearance)) {
+            compose.onNodeWithTag("default_player_editor_category_${category.name}").performClick()
+            assertEquals(largeHeight, previewHeight(), 1f)
+        }
+        val toggle = compose.onNodeWithTag("default_player_editor_toggle_preview")
+        toggle.performClick()
+        resizeGrip().assertDoesNotExist()
+        toggle.performClick()
+        assertEquals(largeHeight, previewHeight(), 1f)
+
+        for (arrangement in listOf(DefaultPlayerEditorPreviewArrangement.Balanced, DefaultPlayerEditorPreviewArrangement.WideWaveform)) {
+            chooseArrangement(arrangement)
+            assertTrue(resizeRange().current < max)
+            assertPreviewAspectRatio(arrangement)
+        }
+
+        compose.runOnIdle { viewport.value = DpSize(240.dp, 870.dp) }
+        resizeGrip().assertDoesNotExist()
+        compose.onNodeWithTag("default_player_editor_preview").assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.default_player_editor_preview_needs_space)).assertIsDisplayed()
+        compose.onNodeWithTag("default_player_editor_actions").assertIsDisplayed()
+        compose.runOnIdle { viewport.value = DpSize(412.dp, 870.dp) }
+        assertPreviewAspectRatio(DefaultPlayerEditorPreviewArrangement.WideWaveform)
+
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Vertical)
+        assertEquals(largeHeight, previewHeight(), 1f)
+        compose.runOnIdle {
+            assertEquals(max, session.preferredPreviewScale, 0f)
+            assertSame(original, session.draft)
+            assertFalse(original.isDirty)
+        }
+    }
+
+    @Test fun compactCollapseRetainsEditingAndSampleStateAcrossShells() {
+        mount()
+        val preview = compose.onNodeWithTag("default_player_editor_preview")
+        val toggle = compose.onNodeWithTag("default_player_editor_toggle_preview")
+        val controls = compose.onNodeWithTag("default_player_editor_controls")
+        val category = compose.onNodeWithTag("default_player_editor_category_Visibility")
+        preview.assertIsDisplayed()
+        category.performClick().assertIsSelected()
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Balanced)
+        compose.onNodeWithTag("default_player_editor_sample_seek")
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(96_000f)) }
+        compose.onNodeWithContentDescription(text(R.string.default_player_editor_sample_pause)).performClick()
+        visibility(DefaultPlayerElement.ARTWORK).performScrollTo().assertIsOn().performClick().assertIsOff()
+        val workingDraft = compose.runOnIdle { requireNotNull(session.draft).also { assertTrue(it.isDirty) } }
+
+        val expandedControlsTop = controls.fetchSemanticsNode().boundsInRoot.top
+        toggle.performClick()
+        preview.assertDoesNotExist()
+        assertTrue(controls.fetchSemanticsNode().boundsInRoot.top < expandedControlsTop)
+        category.assertIsSelected()
+        controls.performScrollToNode(hasTestTag("default_player_editor_reset_visibility"))
+        compose.onNodeWithTag("default_player_editor_reset_visibility").assertIsDisplayed()
+
+        compose.runOnIdle { viewport.value = DpSize(1200.dp, 720.dp) }
+        compose.onNodeWithTag("default_player_editor_preview_Balanced").assertIsDisplayed()
+        toggle.assertDoesNotExist()
+        compose.runOnIdle { viewport.value = DpSize(360.dp, 460.dp) }
+        preview.assertDoesNotExist()
+        compose.runOnIdle { viewport.value = DpSize(412.dp, 870.dp) }
+        preview.assertDoesNotExist()
+        toggle.performClick()
+        compose.onNodeWithTag("default_player_editor_preview_Balanced").assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.default_player_editor_sample_play)).assertIsDisplayed()
+        category.assertIsSelected()
+        compose.runOnIdle {
+            assertSame(workingDraft, session.draft)
+            assertEquals(96_000, session.samplePositionMs)
+            assertFalse(session.isSamplePlaying)
+        }
+    }
+
+    @Test fun editorSuppliesTheThemeForegroundToCategoryContentInDarkAndLightThemes() {
+        mount()
+        compose.onNodeWithTag("default_player_editor_category_Appearance").performClick()
+        val darkForeground = compose.runOnIdle {
+            assertEquals(themeForeground, editorForeground)
+            assertNotEquals(Color.Magenta, editorForeground)
+            darkTheme.value = false
+            editorForeground
+        }
+        compose.runOnIdle {
+            assertEquals(themeForeground, editorForeground)
+            assertNotEquals(darkForeground, editorForeground)
+        }
+    }
+
+    @Test fun shortLargeTextKeepsActionsReachableAndCanCollapseTheSample() {
+        viewport.value = DpSize(360.dp, 460.dp)
+        fontScale.floatValue = 1.8f
+        mount()
+        compose.onNodeWithTag("default_player_editor_Constrained").assertIsDisplayed()
+        compose.onNodeWithTag("default_player_editor_preview").assertDoesNotExist()
+        compose.onNodeWithTag("default_player_editor_toggle_preview").performClick()
+        compose.onNodeWithTag("default_player_editor_preview_Vertical").assertIsDisplayed()
+        resizeGrip().assertDoesNotExist()
+        compose.runOnIdle { session.seekSample(100_000) }
+        compose.onNodeWithTag("default_player_editor_toggle_preview").performClick()
+        compose.onNodeWithTag("default_player_editor_preview").assertDoesNotExist()
+        compose.onNodeWithTag("default_player_editor_save_as_new").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        compose.runOnIdle {
+            assertEquals(100_000, session.samplePositionMs)
+            assertFalse(requireNotNull(session.draft).isDirty)
+        }
+    }
+
+    @Test fun activityRecreationRetainsDraftCategoryAndPreviewState() {
+        mount()
+        moveDown(DefaultPlayerSection.PROGRESS).performScrollTo().performClick()
+        compose.onNodeWithTag("default_player_editor_category_Visibility").performClick()
+        visibility(DefaultPlayerElement.ARTIST).performScrollTo().assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithTag("default_player_editor_category_Appearance").performClick()
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.WideWaveform)
+        resizePreviewTo(resizeRange().range.start)
+        compose.onNodeWithContentDescription(text(R.string.default_player_editor_sample_pause)).performClick()
+        compose.runOnIdle {
+            session.seekSample(102_000)
+            session.editAppearance { it.copy(artwork = it.artwork.copy(shape = ModernArtworkShape.SQUARE)) }
+        }
+        val owner = session
+        val working = requireNotNull(session.draft).working
+        compose.onNodeWithTag("default_player_editor_toggle_preview").performClick()
+        viewport.value = DpSize(1200.dp, 720.dp)
+        compose.activityRule.scenario.recreate()
+        compose.activityRule.scenario.onActivity { activity ->
+            session = ViewModelProvider(activity, factory)[DefaultPlayerEditorSession::class.java]
+            assertSame(owner, session)
+            activity.setContent { Content() }
+        }
+
+        compose.onNodeWithTag("default_player_editor_Expanded").assertIsDisplayed()
+        compose.onNodeWithTag("default_player_editor_category_Appearance").assertIsSelected()
+        compose.onNodeWithTag("default_player_editor_preview_WideWaveform").assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.default_player_editor_sample_play)).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(102_000, session.samplePositionMs)
+            assertEquals(working, requireNotNull(session.draft).working)
+            assertSame(custom.configuration, requireNotNull(session.draft).original)
+            viewport.value = DpSize(412.dp, 870.dp)
+        }
+        compose.onNodeWithTag("default_player_editor_preview").assertDoesNotExist()
+        compose.onNodeWithTag("default_player_editor_toggle_preview").performClick()
+        compose.onNodeWithTag("default_player_editor_preview_WideWaveform").assertIsDisplayed()
+        assertEquals(MIN_COMPACT_EDITOR_PREVIEW_SCALE, resizeRange().current, 0f)
+    }
+
+    @Test fun sharedPreviewRendersDraftAndUsesOnlySampleInputs() {
+        mount()
+        val scrub = DirectSeekGestureControl(live) { liveCommits += it }
+        val before = compose.runOnIdle {
+            scrub.beginDirectTouch()
+            scrub.sampleDirectTouch(45_000)
+            livePublications.toList()
+        }
+
+        val title = text(R.string.default_player_editor_sample_track)
+        val album = text(R.string.default_player_editor_sample_album)
+        compose.onNodeWithText(title, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText(album, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Sazanami", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("FLAC", substring = true, useUnmergedTree = true).assertExists()
+        compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag("default_player_editor_preview_Vertical")))
+            .assertCountEquals(0)
+        val sampleSeek = compose.onNodeWithTag("default_player_editor_sample_seek").assertIsDisplayed()
+        // Semantics bounds exclude the expanded touch area. Tap just inside both edges of the 48 dp target.
+        val nearEdge = with(sampleSeek.fetchSemanticsNode().layoutInfo.density) { 23.dp.toPx() }
+        for ((fraction, offset) in listOf(0.25f to -nearEdge, 0.75f to nearEdge)) {
+            val positionBeforeTap = compose.runOnIdle { session.samplePositionMs }
+            sampleSeek.performTouchInput { click(Offset(width * fraction, centerY + offset)) }
+            compose.runOnIdle {
+                assertNotEquals("Tap near the sample seek target edge must seek", positionBeforeTap, session.samplePositionMs)
+            }
+        }
+        sampleSeek.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(105_000f)) }
+        compose.onNodeWithContentDescription(text(R.string.default_player_editor_sample_pause)).performClick()
+        resizePreviewTo(resizeRange().range.start)
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Balanced)
+        compose.onNodeWithTag("default_player_editor_preview_Balanced").assertIsDisplayed()
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.WideWaveform)
+        compose.onNodeWithTag("default_player_editor_preview_WideWaveform").assertIsDisplayed()
+        compose.runOnIdle {
+            assertFalse(requireNotNull(session.draft).isDirty)
+            session.editAppearance { it.copy(layout = it.layout.copy(showAudioQualityBadge = false)) }
+            session.replaceLayout(DefaultPlayerLayoutRequest(hiddenElementIds = listOf("title", "artist", "total_time")))
+        }
+        compose.onNodeWithTag("default_player_editor_category_Visibility").performClick()
+        compose.onNodeWithText(title, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(album, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("FLAC", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(105_000, session.samplePositionMs)
+            assertFalse(session.isSamplePlaying)
+            assertEquals(before, livePublications)
+            assertTrue(liveCommits.isEmpty())
+            assertSame(custom.configuration, storage.value.catalog.state.resolve(custom.identity)?.configuration)
+            scrub.completeDirectTouch()
+            assertEquals(listOf(45_000), liveCommits)
+            scrub.dispose()
+        }
+    }
+
+    @Test fun layoutButtonsMoveTheStableSectionAndDisableBoundaryActions() {
+        mount()
+        val original = custom.configuration.layout.sections.map { it.section }
+        moveUp(DefaultPlayerSection.PROGRESS).performScrollTo().assertIsNotEnabled()
+        moveDown(DefaultPlayerSection.PLAYBACK_CONTROLS).performScrollTo().assertIsNotEnabled()
+
+        val artworkName = text(R.string.modern_artwork)
+        val upLabel = compose.activity.getString(R.string.queue_move_up, artworkName)
+        compose.onNodeWithContentDescription(upLabel).performScrollTo().assertIsEnabled().performClick()
+        assertOrder(listOf(DefaultPlayerSection.ARTWORK, DefaultPlayerSection.PROGRESS) + original.drop(2))
+        moveUp(DefaultPlayerSection.ARTWORK).performScrollTo().assertIsNotEnabled()
+
+        moveDown(DefaultPlayerSection.ARTWORK).performScrollTo().assertIsEnabled().performClick()
+        assertOrder(original)
+        compose.runOnIdle { assertFalse(requireNotNull(session.draft).isDirty) }
+    }
+
+    @Test fun handleDragAutoScrollsAndRetainsAcceptedOrderWhenInterrupted() {
+        viewport.value = DpSize(412.dp, 820.dp)
+        mount()
+        resizePreviewTo(resizeRange().range.endInclusive)
+        val original = custom.configuration.layout.sections.map { it.section }
+        val progress = DefaultPlayerSection.PROGRESS
+        handle(DefaultPlayerSection.PLAYBACK_CONTROLS).assertIsNotDisplayed()
+        compose.onNodeWithTag("default_player_editor_controls").performTouchInput { swipeUp() }
+        compose.runOnIdle { assertTrue(session.controlScroll(DefaultPlayerEditorCategory.Layout).value > 0) }
+        assertOrder(original)
+
+        handle(progress).performScrollTo()
+        val scrollBeforeDrag = compose.runOnIdle { session.controlScroll(DefaultPlayerEditorCategory.Layout).value }
+        dragToEdge(progress, downward = true, expectedIndex = original.lastIndex, cancelGesture = true)
+        assertOrder(original.drop(1) + progress)
+        compose.runOnIdle {
+            assertTrue(session.controlScroll(DefaultPlayerEditorCategory.Layout).value > scrollBeforeDrag)
+        }
+        compose.onNodeWithTag("default_player_editor_preview_Vertical").assertIsDisplayed()
+
+        compose.runOnIdle { fontScale.floatValue = 1.6f }
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.WideWaveform)
+        resizePreviewTo(resizeRange().range.start)
+        orderHint(DefaultPlayerSection.PROGRESS).assertExists()
+        dragToEdge(progress, downward = false, expectedIndex = 0, cancelGesture = false)
+        assertOrder(original)
+        compose.runOnIdle { assertFalse(requireNotNull(session.draft).isDirty) }
+    }
+
+    @Test fun resizingDuringSectionDragStopsTheGestureAndKeepsAcceptedMoves() {
+        mount()
+        val progress = DefaultPlayerSection.PROGRESS
+        val artwork = DefaultPlayerSection.ARTWORK
+        val original = currentOrder()
+        val handleNode = handle(progress).performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        val origin = handleNode.boundsInRoot.center
+        val artworkRow = compose.onNodeWithTag("default_player_editor_section_artwork", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val crossing = with(handleNode.layoutInfo.density) { 16.dp.toPx() }
+        val accepted = listOf(artwork, progress) + original.drop(2)
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onRoot().performTouchInput {
+                down(origin)
+                moveTo(Offset(origin.x, artworkRow.center.y + crossing))
+            }
+            try {
+                compose.mainClock.advanceTimeUntil(timeoutMillis = 1_000) { currentOrder() == accepted }
+                resizePreviewTo(resizeRange().range.start)
+                compose.mainClock.advanceTimeByFrame()
+                val bottom = compose.onNodeWithTag("default_player_editor_controls")
+                    .fetchSemanticsNode().boundsInRoot.bottom
+                compose.onRoot().performTouchInput { moveTo(Offset(origin.x, bottom + crossing)) }
+                compose.mainClock.advanceTimeBy(240)
+                assertOrder(accepted)
+            } finally {
+                compose.onRoot().performTouchInput { cancel() }
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        moveUp(progress).performScrollTo().performClick()
+        assertOrder(original)
+    }
+
+    @Test fun arrangementGuidanceFollowsRowsWithoutLockingCanonicalOrder() {
+        mount()
+        val artwork = DefaultPlayerSection.ARTWORK
+        val progress = DefaultPlayerSection.PROGRESS
+        orderHint(artwork).assertDoesNotExist()
+        orderHint(progress).assertDoesNotExist()
+
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Balanced)
+        orderHint(artwork).performScrollTo().assertIsDisplayed()
+        orderHint(progress).assertDoesNotExist()
+        moveUp(artwork).performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(artwork, currentOrder().first()) }
+
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.WideWaveform)
+        orderHint(artwork).performScrollTo().assertIsDisplayed()
+        orderHint(progress).performScrollTo().assertIsDisplayed()
+        moveDown(progress).performScrollTo().assertIsEnabled().performClick()
+        val reordered = listOf(
+            artwork, DefaultPlayerSection.METADATA, progress,
+            DefaultPlayerSection.UTILITY_ACTIONS, DefaultPlayerSection.PLAYBACK_CONTROLS
+        )
+        assertOrder(reordered)
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Vertical)
+        orderHint(artwork).assertDoesNotExist()
+        orderHint(progress).assertDoesNotExist()
+        assertOrder(reordered)
+    }
+
+    @Test fun structuralControlsUpdateTheSharedPreviewAcrossArrangements() {
+        mount()
+        val artwork = compose.onNodeWithTag("default_player_preview_artwork", useUnmergedTree = true)
+        val progress = compose.onNodeWithTag("default_player_preview_progress", useUnmergedTree = true)
+        fun artworkBounds() = artwork.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        fun progressBounds() = progress.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val title = compose.onNodeWithText(text(R.string.default_player_editor_sample_track), useUnmergedTree = true)
+        val artist = compose.onNodeWithText("Sazanami", useUnmergedTree = true)
+        val album = compose.onNodeWithText(text(R.string.default_player_editor_sample_album), useUnmergedTree = true)
+        val badge = compose.onNodeWithText("FLAC", substring = true, useUnmergedTree = true)
+        val samplePosition = 96_000
+        val elapsed = compose.onNodeWithText(formatDuration(samplePosition), useUnmergedTree = true)
+        val total = compose.onNodeWithText(formatDuration(EDITOR_SAMPLE_DURATION_MS), useUnmergedTree = true)
+        compose.onNodeWithTag("default_player_editor_sample_seek")
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(samplePosition.toFloat())) }
+        compose.onNodeWithContentDescription(text(R.string.default_player_editor_sample_pause)).performClick()
+
+        assertTrue(progressBounds().bottom <= artworkBounds().top)
+        moveDown(DefaultPlayerSection.PROGRESS).performScrollTo().performClick()
+        assertTrue(artworkBounds().bottom <= progressBounds().top)
+        val canonicalOrder = currentOrder()
+        assertEquals(DefaultPlayerSection.ARTWORK, canonicalOrder.first())
+
+        compose.onNodeWithTag("default_player_editor_category_Visibility").performClick()
+        val switchRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+        compose.onAllNodes(switchRole and hasAnyAncestor(hasTestTag("default_player_editor_controls")))
+            .assertCountEquals(DefaultPlayerElement.entries.count { it.visibilityRule != DefaultPlayerVisibilityRule.REQUIRED })
+        for (element in DefaultPlayerElement.entries.filter { it.visibilityRule == DefaultPlayerVisibilityRule.REQUIRED }) {
+            visibility(element).assertDoesNotExist()
+        }
+        title.assertExists()
+        artist.assertDoesNotExist()
+        album.assertExists()
+        badge.assertExists()
+        elapsed.assertExists()
+        total.assertDoesNotExist()
+
+        visibility(DefaultPlayerElement.TITLE).performScrollTo().assertIsOn().performClick().assertIsOff()
+        visibility(DefaultPlayerElement.ARTIST).performScrollTo().assertIsOff().performClick().assertIsOn()
+        title.assertDoesNotExist()
+        artist.assertExists()
+        visibility(DefaultPlayerElement.ALBUM).performScrollTo().assertIsOn().performClick().assertIsOff()
+        album.assertDoesNotExist()
+        artist.assertExists()
+        visibility(DefaultPlayerElement.ELAPSED_TIME).performScrollTo().assertIsOn().performClick().assertIsOff()
+        elapsed.assertDoesNotExist()
+        total.assertDoesNotExist()
+        progress.assertExists()
+        visibility(DefaultPlayerElement.TOTAL_TIME).performScrollTo().assertIsOff().performClick().assertIsOn()
+        total.assertExists()
+        visibility(DefaultPlayerElement.AUDIO_QUALITY).performScrollTo().assertIsOn().performClick().assertIsOff()
+        badge.assertDoesNotExist()
+        visibility(DefaultPlayerElement.ARTIST).performScrollTo().performClick().assertIsOff()
+        artist.assertDoesNotExist()
+        visibility(DefaultPlayerElement.ARTIST).performClick().assertIsOn()
+        artist.assertExists()
+        compose.runOnIdle {
+            val working = requireNotNull(session.draft).working
+            assertFalse(working.appearance.layout.showAudioQualityBadge)
+            assertFalse(DefaultPlayerElement.AUDIO_QUALITY in working.layout.hiddenElements)
+        }
+
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Balanced)
+        assertTrue(progressBounds().right <= artworkBounds().left)
+        visibility(DefaultPlayerElement.ARTWORK).performScrollTo().performClick().assertIsOff()
+        artwork.assertDoesNotExist()
+        compose.onNodeWithTag("default_player_editor_category_Layout").performClick()
+        compose.onNodeWithTag("default_player_editor_hidden_artwork", useUnmergedTree = true)
+            .performScrollTo().assertIsDisplayed()
+        placement(DefaultPlayerRegion.ARTWORK_TRAILING).performScrollTo().assertIsSelected()
+        placement(DefaultPlayerRegion.ARTWORK_LEADING).performScrollTo().performClick().assertIsSelected()
+        artwork.assertDoesNotExist()
+        assertOrder(canonicalOrder)
+        compose.onNodeWithTag("default_player_editor_category_Visibility").performClick()
+        visibility(DefaultPlayerElement.ARTWORK).performScrollTo().assertIsOff().performClick().assertIsOn()
+        assertTrue(artworkBounds().right <= progressBounds().left)
+
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.WideWaveform)
+        compose.onNodeWithTag("default_player_editor_preview_WideWaveform").assertIsDisplayed()
+        assertTrue(artworkBounds().bottom <= progressBounds().top)
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Vertical)
+        assertTrue(artworkBounds().bottom <= progressBounds().top)
+
+        compose.onNodeWithTag("default_player_editor_category_Layout").performClick().assertIsSelected()
+        assertOrder(canonicalOrder)
+        for (section in canonicalOrder) {
+            handle(section).performScrollTo().assertIsDisplayed()
+        }
+        compose.runOnIdle {
+            val draft = requireNotNull(session.draft)
+            assertEquals(DefaultPlayerRegion.ARTWORK_LEADING, draft.working.layout.sections.first().region)
+            assertSame(custom.configuration, draft.original)
+            assertSame(custom.configuration, storage.value.catalog.state.resolve(custom.identity)?.configuration)
+            assertEquals(samplePosition, session.samplePositionMs)
+            assertFalse(session.isSamplePlaying)
+        }
+    }
+
+    @Test fun resetButtonsRestoreOnlyTheirCategory() {
+        mount()
+        val defaults = DefaultPlayerLayoutConfiguration.legacyEquivalent()
+        compose.onNodeWithTag("default_player_editor_category_Visibility").performClick()
+        visibility(DefaultPlayerElement.ARTWORK).performScrollTo().performClick().assertIsOff()
+        visibility(DefaultPlayerElement.AUDIO_QUALITY).performScrollTo().performClick().assertIsOff()
+
+        val beforeLayoutReset = compose.runOnIdle { requireNotNull(session.draft).working }
+        compose.onNodeWithTag("default_player_editor_category_Layout").performClick()
+        compose.onNodeWithTag("default_player_editor_reset_layout").performScrollTo().performClick()
+        compose.runOnIdle {
+            val draft = requireNotNull(session.draft)
+            assertEquals(defaults.sections, draft.working.layout.sections)
+            assertEquals(beforeLayoutReset.layout.hiddenElements, draft.working.layout.hiddenElements)
+            assertEquals(beforeLayoutReset.appearance, draft.working.appearance)
+            assertTrue(draft.isDirty)
+        }
+
+        placement(DefaultPlayerRegion.ARTWORK_TRAILING).performScrollTo().performClick().assertIsSelected()
+        val beforeVisibilityReset = compose.runOnIdle { requireNotNull(session.draft).working }
+        compose.onNodeWithTag("default_player_editor_category_Visibility").performClick()
+        compose.onNodeWithTag("default_player_editor_reset_visibility").performScrollTo().performClick()
+        visibility(DefaultPlayerElement.ARTWORK).performScrollTo().assertIsOn()
+        visibility(DefaultPlayerElement.AUDIO_QUALITY).performScrollTo().assertIsOn()
+        compose.onNodeWithTag("default_player_preview_artwork", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("FLAC", substring = true, useUnmergedTree = true).assertExists()
+        compose.runOnIdle {
+            val draft = requireNotNull(session.draft)
+            assertEquals(beforeVisibilityReset.layout.sections, draft.working.layout.sections)
+            assertEquals(defaults.hiddenElements, draft.working.layout.hiddenElements)
+            assertEquals(custom.configuration.appearance, draft.working.appearance)
+            assertTrue(draft.isDirty)
+        }
+    }
+
+    @Test fun dirtyBackAndTransactionHandlersUseTheIntendedDraftWithoutSavingIt() {
+        mount()
+        compose.onNodeWithTag("default_player_editor_apply").assertIsNotEnabled()
+        compose.runOnIdle { session.resetLayout() }
+        compose.onNodeWithTag("default_player_editor_apply").performClick()
+        compose.onNodeWithTag("default_player_editor_save_as_new").performClick()
+        compose.runOnIdle {
+            val draft = requireNotNull(session.draft)
+            assertSame(draft, applies.single())
+            assertSame(draft, copies.single())
+            assertEquals(custom.identity, draft.sourceId)
+            assertEquals(epoch, draft.replacementEpoch)
+            assertEquals(custom.configuration, draft.original)
+            assertSame(custom, catalog.resolve(custom.identity))
+        }
+        compose.onNodeWithTag("default_player_editor_back").performClick()
+        compose.onNodeWithText(text(R.string.default_player_editor_discard_title)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.default_player_editor_keep_editing)).performClick()
+        compose.runOnIdle {
+            assertTrue(requireNotNull(session.draft).isDirty)
+            storage.value = storage.value.copy(replacementEpoch = epoch + 1)
+        }
+        compose.onNodeWithTag("default_player_editor_apply").assertIsNotEnabled()
+        compose.onNodeWithTag("default_player_editor_save_as_new").assertIsNotEnabled()
+        compose.onNodeWithText(text(R.string.default_player_editor_catalog_replaced)).assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText(text(R.string.default_player_editor_discard_title)).assertIsDisplayed()
+        // Match the dialog button by its action ancestry rather than the identically named footer.
+        compose.onNode(hasClickAction() and hasText(text(R.string.default_player_editor_discard)) and
+            hasAnyAncestor(isDialog())).performClick()
+        compose.runOnIdle {
+            assertNull(session.draft)
+            assertEquals(1, closed)
+            assertEquals(1, applies.size)
+        }
+    }
+
+    @Test fun builtInDraftOffersCopyButCleanBackClosesWithoutConfirmation() {
+        val builtIn = requireNotNull(catalog.resolve(BuiltIn(DefaultPlayerBuiltInPreset.MINIMAL)))
+        mount(builtIn)
+        compose.onNodeWithTag("default_player_editor_apply").assertDoesNotExist()
+        compose.onNodeWithTag("default_player_editor_save_as_new").performClick()
+        compose.onNodeWithTag("default_player_editor_back").performClick()
+        compose.onNodeWithText(text(R.string.default_player_editor_discard_title)).assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(builtIn.identity, copies.single().sourceId)
+            assertEquals(builtIn.configuration, copies.single().working)
+            assertNull(session.draft)
+            assertEquals(1, closed)
+        }
+    }
+
+    private fun mount(preset: DefaultPlayerPreset = custom) {
+        factory = DefaultPlayerEditorSession.factory(DefaultPlayerEditorDraft.open(preset, custom.name, epoch))
+        compose.runOnUiThread { session = ViewModelProvider(compose.activity, factory)[DefaultPlayerEditorSession::class.java] }
+        compose.setContent { Content() }
+    }
+
+    private fun chooseArrangement(arrangement: DefaultPlayerEditorPreviewArrangement) {
+        compose.onNodeWithTag("default_player_editor_preview_arrangement").performClick()
+        compose.onNodeWithTag("default_player_editor_arrangement_${arrangement.name}").performClick()
+    }
+
+    private fun resizeGrip() = compose.onNodeWithTag("default_player_editor_resize_preview")
+
+    private fun resizeRange(): ProgressBarRangeInfo =
+        resizeGrip().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+
+    private fun resizePreviewTo(scale: Float) {
+        resizeGrip().performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(scale)) }
+    }
+
+    private fun dragPreviewBy(distance: Dp) {
+        val node = resizeGrip().assertIsDisplayed().fetchSemanticsNode()
+        val start = node.boundsInRoot.center
+        val delta = with(node.layoutInfo.density) { distance.toPx() }
+        compose.onRoot().performTouchInput { swipe(start, start + Offset(0f, delta), durationMillis = 450) }
+    }
+
+    private fun previewHeight(): Float =
+        compose.onNodeWithTag("default_player_editor_preview_canvas").fetchSemanticsNode().boundsInRoot.height
+
+    private fun assertPreviewAspectRatio(arrangement: DefaultPlayerEditorPreviewArrangement) {
+        val frame = compose.onNodeWithTag("default_player_editor_preview_${arrangement.name}")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(previewHeight(), frame.height, 1f)
+        assertEquals(frame.height * (arrangement.viewport.width / arrangement.viewport.height), frame.width, 1f)
+    }
+
+    private fun orderHint(section: DefaultPlayerSection) =
+        compose.onNodeWithTag("default_player_editor_order_hint_${section.id}", useUnmergedTree = true)
+
+    private fun moveUp(section: DefaultPlayerSection): SemanticsNodeInteraction =
+        compose.onNodeWithTag("default_player_editor_move_up_${section.id}")
+
+    private fun moveDown(section: DefaultPlayerSection): SemanticsNodeInteraction =
+        compose.onNodeWithTag("default_player_editor_move_down_${section.id}")
+
+    private fun handle(section: DefaultPlayerSection): SemanticsNodeInteraction =
+        compose.onNodeWithTag("default_player_editor_drag_${section.id}", useUnmergedTree = true)
+
+    private fun visibility(element: DefaultPlayerElement): SemanticsNodeInteraction =
+        compose.onNodeWithTag("default_player_editor_visibility_${element.id}")
+
+    private fun placement(region: DefaultPlayerRegion): SemanticsNodeInteraction =
+        compose.onNodeWithTag("default_player_editor_placement_${region.id}")
+
+    private fun currentOrder(): List<DefaultPlayerSection> =
+        requireNotNull(session.draft).working.layout.sections.map { it.section }
+
+    private fun assertOrder(expected: List<DefaultPlayerSection>) {
+        compose.runOnIdle { assertEquals(expected, currentOrder()) }
+        for (section in DefaultPlayerSection.entries) {
+            compose.onAllNodes(hasTestTag("default_player_editor_section_${section.id}"), useUnmergedTree = true)
+                .assertCountEquals(1)
+        }
+    }
+
+    private fun dragToEdge(section: DefaultPlayerSection, downward: Boolean, expectedIndex: Int, cancelGesture: Boolean) {
+        val handleNode = handle(section).performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        val start = handleNode.boundsInRoot.center
+        val pane = compose.onNodeWithTag("default_player_editor_controls").fetchSemanticsNode().boundsInRoot
+        val overEdge = with(handleNode.layoutInfo.density) { 16.dp.toPx() }
+        val end = Offset(start.x, if (downward) pane.bottom + overEdge else pane.top - overEdge)
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onRoot().performTouchInput {
+                down(start)
+                moveTo(end)
+            }
+            try {
+                compose.mainClock.advanceTimeUntil(timeoutMillis = 3_000) {
+                    currentOrder().getOrNull(expectedIndex) == section
+                }
+            } finally {
+                compose.onRoot().performTouchInput { if (cancelGesture) cancel() else up() }
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    private fun text(id: Int): String = compose.activity.getString(id)
+
+    @Composable
+    private fun Content() {
+        CompositionLocalProvider(
+            LocalDensity provides Density(.5f, fontScale.floatValue),
+            LocalDirectSeekGestureEnvironment provides live,
+            LocalDirectSeekPreview provides 90_000,
+            LocalPlaybackPlayPauseIntent provides false
+        ) {
+            SazanamiTheme(darkTheme = darkTheme.value) {
+                val foreground = MaterialTheme.colorScheme.onBackground
+                Box(Modifier.requiredSize(viewport.value.width, viewport.value.height)
+                    .consumeWindowInsets(WindowInsets.safeDrawing)) {
+                    CompositionLocalProvider(LocalContentColor provides Color.Magenta) {
+                        DefaultPlayerEditor(
+                            session = session,
+                            storage = storage.value,
+                            actions = DefaultPlayerEditorActions(onClose = { closed++ },
+                                onApply = { applies += it }, onSaveAsNew = { copies += it })
+                        ) {
+                            val actual = LocalContentColor.current
+                            SideEffect {
+                                themeForeground = foreground
+                                editorForeground = actual
+                            }
+                            Text("Appearance sample")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
