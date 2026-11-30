@@ -22,8 +22,13 @@ import io.github.rsgarrido.sazanami.data.local.AppDatabase
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerBuiltInPreset
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerElement
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerLayoutRequest
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.BuiltIn
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.User
+import io.github.rsgarrido.sazanami.player.customization.normalizeDefaultPlayerLayout
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit.Operation
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetError
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
@@ -34,6 +39,7 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
 import io.github.rsgarrido.sazanami.ui.state.committedDefaultPlayerConfiguration
 import io.github.rsgarrido.sazanami.viewmodel.DefaultPlayerPresetAuthority
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -122,9 +128,7 @@ class DefaultPlayerPresetPersistenceTest {
         preferences.editModernPlayerAppearance { error("Legacy writer ran after cutover") }
         assertEquals(initialized, readCatalog())
         assertSuccess(presets.rename(migrated, "Renamed"))
-        val epoch = readWritable().replacementEpoch
-        assertSuccess(presets.select(migrated, epoch))
-        assertSuccess(presets.editAppearance(migrated, epoch) { minimal })
+        assertSuccess(presets.commitEditor(editorCommit(migrated) { it.copy(appearance = minimal) }))
         assertSuccess(presets.initialize())
         assertEquals(migrated, readCatalog().state.selectedIdentity)
         assertEquals(minimal, readCatalog().state.selectedPreset.configuration.appearance)
@@ -158,20 +162,25 @@ class DefaultPlayerPresetPersistenceTest {
                     throw error
                 }
         })
+        val request = editorCommit(default, Operation.SaveAsNew(User("not-written"), "Test")) {
+            it.copy(appearance = minimal, layout = normalizeDefaultPlayerLayout(layout).configuration)
+        }
         assertTrue(failingRepository(SerializationException("forced serialization failure"))
-            .create("not-written", "Test", minimal, layout, true) is DefaultPlayerPresetWriteResult.SerializationFailed)
+            .commitEditor(request) is DefaultPlayerPresetWriteResult.SerializationFailed)
         assertTrue(failingRepository(IOException("forced write failure"))
-            .create("not-written", "Test", minimal, layout, true) is DefaultPlayerPresetWriteResult.StorageFailed)
+            .commitEditor(request) is DefaultPlayerPresetWriteResult.StorageFailed)
         assertEquals(recoverable, raw())
     }
 
     @Test fun unsupportedSourceBlocksEditsInitializationAndExport() = runBlocking {
         assertSuccess(presets.initialize())
         assertSuccess(presets.create("one", "One", minimal, layout))
+        val request = editorCommit(User("one")) { it.copy(appearance = ModernPlayerAppearance.Default) }
         val futureLayout = requireNotNull(raw()).replace("\"schemaVersion\":1", "\"schemaVersion\":25")
         store.edit { it[defaultPlayerPresetPayloadKey] = futureLayout }
         assertTrue(presets.rename(User("one"), "Rename") is DefaultPlayerPresetWriteResult.Blocked)
-        assertTrue(presets.editAppearance(User("one"), 0) { ModernPlayerAppearance.Default }
+        assertTrue(presets.commitEditor(request) is DefaultPlayerPresetWriteResult.Blocked)
+        assertTrue(presets.commitEditor(request.copy(operation = Operation.SaveAsNew(User("copy"), "Copy")))
             is DefaultPlayerPresetWriteResult.Blocked)
         assertTrue(presets.initialize() is DefaultPlayerPresetWriteResult.Blocked)
         val observed = withTimeout(5_000) {
@@ -183,16 +192,30 @@ class DefaultPlayerPresetPersistenceTest {
     }
 
     @Test fun backupRestoreProjectsCustomAppearanceWhilePreservingLayoutsAndReplacesOnLegacyRestore() = runBlocking {
+        launchAuthority().awaitWritable()
+        val customId = User("custom")
+        val savedConfiguration = DefaultPlayerConfigurationSnapshot(
+            minimal, normalizeDefaultPlayerLayout(layout).configuration
+        )
+        assertSuccess(presets.commitEditor(editorCommit(default, Operation.SaveAsNew(customId, "夜")) {
+            savedConfiguration
+        }))
+        assertSuccess(presets.create("other", "Other", ModernPlayerAppearance.Default, DefaultPlayerLayoutRequest()))
+        preferences.setModernLandscapeLayout(ModernLandscapeLayout.WIDE_WAVEFORM)
+        val saved = readCatalog()
+        job.cancelAndJoin()
+        openStore()
+        assertEquals(saved, readCatalog())
+
         withBackups { backups ->
             val authority = launchAuthority()
             authority.awaitWritable()
-            assertSuccess(presets.create("custom", "夜", minimal, layout, selectAfterSave = true))
-            assertSuccess(presets.create("other", "Other", ModernPlayerAppearance.Default, DefaultPlayerLayoutRequest()))
-            preferences.setModernLandscapeLayout(ModernLandscapeLayout.WIDE_WAVEFORM)
-            val saved = readCatalog()
-            val beforeRestore = readWritable().replacementEpoch
-            val archive = AppBackupJson.decodeBackup(AppBackupJson.encodeBackup(backups.createBackup()))
-            assertSuccess(presets.delete(User("custom")))
+            val stale = editorCommit(customId) { DefaultPlayerConfigurationSnapshot.fromLegacy(ModernPlayerAppearance.Default) }
+            val archiveText = AppBackupJson.encodeBackup(backups.createBackup())
+            assertFalse(archiveText.contains("replacementEpoch"))
+            assertFalse(archiveText.contains(defaultPlayerPresetReplacementEpochKey.name))
+            val archive = AppBackupJson.decodeBackup(archiveText)
+            assertSuccess(presets.delete(customId))
             assertSuccess(presets.delete(User("other")))
             backups.restoreBackup(archive)
             assertEquals(saved, readCatalog())
@@ -200,29 +223,33 @@ class DefaultPlayerPresetPersistenceTest {
             assertEquals(minimal, projected.modernPlayerAppearance)
             assertEquals(ModernLandscapeLayout.WIDE_WAVEFORM, projected.modernLandscapeLayout)
 
-            val customId = User("custom")
             val epoch = readWritable().replacementEpoch
-            assertEquals(beforeRestore + 1, epoch)
+            assertEquals(stale.replacementEpoch + 1, epoch)
             val observedRestore = authority.awaitWritable { it.replacementEpoch == epoch }
             assertEquals(saved.state.selectedPreset.configuration,
                 observedRestore.committedDefaultPlayerConfiguration(ModernPlayerAppearance.Default))
             val restoredBytes = raw()
             assertEquals(DefaultPlayerPresetWriteResult.Rejected(DefaultPlayerPresetError.CATALOG_REPLACED),
-                presets.editAppearance(customId, beforeRestore) { error("Stale transform ran") })
+                presets.commitEditor(stale))
             assertEquals(DefaultPlayerPresetWriteResult.Rejected(DefaultPlayerPresetError.CATALOG_REPLACED),
-                presets.rename(customId, "Stale name", expectedReplacementEpoch = beforeRestore))
+                presets.commitEditor(stale.copy(operation = Operation.SaveAsNew(User("stale"), "Stale draft"))))
+            assertEquals(DefaultPlayerPresetWriteResult.Rejected(DefaultPlayerPresetError.CATALOG_REPLACED),
+                presets.rename(customId, "Stale name", expectedReplacementEpoch = stale.replacementEpoch))
             assertEquals(restoredBytes, raw())
 
             assertSuccess(presets.select(colorful, epoch))
-            assertSuccess(presets.select(customId, epoch))
-            assertSuccess(presets.editAppearance(customId, epoch) {
-                it.copy(background = it.background.copy(style = ModernBackgroundStyle.ALBUM_GRADIENT))
-            })
+            assertSuccess(presets.commitEditor(editorCommit(customId) {
+                it.copy(appearance = it.appearance.copy(
+                    background = it.appearance.background.copy(style = ModernBackgroundStyle.ALBUM_GRADIENT)
+                ))
+            }))
             val edited = readCatalog().state.selectedPreset
             assertEquals(User("custom"), edited.identity)
             assertEquals(saved.state.selectedPreset.configuration.layout, edited.configuration.layout)
             assertEquals(ModernBackgroundStyle.ALBUM_GRADIENT, edited.configuration.appearance.background.style)
-            assertSuccess(presets.editAppearance(customId, epoch) { ModernPlayerAppearance.Default })
+            assertSuccess(presets.commitEditor(editorCommit(customId) {
+                it.copy(appearance = ModernPlayerAppearance.Default)
+            }))
             assertEquals(ModernPlayerAppearance.Default, readCatalog().state.selectedPreset.configuration.appearance)
             assertEquals(setOf(DefaultPlayerElement.ARTWORK, DefaultPlayerElement.ARTIST),
                 readCatalog().state.selectedPreset.configuration.layout.hiddenElements)
@@ -264,45 +291,95 @@ class DefaultPlayerPresetPersistenceTest {
         }
     }
 
-    @Test fun latestAppearanceWritesPreserveStructureAndTargetAcrossSelectionAndDeletion() = runBlocking {
+    @Test fun editorApplyPreservesTargetRenameAndOtherEntriesAfterSelectionChanges() = runBlocking {
         assertSuccess(presets.initialize())
         val target = User("one")
-        val copy = User("two")
-        val epoch = readWritable().replacementEpoch
+        val other = User("two")
         assertSuccess(presets.create(target.id, "One", minimal, layout, selectAfterSave = true))
-        val original = readCatalog().state.selectedPreset.configuration
-        assertSuccess(presets.copyAndSelect(target, copy.id, "Two", epoch))
-        assertEquals(copy, readCatalog().state.selectedIdentity)
-        assertEquals(original, readCatalog().state.selectedPreset.configuration)
-        assertSuccess(presets.rename(target, "Renamed", epoch))
         val latestLayout = layout.copy(hiddenElementIds = listOf("title", "total_time"))
-        assertSuccess(presets.update(target, minimal, latestLayout))
-
-        val changeBackground = async(Dispatchers.IO) {
-            presets.editAppearance(target, epoch) {
-                it.copy(background = it.background.copy(style = ModernBackgroundStyle.DETAILED_ARTWORK))
-            }
+        val request = editorCommit(target) {
+            val appearance = it.appearance
+            it.copy(
+                appearance = appearance.copy(seekbar = appearance.seekbar.copy(style = ModernSeekbarStyle.SEGMENTED)),
+                layout = normalizeDefaultPlayerLayout(latestLayout).configuration
+            )
         }
-        val changeSeekbar = async(Dispatchers.IO) {
-            presets.editAppearance(target, epoch) {
-                it.copy(seekbar = it.seekbar.copy(style = ModernSeekbarStyle.SEGMENTED))
-            }
-        }
-        assertSuccess(changeBackground.await())
-        assertSuccess(changeSeekbar.await())
+        assertSuccess(presets.rename(target, "Renamed"))
+        assertSuccess(presets.create(other.id, "Other", ModernPlayerAppearance.Default, layout, selectAfterSave = true))
+        val unaffected = readCatalog().state.selectedPreset
+        assertSuccess(presets.commitEditor(request))
         val updated = readCatalog().state
         val edited = updated.customPresets.first { it.identity == target }
         assertEquals("Renamed", edited.name)
         assertEquals(setOf(DefaultPlayerElement.TITLE, DefaultPlayerElement.TOTAL_TIME), edited.configuration.layout.hiddenElements)
-        assertEquals(ModernBackgroundStyle.DETAILED_ARTWORK, edited.configuration.appearance.background.style)
-        assertEquals(ModernSeekbarStyle.SEGMENTED, edited.configuration.appearance.seekbar.style)
-        assertEquals(copy, updated.selectedIdentity)
-        assertEquals(original, updated.selectedPreset.configuration)
+        assertEquals(request.working, edited.configuration)
+        assertEquals(target, updated.selectedIdentity)
+        assertEquals(listOf(target, other), updated.customPresets.map { it.identity })
+        assertEquals(unaffected, updated.resolve(other))
+        assertEquals(request.working.appearance, snapshotLegacyPreferences().modernPlayerAppearance)
 
-        assertSuccess(presets.delete(target, epoch))
-        assertEquals(DefaultPlayerPresetWriteResult.Rejected(DefaultPlayerPresetError.UNKNOWN_PRESET),
-            presets.editAppearance(target, epoch) { error("Deleted target transform ran") })
-        assertEquals(listOf(copy), readCatalog().state.customPresets.map { it.identity })
+        val beforeDeletion = editorCommit(target)
+        assertSuccess(presets.delete(target))
+        val afterDeletion = raw()
+        assertRejected(DefaultPlayerPresetError.UNKNOWN_PRESET, presets.commitEditor(beforeDeletion))
+        assertRejected(DefaultPlayerPresetError.UNKNOWN_PRESET,
+            presets.commitEditor(beforeDeletion.copy(operation = Operation.SaveAsNew(User("copy"), "Copy"))))
+        assertEquals(afterDeletion, raw())
+    }
+
+    @Test fun editorSaveAsNewChecksCurrentNamesAndPreservesBuiltInSources() = runBlocking {
+        assertSuccess(presets.initialize())
+        val newId = User("copy")
+        val clean = editorCommit(colorful, Operation.SaveAsNew(newId, "Night"))
+        val source = readCatalog().state.resolve(colorful)
+        assertSuccess(presets.create("collision", "NIGHT", minimal, layout))
+        val original = raw()
+        assertRejected(DefaultPlayerPresetError.IMMUTABLE_PRESET,
+            presets.commitEditor(clean.copy(operation = Operation.Apply)))
+        assertRejected(DefaultPlayerPresetError.BLANK_NAME,
+            presets.commitEditor(clean.copy(operation = Operation.SaveAsNew(newId, " "))))
+        assertRejected(DefaultPlayerPresetError.DUPLICATE_NAME, presets.commitEditor(clean))
+        assertEquals(original, raw())
+
+        val renamed = clean.copy(operation = Operation.SaveAsNew(newId, "Other night"))
+        assertSuccess(presets.commitEditor(renamed))
+        val committed = readCatalog().state
+        assertEquals(newId, committed.selectedIdentity)
+        assertEquals(clean.original, committed.selectedPreset.configuration)
+        assertEquals(source, committed.resolve(colorful))
+        assertRejected(DefaultPlayerPresetError.DUPLICATE_IDENTIFIER, presets.commitEditor(renamed))
+        assertEquals(committed, readCatalog().state)
+    }
+
+    @Test fun competingEditorCommitsValidateBaselineInsideTheMutation() = runBlocking {
+        assertSuccess(presets.initialize())
+        val target = User("source")
+        assertSuccess(presets.create(target.id, "Source", minimal, layout))
+        val first = editorCommit(target) { it.copy(appearance = ModernPlayerAppearance.Default) }
+        val second = first.copy(working = first.original.copy(
+            layout = normalizeDefaultPlayerLayout(DefaultPlayerLayoutRequest()).configuration
+        ))
+        val start = CompletableDeferred<Unit>()
+        val firstCommit = async(Dispatchers.IO) {
+            start.await()
+            presets.commitEditor(first)
+        }
+        val secondCommit = async(Dispatchers.IO) {
+            start.await()
+            presets.commitEditor(second)
+        }
+        start.complete(Unit)
+
+        val results = listOf(firstCommit.await(), secondCommit.await())
+        val winner = results.filterIsInstance<DefaultPlayerPresetWriteResult.Success>().single()
+        assertRejected(DefaultPlayerPresetError.SOURCE_CHANGED,
+            results.filterIsInstance<DefaultPlayerPresetWriteResult.Rejected>().single())
+        assertEquals(winner.state, readCatalog().state)
+        assertEquals(target, winner.state.selectedIdentity)
+        val beforeRetry = raw()
+        assertRejected(DefaultPlayerPresetError.SOURCE_CHANGED,
+            presets.commitEditor(first.copy(operation = Operation.SaveAsNew(User("obsolete"), "Obsolete"))))
+        assertEquals(beforeRetry, raw())
     }
 
     private fun openStore() {
@@ -338,9 +415,23 @@ class DefaultPlayerPresetPersistenceTest {
 
     private suspend fun readCatalog() = readWritable().catalog
 
+    private suspend fun editorCommit(
+        sourceId: DefaultPlayerPresetIdentity,
+        operation: Operation = Operation.Apply,
+        edit: (DefaultPlayerConfigurationSnapshot) -> DefaultPlayerConfigurationSnapshot = { it }
+    ): DefaultPlayerPresetEditorCommit {
+        val catalog = readWritable()
+        val original = checkNotNull(catalog.catalog.state.resolve(sourceId)).configuration
+        return DefaultPlayerPresetEditorCommit(sourceId, original, catalog.replacementEpoch, edit(original), operation)
+    }
+
     private suspend fun snapshotLegacyPreferences() = decodeAppPreferences(store.data.first())
 
     private fun assertSuccess(result: DefaultPlayerPresetWriteResult) {
         assertTrue("Expected success, got $result", result is DefaultPlayerPresetWriteResult.Success)
+    }
+
+    private fun assertRejected(error: DefaultPlayerPresetError, result: DefaultPlayerPresetWriteResult) {
+        assertEquals(DefaultPlayerPresetWriteResult.Rejected(error), result)
     }
 }

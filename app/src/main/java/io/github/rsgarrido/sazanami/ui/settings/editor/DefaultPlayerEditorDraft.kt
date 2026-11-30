@@ -11,10 +11,11 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerVisibility
 import io.github.rsgarrido.sazanami.player.customization.normalizeDefaultPlayerLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreset
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.sanitizeModernSolidColorArgb
 
-/** Detached from storage and playback. Future commits must recheck the epoch and baseline in the transaction. */
+/** Detached from storage and playback. The repository rechecks the epoch and baseline at commit. */
 internal class DefaultPlayerEditorDraft private constructor(
     val sourceId: DefaultPlayerPresetIdentity,
     val sourceName: String,
@@ -24,6 +25,9 @@ internal class DefaultPlayerEditorDraft private constructor(
 ) {
     val isDirty: Boolean get() = working != original
     val canApply: Boolean get() = sourceId is DefaultPlayerPresetIdentity.User
+
+    fun commit(operation: DefaultPlayerPresetEditorCommit.Operation): DefaultPlayerPresetEditorCommit =
+        DefaultPlayerPresetEditorCommit(sourceId, original, replacementEpoch, working, operation)
 
     fun editAppearance(transform: (ModernPlayerAppearance) -> ModernPlayerAppearance): DefaultPlayerEditorDraft {
         val appearance = transform(working.appearance)

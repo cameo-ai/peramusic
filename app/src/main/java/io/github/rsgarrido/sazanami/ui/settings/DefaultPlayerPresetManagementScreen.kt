@@ -1,6 +1,7 @@
 package io.github.rsgarrido.sazanami.ui.settings
 
 import android.content.Context
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -66,7 +67,6 @@ import kotlinx.coroutines.launch
 
 private enum class NameOperation(@StringRes val label: Int, @StringRes val confirmation: Int) {
     CREATE(R.string.default_player_presets_create, R.string.default_player_presets_create),
-    CUSTOMIZE_COPY(R.string.default_player_presets_customize_copy, R.string.default_player_presets_create),
     DUPLICATE(R.string.default_player_presets_duplicate, R.string.default_player_presets_duplicate),
     RENAME(R.string.default_player_presets_rename, R.string.default_player_presets_save)
 }
@@ -88,7 +88,7 @@ private sealed interface PresetDialog {
 internal fun DefaultPlayerPresetManagementScreen(
     storage: DefaultPlayerPresetStorage?,
     onOperation: suspend (DefaultPlayerPresetManagementAction, replacementEpoch: Long) -> DefaultPlayerPresetWriteResult,
-    onCustomize: (User, replacementEpoch: Long) -> Unit,
+    onCustomize: (DefaultPlayerPresetIdentity, replacementEpoch: Long) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
     onRetryInitialization: (() -> Unit)? = null
@@ -96,18 +96,16 @@ internal fun DefaultPlayerPresetManagementScreen(
     val writable = storage as? DefaultPlayerPresetStorage.Writable
     val epoch = writable?.replacementEpoch
     val latestEpoch by rememberUpdatedState(epoch)
-    val latestCustomize by rememberUpdatedState(onCustomize)
     val catalog = writable?.catalog?.state ?: (storage as? DefaultPlayerPresetStorage.ReadOnly)?.safeState
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var dialog by remember(epoch) { mutableStateOf<PresetDialog?>(null) }
     var name by remember(epoch, dialog) { mutableStateOf((dialog as? PresetDialog.Name)?.initialName.orEmpty()) }
     var pending by remember(epoch) { mutableStateOf(false) }
-    var customizeAfterObservation by remember(epoch) { mutableStateOf<User?>(null) }
     var dialogError by remember(epoch, dialog) { mutableStateOf<Int?>(null) }
     var pageError by remember(epoch) { mutableStateOf<Int?>(null) }
     val enabled = epoch != null && !pending
-    val builtInNames = DefaultPlayerPresetState.builtInPresets.map { preset -> preset.displayName() }
+    val builtInNames = displayedBuiltInPresetNames()
 
     LaunchedEffect(catalog, dialog) {
         val target = dialog?.target
@@ -116,15 +114,7 @@ internal fun DefaultPlayerPresetManagementScreen(
             pageError = R.string.default_player_presets_missing
         }
     }
-    LaunchedEffect(epoch, catalog, customizeAfterObservation) {
-        val target = customizeAfterObservation
-        if (epoch != null && target != null && catalog?.resolve(target) is DefaultPlayerPreset.Custom) {
-            customizeAfterObservation = null
-            latestCustomize(target, epoch)
-        }
-    }
-
-    fun submit(action: DefaultPlayerPresetManagementAction, customizeAfterSave: User? = null) {
+    fun submit(action: DefaultPlayerPresetManagementAction) {
         val expectedEpoch = epoch ?: return
         if (pending) return
         pending = true
@@ -134,10 +124,7 @@ internal fun DefaultPlayerPresetManagementScreen(
                 val result = onOperation(action, expectedEpoch)
                 if (latestEpoch != expectedEpoch) return@launch
                 when (result) {
-                    is DefaultPlayerPresetWriteResult.Success -> {
-                        dialog = null
-                        customizeAfterObservation = customizeAfterSave
-                    }
+                    is DefaultPlayerPresetWriteResult.Success -> dialog = null
                     else -> {
                         val message = result.errorMessageRes()
                         if (dialog == null) pageError = message else dialogError = message
@@ -184,10 +171,7 @@ internal fun DefaultPlayerPresetManagementScreen(
                         selected = writable != null && catalog.selectedIdentity == preset.identity,
                         enabled = enabled,
                         onSelect = { submit(DefaultPlayerPresetManagementAction.Select(preset.identity)) },
-                        onCustomize = {
-                            dialog = PresetDialog.Name(preset.identity, NameOperation.CUSTOMIZE_COPY,
-                                suggestedCopyName(context, presetName, catalog, builtInNames))
-                        },
+                        onCustomize = { epoch?.let { onCustomize(preset.identity, it) } },
                         onDuplicate = {
                             dialog = PresetDialog.Name(preset.identity, NameOperation.DUPLICATE,
                                 suggestedCopyName(context, presetName, catalog, builtInNames))
@@ -229,49 +213,27 @@ internal fun DefaultPlayerPresetManagementScreen(
     val dismiss = { if (!pending) dialog = null }
     val properties = DialogProperties(dismissOnBackPress = !pending, dismissOnClickOutside = !pending)
     when (val prompt = dialog) {
-        is PresetDialog.Name -> AlertDialog(
-            onDismissRequest = dismiss,
-            properties = properties,
-            title = { Text(stringResource(prompt.operation.label)) },
-            text = {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        dialogError = null
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("defaultPlayerPresetName"),
-                    label = { Text(stringResource(R.string.default_player_presets_name)) },
-                    singleLine = true,
-                    enabled = !pending,
-                    isError = dialogError != null,
-                    supportingText = dialogError?.let { error -> { PresetPageError(error, padded = false) } }
-                )
+        is PresetDialog.Name -> DefaultPlayerPresetNameDialog(
+            titleRes = prompt.operation.label,
+            confirmRes = prompt.operation.confirmation,
+            name = name,
+            errorRes = dialogError,
+            pending = pending,
+            onNameChange = {
+                name = it
+                dialogError = null
             },
-            confirmButton = {
-                TextButton(
-                    enabled = !pending,
-                    modifier = Modifier.testTag("defaultPlayerPresetConfirm"),
-                    onClick = {
-                        if (hasBuiltInName(name, builtInNames)) {
-                            dialogError = R.string.default_player_presets_name_builtin
-                        } else if (prompt.operation == NameOperation.RENAME) {
-                            submit(DefaultPlayerPresetManagementAction.Rename(prompt.target as User, name))
-                        } else {
-                            val id = User(UUID.randomUUID().toString())
-                            submit(
-                                DefaultPlayerPresetManagementAction.Copy(
-                                    prompt.target, id, name, selectAfterSave = prompt.operation != NameOperation.DUPLICATE
-                                ),
-                                customizeAfterSave = id.takeIf { prompt.operation == NameOperation.CUSTOMIZE_COPY }
-                            )
-                        }
-                    }
-                ) {
-                    Text(stringResource(prompt.operation.confirmation))
+            onConfirm = {
+                if (prompt.operation == NameOperation.RENAME) {
+                    submit(DefaultPlayerPresetManagementAction.Rename(prompt.target as User, name))
+                } else {
+                    submit(DefaultPlayerPresetManagementAction.Copy(
+                        prompt.target, User(UUID.randomUUID().toString()), name,
+                        selectAfterSave = prompt.operation == NameOperation.CREATE
+                    ))
                 }
             },
-            dismissButton = { TextButton(enabled = !pending, onClick = dismiss) { Text(stringResource(R.string.settings_cancel)) } }
+            onDismiss = dismiss
         )
         is PresetDialog.Delete -> AlertDialog(
             onDismissRequest = dismiss,
@@ -302,6 +264,68 @@ internal fun DefaultPlayerPresetManagementScreen(
         null -> Unit
     }
 }
+
+@Composable
+internal fun DefaultPlayerPresetNameDialog(
+    @StringRes titleRes: Int,
+    @StringRes confirmRes: Int,
+    name: String,
+    @StringRes errorRes: Int?,
+    pending: Boolean,
+    onNameChange: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    confirmEnabled: Boolean = true,
+    @StringRes progressRes: Int? = null
+) {
+    val builtInNames = displayedBuiltInPresetNames()
+    var builtInCollision by remember(name) { mutableStateOf(false) }
+    val displayedError = if (builtInCollision) R.string.default_player_presets_name_builtin else errorRes
+    AlertDialog(
+        onDismissRequest = { if (!pending) onDismiss() },
+        properties = DialogProperties(dismissOnBackPress = !pending, dismissOnClickOutside = !pending),
+        title = { Text(stringResource(titleRes)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = onNameChange,
+                    modifier = Modifier.fillMaxWidth().testTag("defaultPlayerPresetName"),
+                    label = { Text(stringResource(R.string.default_player_presets_name)) },
+                    singleLine = true,
+                    enabled = !pending,
+                    isError = displayedError != null,
+                    supportingText = displayedError?.let { error -> { PresetPageError(error, padded = false) } }
+                )
+                if (pending && progressRes != null) {
+                    SettingsFooterNote(
+                        stringResource(progressRes),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !pending && confirmEnabled,
+                modifier = Modifier.testTag("defaultPlayerPresetConfirm"),
+                onClick = {
+                    builtInCollision = hasBuiltInName(name, builtInNames)
+                    if (!builtInCollision) onConfirm()
+                }
+            ) {
+                Text(stringResource(confirmRes))
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !pending, onClick = onDismiss) { Text(stringResource(R.string.settings_cancel)) }
+        }
+    )
+}
+
+@Composable
+private fun displayedBuiltInPresetNames(): List<String> =
+    DefaultPlayerPresetState.builtInPresets.map { preset -> preset.displayName() }
 
 @Composable
 private fun PresetGroupTitle(@StringRes title: Int, modifier: Modifier = Modifier) {
@@ -404,12 +428,20 @@ private fun PresetPageError(@StringRes error: Int, padded: Boolean = true) {
 @Composable
 internal fun DefaultPlayerPreset.displayName(): String = when (this) {
     is DefaultPlayerPreset.Custom -> name
-    is DefaultPlayerPreset.BuiltIn -> stringResource(when (identity.preset) {
-        DefaultPlayerBuiltInPreset.DEFAULT -> R.string.modern_choice_default
-        DefaultPlayerBuiltInPreset.ARTWORK_FOCUS -> R.string.modern_preset_artwork_focus
-        DefaultPlayerBuiltInPreset.MINIMAL -> R.string.modern_preset_minimal
-        DefaultPlayerBuiltInPreset.COLORFUL -> R.string.modern_preset_colorful
-    })
+    is DefaultPlayerPreset.BuiltIn -> stringResource(identity.preset.displayNameRes())
+}
+
+internal fun DefaultPlayerPreset.displayName(resources: Resources): String = when (this) {
+    is DefaultPlayerPreset.Custom -> name
+    is DefaultPlayerPreset.BuiltIn -> resources.getString(identity.preset.displayNameRes())
+}
+
+@StringRes
+private fun DefaultPlayerBuiltInPreset.displayNameRes(): Int = when (this) {
+    DefaultPlayerBuiltInPreset.DEFAULT -> R.string.modern_choice_default
+    DefaultPlayerBuiltInPreset.ARTWORK_FOCUS -> R.string.modern_preset_artwork_focus
+    DefaultPlayerBuiltInPreset.MINIMAL -> R.string.modern_preset_minimal
+    DefaultPlayerBuiltInPreset.COLORFUL -> R.string.modern_preset_colorful
 }
 
 @StringRes
@@ -424,6 +456,8 @@ internal fun DefaultPlayerPresetWriteResult.errorMessageRes(): Int = when (this)
         DefaultPlayerPresetError.DUPLICATE_NAME -> R.string.default_player_presets_name_duplicate
         DefaultPlayerPresetError.UNKNOWN_PRESET -> R.string.default_player_presets_missing
         DefaultPlayerPresetError.CATALOG_REPLACED -> R.string.default_player_presets_replaced
+        DefaultPlayerPresetError.SOURCE_CHANGED -> R.string.default_player_presets_source_changed
+        DefaultPlayerPresetError.NO_CHANGES -> R.string.default_player_editor_clean_apply
         DefaultPlayerPresetError.IMMUTABLE_PRESET -> R.string.default_player_presets_builtin_immutable
         DefaultPlayerPresetError.INVALID_IDENTIFIER,
         DefaultPlayerPresetError.DUPLICATE_IDENTIFIER -> R.string.default_player_presets_identity_failed

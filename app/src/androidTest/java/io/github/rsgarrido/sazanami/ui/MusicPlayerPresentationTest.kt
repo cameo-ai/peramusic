@@ -63,11 +63,14 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -95,11 +98,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.controller.PlaybackQueueHubUiState
+import io.github.rsgarrido.sazanami.data.FolderSelectionMode
 import io.github.rsgarrido.sazanami.data.PlayerTheme
 import io.github.rsgarrido.sazanami.data.TabletLandscapeTheme
 import io.github.rsgarrido.sazanami.ui.settings.TabletLandscapeThemeSettings
 import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerPresetManagementAction
+import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerPresetSettings
+import io.github.rsgarrido.sazanami.ui.settings.LocalDefaultPlayerPresetSettings
+import io.github.rsgarrido.sazanami.ui.settings.SettingsScreen
 import io.github.rsgarrido.sazanami.ui.settings.applyManagementAction
+import io.github.rsgarrido.sazanami.ui.settings.editor.DefaultPlayerEditorCategory
+import io.github.rsgarrido.sazanami.ui.settings.editor.LocalDefaultPlayerEditorInitialArrangement
 import io.github.rsgarrido.sazanami.data.PocketAdvanceAppearance
 import io.github.rsgarrido.sazanami.data.PocketAdvanceConsoleFinish
 import io.github.rsgarrido.sazanami.data.PocketAdvanceLcdPalette
@@ -123,6 +132,8 @@ import io.github.rsgarrido.sazanami.ui.library.LibrarySortState
 import io.github.rsgarrido.sazanami.ui.library.sortedLibraryArtistGroups
 import io.github.rsgarrido.sazanami.lyrics.LyricsPlaybackUiState
 import io.github.rsgarrido.sazanami.player.RepeatMode
+import io.github.rsgarrido.sazanami.player.audio.AudioOffloadPreference
+import io.github.rsgarrido.sazanami.player.replaygain.ReplayGainMode
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerLayoutRequest
 import io.github.rsgarrido.sazanami.player.customization.normalizeDefaultPlayerLayout
 import io.github.rsgarrido.sazanami.ui.player.ArtworkViewerEntryTag
@@ -191,6 +202,7 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerBuiltInPre
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.BuiltIn
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.User
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
+import io.github.rsgarrido.sazanami.ui.player.modern.configurationSnapshot
 import io.github.rsgarrido.sazanami.viewmodel.DefaultPlayerPresetAuthority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -4600,6 +4612,190 @@ class MusicPlayerPresentationTest {
             shellLayout.value = MusicShellLayout(MusicNavigationMode.Rail)
         }
 
+    @Test fun settingsEditorSaveAsNewAndApplyReachTheLiveDefaultPlayer() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "settings_editor_live_${System.nanoTime()}.preferences_pb"
+        val file = context.preferencesDataStoreFile(name)
+        val job = SupervisorJob()
+        try {
+            val scope = CoroutineScope(job + Dispatchers.IO)
+            val preferences = AppPreferencesRepository.create(context, scope, name, emptyList())
+            val presets = preferences.defaultPlayerPresets
+            val authority = DefaultPlayerPresetAuthority(presets, scope)
+            val showingSettings = mutableStateOf(true)
+            val fixture = tabletFixture(PlayerPresentation.Collapsed).apply {
+                useLiveDefaultConfiguration = true
+                observeDefaultMorphGeometry = true
+                deviceKind.value = PlayerDeviceKind.TABLET
+                playing.value = true
+                shuffle.value = true
+                repeat.value = RepeatMode.ALL
+                progress.value = PlaybackProgressUiState(currentPosition = 37_000, duration = 180_000)
+                queuedSongs.value = listOf(songs[2], songs[0])
+            }
+            val original = DefaultPlayerBuiltInPreset.DEFAULT.configurationSnapshot()
+            val builtIn = BuiltIn(DefaultPlayerBuiltInPreset.DEFAULT)
+            val sourceLayout = original.layout.toRequest()
+            val sections = listOf("artwork", "progress", "metadata", "utility_actions", "playback_controls")
+                .map { id -> sourceLayout.sections.single { it.sectionId == id } }
+                .map { if (it.sectionId == "artwork") it.copy(regionId = "artwork_trailing") else it }
+            val intendedLayout = sourceLayout.copy(sections = sections, hiddenElementIds = listOf("artist"))
+            val savedAppearance = original.appearance.copy(
+                background = original.appearance.background.copy(style = ModernBackgroundStyle.PURE_BLACK)
+            )
+            val intended = DefaultPlayerConfigurationSnapshot(
+                savedAppearance, normalizeDefaultPlayerLayout(intendedLayout).configuration
+            )
+            fun catalog() = runBlocking {
+                val storage = withTimeout(5_000) { presets.storage.first { it is DefaultPlayerPresetStorage.Writable } }
+                (storage as DefaultPlayerPresetStorage.Writable).catalog.state
+            }
+            composeRule.setContent {
+                val storage = authority.storage.collectAsStateWithLifecycle().value
+                val settingsContent: (@Composable () -> Unit)? = if (showingSettings.value) {
+                    { PresetEditorSettings(fixture.landscapeLayout.value) { showingSettings.value = false } }
+                } else null
+                CompositionLocalProvider(
+                    LocalDefaultPlayerPresetSettings provides DefaultPlayerPresetSettings(
+                        storage = storage,
+                        onOperation = { action, epoch -> presets.applyManagementAction(action, epoch) },
+                        onEditorCommit = presets::commitEditor,
+                        onRetry = authority::retry
+                    )
+                ) {
+                    fixture.Content(storage, settingsContent)
+                }
+            }
+            val initial = catalog()
+            assertEquals(builtIn, initial.selectedIdentity)
+            assertTrue(initial.customPresets.isEmpty())
+            awaitLiveApplied(fixture, original)
+            openPresetManagerFromSettings()
+            val defaultRow = "defaultPlayerPreset-builtIn-default"
+            openProductionEditor(defaultRow, R.string.default_player_presets_customize_copy)
+            assertEquals(initial, catalog())
+            composeRule.onNodeWithTag("default_player_editor_preview_Balanced").assertIsDisplayed()
+            composeRule.onNodeWithTag("default_player_editor_apply").assertDoesNotExist()
+            composeRule.onNodeWithTag("default_player_editor_close").performClick()
+            awaitProductionPresetManager()
+            openProductionEditor(defaultRow, R.string.default_player_presets_customize_copy)
+            val song = fixture.current.value!!
+            mini(fixture).assertDoesNotExist()
+            composeRule.onNodeWithContentDescription(text(R.string.default_player_editor_sample_pause)).performClick()
+            composeRule.onNodeWithContentDescription(text(R.string.default_player_editor_sample_play)).assertIsDisplayed()
+            composeRule.onNodeWithTag("default_player_editor_sample_seek")
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(49_000f) }
+
+            selectEditorCategory(DefaultPlayerEditorCategory.Layout)
+            repeat(2) {
+                composeRule.onNodeWithTag("default_player_editor_move_up_progress").performScrollTo().performClick()
+            }
+            composeRule.onNodeWithTag("default_player_editor_placement_artwork_trailing")
+                .performScrollTo().performClick().assertIsSelected()
+            selectEditorCategory(DefaultPlayerEditorCategory.Visibility)
+            composeRule.onNodeWithTag("default_player_editor_visibility_artist").performScrollTo().performClick()
+            selectEditorCategory(DefaultPlayerEditorCategory.Appearance)
+            composeRule.onNodeWithTag("default_player_editor_appearance_group_background").performScrollTo().performClick()
+            val pureBlack = composeRule.onNodeWithTag("default_player_appearance_background_style_PURE_BLACK")
+            pureBlack.performScrollTo().performClick().assertIsSelected()
+            assertEquals(initial, catalog())
+            awaitLiveApplied(fixture, original)
+
+            val save = composeRule.onNodeWithTag("default_player_editor_save_as_new")
+            save.performClick()
+            composeRule.onNodeWithText(text(R.string.settings_cancel)).performClick()
+            pureBlack.performScrollTo().assertIsSelected()
+            assertEquals(initial, catalog())
+            save.performClick()
+            composeRule.onNodeWithTag("defaultPlayerPresetName").performTextReplacement("Panel test")
+            composeRule.onNodeWithTag("defaultPlayerPresetConfirm").performClick()
+            awaitProductionPresetManager()
+            val saved = catalog()
+            val created = saved.customPresets.single()
+            assertEquals("Panel test", created.name)
+            assertEquals(created.identity, saved.selectedIdentity)
+            assertEquals(intended, created.configuration)
+            assertEquals(original, saved.resolve(builtIn)?.configuration)
+            awaitLiveApplied(fixture, intended)
+            leavePresetSettings()
+            mini(fixture).assertIsDisplayed().performClick()
+            val balanced = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+            assertEquals(DefaultPlayerArrangement.Balanced, balanced.arrangement)
+            assertTrue(balanced.expanded.artwork.left > balanced.expanded.text.right)
+            assertTrue(placedProgressBounds().bottom <= balanced.expanded.text.top)
+            composeRule.onNodeWithText(song.title).assertIsDisplayed()
+            composeRule.onNodeWithText(song.artist).assertDoesNotExist()
+            composeRule.onAllNodesWithContentDescription(text(R.string.player_pause)).assertCountEquals(1)
+
+            composeRule.runOnIdle { fixture.morph.collapse() }
+            composeRule.waitUntil(5_000) { composeRule.runOnIdle { fixture.morph.isCollapsedAndIdle } }
+            composeRule.runOnIdle { showingSettings.value = true }
+            openPresetManagerFromSettings()
+            composeRule.onNodeWithTag("defaultPlayerPresetList").performScrollToNode(hasTestTag(defaultRow))
+            composeRule.onNodeWithTag(defaultRow).performClick()
+            awaitLiveApplied(fixture, original)
+            composeRule.onNodeWithTag(defaultRow).assertIsSelected()
+            val inactive = catalog()
+            val customRow = "defaultPlayerPreset-user-${created.identity.id}"
+            openProductionEditor(customRow, R.string.default_player_presets_customize)
+            assertEquals(inactive, catalog())
+            composeRule.onNodeWithTag("default_player_editor_apply").assertIsNotEnabled()
+            selectEditorCategory(DefaultPlayerEditorCategory.Visibility)
+            composeRule.onNodeWithTag("default_player_editor_visibility_artwork").performScrollTo().performClick()
+            selectEditorCategory(DefaultPlayerEditorCategory.Appearance)
+            composeRule.onNodeWithTag("default_player_editor_reset_appearance").performScrollTo().performClick()
+            val appliedIntent = DefaultPlayerConfigurationSnapshot(original.appearance, normalizeDefaultPlayerLayout(
+                intendedLayout.copy(hiddenElementIds = listOf("artwork", "artist"))
+            ).configuration)
+            composeRule.onNodeWithTag("default_player_editor_apply").performClick()
+            awaitProductionPresetManager()
+            val applied = catalog()
+            assertEquals(created.identity, applied.selectedIdentity)
+            assertEquals(created.copy(configuration = appliedIntent), applied.customPresets.single())
+            assertEquals(original, applied.resolve(builtIn)?.configuration)
+            awaitLiveApplied(fixture, appliedIntent)
+
+            openProductionEditor(customRow, R.string.default_player_presets_customize)
+            selectEditorCategory(DefaultPlayerEditorCategory.Visibility)
+            composeRule.onNodeWithTag("default_player_editor_visibility_artist").performScrollTo().performClick()
+            composeRule.onNodeWithTag("default_player_editor_close").performClick()
+            composeRule.onNode(hasClickAction() and hasText(text(R.string.default_player_editor_discard)) and
+                hasAnyAncestor(isDialog())).performClick()
+            awaitProductionPresetManager()
+            assertEquals(applied, catalog())
+            leavePresetSettings()
+            mini(fixture).assertIsDisplayed().performClick()
+            val withoutArtwork = awaitExpandedSnapshot(fixture)
+            assertEquals(DefaultPlayerArrangement.Balanced, withoutArtwork.arrangement)
+            composeRule.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(0)
+            composeRule.onNodeWithText(song.artist).assertDoesNotExist()
+            composeRule.runOnIdle {
+                assertEquals(DefaultMorphDestination.Absent,
+                    rememberedDefaultMorphBounds(fixture.playerComposition).single().artworkDestination)
+                fixture.landscapeLayout.value = ModernLandscapeLayout.WIDE_WAVEFORM
+            }
+            val wide = awaitExpandedSnapshot(fixture)
+            assertEquals(DefaultPlayerArrangement.WideWaveform, wide.arrangement)
+            assertTrue(placedProgressBounds().top >= wide.expanded.playPause.bottom)
+            composeRule.runOnIdle { fixture.viewport.value = DpSize(412.dp, 900.dp) }
+            val vertical = awaitExpandedSnapshot(fixture)
+            assertEquals(DefaultPlayerArrangement.Vertical, vertical.arrangement)
+            assertTrue(placedProgressBounds().bottom <= vertical.expanded.text.top)
+            assertEquals(applied, catalog())
+            composeRule.runOnIdle {
+                assertSame(song, fixture.current.value)
+                assertEquals(37_000, fixture.progress.value.currentPosition)
+                assertTrue(fixture.playing.value && fixture.shuffle.value)
+                assertEquals(RepeatMode.ALL, fixture.repeat.value)
+                assertEquals(listOf(fixture.songs[2], fixture.songs[0]), fixture.queuedSongs.value)
+                assertTrue(fixture.calls.isEmpty() && fixture.seeks.isEmpty() && fixture.songSelections.isEmpty())
+            }
+        } finally {
+            runBlocking { job.cancelAndJoin() }
+            check(!file.exists() || file.delete())
+        }
+    }
+
     @Test fun persistedPresetSelectionReachesLiveDefaultThroughTheProductionAdapter() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "live_default_presets_${System.nanoTime()}.preferences_pb"
@@ -4701,6 +4897,71 @@ class MusicPlayerPresentationTest {
             runBlocking { job.cancelAndJoin() }
             check(!file.exists() || file.delete())
         }
+    }
+
+    private fun openPresetManagerFromSettings() {
+        composeRule.onNodeWithContentDescription(text(R.string.default_player_presets_manage))
+            .performScrollTo().performClick()
+        awaitProductionPresetManager()
+    }
+
+    private fun awaitProductionPresetManager() {
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("defaultPlayerPresetList").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun openProductionEditor(rowTag: String, action: Int) {
+        val menuTag = "$rowTag-actions"
+        composeRule.onNodeWithTag("defaultPlayerPresetList").performScrollToNode(hasTestTag(menuTag))
+        composeRule.onNodeWithTag(menuTag).performClick()
+        composeRule.onNodeWithText(text(action)).performClick()
+    }
+
+    private fun selectEditorCategory(category: DefaultPlayerEditorCategory) {
+        composeRule.onNodeWithTag("default_player_editor_category_${category.name}").performClick().assertIsSelected()
+    }
+
+    private fun leavePresetSettings() {
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.onNodeWithContentDescription(text(R.string.settings_back)).performScrollTo().performClick()
+    }
+
+    @Composable
+    private fun PresetEditorSettings(arrangement: ModernLandscapeLayout, onBack: () -> Unit) {
+        SettingsScreen(
+            totalSongCount = 3,
+            availableFolderCount = 1,
+            folderSelectionMode = FolderSelectionMode.ALL,
+            selectedFolderCount = 0,
+            excludedFolderCount = 0,
+            isLibraryRefreshing = false,
+            lastLibraryRefreshSummary = null,
+            libraryErrorMessage = null,
+            onBackClick = onBack,
+            onLibraryFoldersClick = {},
+            onScanLibraryClick = {},
+            onExportBackupClick = {},
+            onRestoreBackupClick = {},
+            onDiagnosticsClick = {},
+            equalizerSummary = "",
+            onEqualizerClick = {},
+            isSleepTimerActive = false,
+            sleepTimerDisplayText = "",
+            onSleepTimerClick = {},
+            selectedPlayerTheme = PlayerTheme.DEFAULT,
+            selectedPlayerThemeTokens = PlayerTheme.DEFAULT.defaultTokens(),
+            onPlayerThemeSelected = {},
+            onUpdatePlayerThemeTokenOverride = { _, _, _ -> },
+            onResetPlayerThemeTokenOverrides = {},
+            selectedModernArtworkTransitionStyle = ModernArtworkTransitionStyle.SLIDE,
+            onModernArtworkTransitionStyleSelected = {},
+            selectedModernLandscapeLayout = arrangement,
+            selectedReplayGainMode = ReplayGainMode.OFF,
+            onReplayGainModeSelected = {},
+            selectedAudioOffloadPreference = AudioOffloadPreference.DISABLED,
+            onAudioOffloadPreferenceSelected = {}
+        )
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -5211,6 +5472,7 @@ class MusicPlayerPresentationTest {
         var receivedPadding: Dp? = null
         var observedShellAccent: Color? = null
         val progress = MutableStateFlow(PlaybackProgressUiState(duration = 180_000))
+        val queuedSongs = mutableStateOf(emptyList<Song>())
         val playing = mutableStateOf(false)
         val shuffle = mutableStateOf(false)
         val repeat = mutableStateOf(RepeatMode.OFF)
@@ -5228,20 +5490,26 @@ class MusicPlayerPresentationTest {
         lateinit var horizonNavigation: PocketHorizonNavigationState
 
         @Composable
-        fun Content(presetStorage: DefaultPlayerPresetStorage? = null) {
+        fun Content(
+            presetStorage: DefaultPlayerPresetStorage? = null,
+            settingsContent: (@Composable () -> Unit)? = null
+        ) {
             val inheritedDensity = LocalDensity.current
             val advancePalette = remember(advanceAppearance.value) { PocketAdvancePalette.from(advanceAppearance.value) }
             CompositionLocalProvider(LocalPocketAdvancePalette provides advancePalette, LocalDensity provides if (viewport.value != null) {
                 // Fit a deterministic tablet-sized logical window on phone test devices.
                 Density(0.25f, fontScale.value)
             } else inheritedDensity) {
-                ContentInViewport(presetStorage)
+                ContentInViewport(presetStorage, settingsContent)
             }
         }
 
         @Composable
         @OptIn(ExperimentalLayoutApi::class)
-        private fun ContentInViewport(presetStorage: DefaultPlayerPresetStorage?) {
+        private fun ContentInViewport(
+            presetStorage: DefaultPlayerPresetStorage?,
+            settingsContent: (@Composable () -> Unit)?
+        ) {
             playerLayoutDirection = LocalLayoutDirection.current
             contentPaddingPx = with(LocalDensity.current) { 16.dp.toPx() }
             advanceNavigation = rememberPocketAdvanceNavigationState()
@@ -5334,7 +5602,7 @@ class MusicPlayerPresentationTest {
                         onRescanLyrics = {},
                         onShuffleClick = { calls += "shuffle" },
                         onRepeatClick = { calls += "repeat" },
-                        queuedSongs = emptyList(),
+                        queuedSongs = queuedSongs.value,
                         upcomingSongs = emptyList(),
                         playbackQueueHubUiState = PlaybackQueueHubUiState(isLoading = false),
                         favoriteMembershipKeys = emptySet(),
@@ -5355,7 +5623,7 @@ class MusicPlayerPresentationTest {
                         hasPendingBulkPlaylistAdd = false,
                         isSleepTimerDialogVisible = false,
                         isArtworkViewerVisible = false,
-                        shouldShowBottomMiniPlayer = miniVisible.value,
+                        shouldShowBottomMiniPlayer = miniVisible.value && settingsContent == null,
                         shouldShowMetadataEditor = metadataVisible.value,
                         shouldComposePlayerOverlays = overlaysVisible.value,
                         targetBottomContentPadding = padding.value,
@@ -5363,20 +5631,28 @@ class MusicPlayerPresentationTest {
                             observedShellAccent = AppShellAccent
                             receivedPadding = value
                             Box(Modifier.fillMaxSize().testTag("body-pane")) {
-                                Text("Body", Modifier.testTag("body"))
+                                if (settingsContent == null) {
+                                    Text("Body", Modifier.testTag("body"))
+                                } else {
+                                    CompositionLocalProvider(
+                                        LocalDefaultPlayerEditorInitialArrangement provides
+                                            (live?.layout?.arrangement ?: DefaultPlayerArrangement.Vertical),
+                                        content = settingsContent
+                                    )
+                                }
                             }
                         },
                         metadataEditorContent = { Text("Editor", Modifier.testTag("editor")) },
                         metadataDialogContent = { Text("Metadata dialog", Modifier.testTag("metadata-dialog")) },
                         transientOverlayContent = { Text("Transient", Modifier.testTag("transient")) },
                         bottomNavigationContent = {
-                            if (adaptiveNavigation.value) {
+                            if (settingsContent == null && adaptiveNavigation.value) {
                                 AppNavigationChrome(
                                     shellLayout.value,
                                     navigationVisible.value && !morph.isExpandedOrTransitioning,
                                     MainDestination.HOME
                                 ) { calls += "navigate-$it" }
-                            } else if (navigationVisible.value) {
+                            } else if (settingsContent == null && navigationVisible.value) {
                                 Text("Navigation", Modifier.align(Alignment.BottomCenter).testTag("navigation"))
                             }
                         },

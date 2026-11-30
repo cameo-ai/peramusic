@@ -67,7 +67,7 @@ private fun EditorStudioFixture(
     expandedGroup: DefaultPlayerAppearanceGroup? = null
 ) {
     val sampleName = stringResource(R.string.default_player_editor_fixture_name)
-    val sample = remember(sampleName) { DefaultPlayerEditorInspectionFixture(sampleName) }
+    val sample = remember(sampleName) { DefaultPlayerEditorStudioFixture(sampleName) }
     val session = remember(sample, previewScale, expandedGroup) {
         DefaultPlayerEditorSession(sample.draft).apply {
             this.category = category
@@ -77,14 +77,14 @@ private fun EditorStudioFixture(
         }
     }
     SazanamiTheme(darkTheme = darkTheme) {
-        DefaultPlayerEditorInspectionContent(session, sample, onClose = {})
+        DefaultPlayerEditor(session, sample.storage, onClose = {})
     }
 }
 
-/** In-memory sample shared by Studio and the debug inspection Activity. */
-internal class DefaultPlayerEditorInspectionFixture(sampleName: String) {
+/** In-memory preset for the Studio previews. */
+internal class DefaultPlayerEditorStudioFixture(sampleName: String) {
     private val catalog = (DefaultPlayerPresetState.empty().create(
-        "editor-inspection", sampleName, ModernAppearancePreset.COLORFUL.appearance(),
+        "editor-studio", sampleName, ModernAppearancePreset.COLORFUL.appearance(),
         DefaultPlayerLayoutRequest(
             sections = listOf(
                 DefaultPlayerSectionRequest("artwork", "artwork_trailing"),
@@ -97,13 +97,4 @@ internal class DefaultPlayerEditorInspectionFixture(sampleName: String) {
 
     val storage = DefaultPlayerPresetStorage.Writable(StoredDefaultPlayerPresets(catalog))
     val draft = DefaultPlayerEditorDraft.open(preset, preset.name, replacementEpoch = storage.replacementEpoch)
-}
-
-@Composable
-internal fun DefaultPlayerEditorInspectionContent(
-    session: DefaultPlayerEditorSession,
-    sample: DefaultPlayerEditorInspectionFixture,
-    onClose: () -> Unit
-) {
-    DefaultPlayerEditor(session, sample.storage, DefaultPlayerEditorActions(onClose = onClose))
 }

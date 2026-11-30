@@ -26,6 +26,20 @@ sealed interface DefaultPlayerPresetResult {
     data class Rejected(val reason: DefaultPlayerPresetError) : DefaultPlayerPresetResult
 }
 
+/** A complete immutable editor submission, including the baseline that must still be current. */
+internal data class DefaultPlayerPresetEditorCommit(
+    val sourceId: DefaultPlayerPresetIdentity,
+    val original: DefaultPlayerConfigurationSnapshot,
+    val replacementEpoch: Long,
+    val working: DefaultPlayerConfigurationSnapshot,
+    val operation: Operation
+) {
+    sealed interface Operation {
+        data object Apply : Operation
+        data class SaveAsNew(val id: DefaultPlayerPresetIdentity.User, val name: String) : Operation
+    }
+}
+
 enum class DefaultPlayerPresetError {
     INVALID_IDENTIFIER,
     DUPLICATE_IDENTIFIER,
@@ -35,7 +49,9 @@ enum class DefaultPlayerPresetError {
     UNKNOWN_PRESET,
     IMMUTABLE_PRESET,
     UNSUPPORTED_LAYOUT_SCHEMA,
-    CATALOG_REPLACED
+    CATALOG_REPLACED,
+    SOURCE_CHANGED,
+    NO_CHANGES
 }
 
 /** Decoded values for recovery. An invalid or unknown identity is represented by null. */

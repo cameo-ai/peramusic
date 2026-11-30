@@ -12,6 +12,7 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIden
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerRegion
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSectionRequest
+import io.github.rsgarrido.sazanami.player.customization.normalizeDefaultPlayerLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -218,6 +219,62 @@ class DefaultPlayerPresetStateTest {
         assertSame(state.customPresets.single(), copied.customPresets.first())
         assertEquals(default, state.selectedIdentity)
         assertNull(state.resolve(second))
+    }
+
+    @Test
+    fun editorApplyRequiresChangesAndPreservesNameUsingCanonicalBaselineEquality() {
+        val state = DefaultPlayerPresetState.empty()
+            .create(first.id, "Source", colorfulAppearance, editedLayout).state()
+        val saved = checkNotNull(state.resolve(first)).configuration
+        val reconstructed = saved.copy(layout = normalizeDefaultPlayerLayout(saved.layout.toRequest()).configuration)
+        val renamed = state.rename(first, "Renamed").state()
+        val clean = DefaultPlayerPresetEditorCommit(
+            sourceId = first,
+            original = reconstructed,
+            replacementEpoch = 0L,
+            working = reconstructed,
+            operation = DefaultPlayerPresetEditorCommit.Operation.Apply
+        )
+        assertRejected(DefaultPlayerPresetError.NO_CHANGES, renamed.commitEditor(clean))
+        val completeEdit = saved.copy(appearance = baseAppearance, layout = legacyLayout)
+        val applied = renamed.commitEditor(clean.copy(working = completeEdit)).state()
+
+        assertEquals(default, renamed.selectedIdentity)
+        assertEquals(first, applied.selectedIdentity)
+        assertEquals("Renamed", applied.customPresets.single().name)
+        assertEquals(completeEdit, applied.selectedPreset.configuration)
+        assertEquals(saved, renamed.resolve(first)?.configuration)
+        assertRejected(DefaultPlayerPresetError.SOURCE_CHANGED, applied.commitEditor(clean))
+        assertRejected(DefaultPlayerPresetError.UNKNOWN_PRESET, applied.delete(first).state().commitEditor(clean))
+    }
+
+    @Test
+    fun editorSaveAsNewCreatesAndSelectsAnIndependentCompleteCopy() {
+        val state = stateWithTwoPresets()
+        val source = checkNotNull(state.resolve(colorful)).configuration
+        val working = source.copy(
+            appearance = baseAppearance,
+            layout = normalizeDefaultPlayerLayout(editedLayout).configuration
+        )
+        val request = DefaultPlayerPresetEditorCommit(
+            sourceId = colorful,
+            original = source,
+            replacementEpoch = 0L,
+            working = working,
+            operation = DefaultPlayerPresetEditorCommit.Operation.SaveAsNew(missing, "  Wave  ")
+        )
+        assertRejected(DefaultPlayerPresetError.IMMUTABLE_PRESET, state.commitEditor(
+            request.copy(operation = DefaultPlayerPresetEditorCommit.Operation.Apply)
+        ))
+        assertRejected(DefaultPlayerPresetError.DUPLICATE_NAME, state.commitEditor(
+            request.copy(operation = DefaultPlayerPresetEditorCommit.Operation.SaveAsNew(missing, " NIGHT "))
+        ))
+        val saved = state.commitEditor(request).state()
+        assertEquals(missing, saved.selectedIdentity)
+        assertEquals(working, saved.selectedPreset.configuration)
+        assertEquals("Wave", saved.customPresets.last().name)
+        assertEquals(state.customPresets, saved.customPresets.dropLast(1))
+        assertSame(source, saved.resolve(colorful)?.configuration)
     }
 
     @Test

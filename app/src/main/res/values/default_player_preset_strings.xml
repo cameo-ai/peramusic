@@ -13,7 +13,6 @@
     <string name="default_player_presets_create">Create preset</string>
     <string name="default_player_presets_customize">Customize</string>
     <string name="default_player_presets_customize_copy">Customize a copy</string>
-    <string name="default_player_presets_customize_title">Customize %1$s</string>
     <string name="default_player_presets_rename">Rename preset</string>
     <string name="default_player_presets_save">Save name</string>
     <string name="default_player_presets_duplicate">Duplicate preset</string>
@@ -33,6 +32,7 @@
     <string name="default_player_presets_retry">Retry</string>
     <string name="default_player_presets_missing">This preset is no longer available.</string>
     <string name="default_player_presets_replaced">The preset catalog changed. Reopen the preset to continue.</string>
+    <string name="default_player_presets_source_changed">The saved preset configuration changed. Reopen it to continue.</string>
     <string name="default_player_presets_unavailable">Player preset storage is currently unavailable.</string>
     <string name="default_player_presets_write_failed">The change could not be saved. Try again.</string>
     <string name="default_player_presets_builtin_immutable">Customize a copy to change a built-in preset.</string>

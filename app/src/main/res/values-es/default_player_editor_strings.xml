@@ -28,6 +28,11 @@
     <string name="default_player_editor_sample_seek">Posición de la muestra de vista previa</string>
     <string name="default_player_editor_apply">Aplicar</string>
     <string name="default_player_editor_save_as_new">Guardar como nuevo</string>
+    <string name="default_player_editor_save_preset">Guardar preajuste</string>
+    <string name="default_player_editor_saving">Guardando preajuste…</string>
+    <string name="default_player_editor_clean_apply">No hay cambios que aplicar</string>
+    <string name="default_player_editor_save_unconfirmed">No se pudo confirmar si se guardó el preajuste. Revisa los preajustes del reproductor antes de volver a intentarlo.</string>
+    <string name="default_player_editor_leave_title">¿Salir del editor?</string>
     <string name="default_player_editor_discard">Descartar cambios</string>
     <string name="default_player_editor_discard_title">¿Descartar los cambios sin guardar?</string>
     <string name="default_player_editor_discard_message">Al salir se descartará este borrador.</string>

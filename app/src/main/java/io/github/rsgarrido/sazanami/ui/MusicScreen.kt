@@ -112,8 +112,12 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
 import io.github.rsgarrido.sazanami.ui.theme.SazanamiAccent
 import io.github.rsgarrido.sazanami.ui.player.rememberPlayerLyricsTransitionState
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerArrangement
 import io.github.rsgarrido.sazanami.ui.player.modern.defaultPlayerInsets
 import io.github.rsgarrido.sazanami.ui.player.modern.rememberLiveDefaultPlayerConfiguration
+import io.github.rsgarrido.sazanami.ui.player.modern.resolveDefaultPlayerLayout
+import io.github.rsgarrido.sazanami.ui.settings.editor.LocalDefaultPlayerEditorInitialArrangement
+import io.github.rsgarrido.sazanami.ui.state.LocalDirectSeekGestureEnvironment
 import io.github.rsgarrido.sazanami.ui.player.pockethorizon.rememberPocketHorizonNavigationState
 import io.github.rsgarrido.sazanami.ui.state.PlaybackUiState
 import io.github.rsgarrido.sazanami.ui.state.LibraryUiState
@@ -342,7 +346,8 @@ internal fun MusicScreen(
     playbackState: PlaybackUiState? = null,
     libraryState: LibraryUiState? = null,
     // The full committed request from the selected preset or the storage fallback.
-    committedDefaultPlayerConfiguration: DefaultPlayerConfigurationSnapshot
+    committedDefaultPlayerConfiguration: DefaultPlayerConfigurationSnapshot,
+    liveSeekObserverModifier: Modifier = Modifier
 ) {
     val appShellAccent = rememberAppShellAccent(
         playerTheme = selectedPlayerTheme,
@@ -431,6 +436,10 @@ internal fun MusicScreen(
     )
     var isFolderScreenVisible by overlayState.isFolderScreenVisible
     var isSettingsScreenVisible by overlayState.isSettingsScreenVisible
+    val seekEnvironment = LocalDirectSeekGestureEnvironment.current
+    LaunchedEffect(isSettingsScreenVisible, seekEnvironment) {
+        if (isSettingsScreenVisible) seekEnvironment?.cancel()
+    }
     var isTipsHelpScreenVisible by overlayState.isTipsHelpScreenVisible
     var isAboutScreenVisible by overlayState.isAboutScreenVisible
     var isDiagnosticsScreenVisible by overlayState.isDiagnosticsScreenVisible
@@ -1410,13 +1419,14 @@ internal fun MusicScreen(
                 val shellLayout = musicShellLayout(
                     maxWidth, maxHeight, topInsetAlreadyReserved = directStatusVisible
                 )
+                val playerInsets = defaultPlayerInsets(topInsetAlreadyReserved = directStatusVisible)
                 val liveDefault = rememberLiveDefaultPlayerConfiguration(
                     identity = resolvedPlayerPresentation.identity,
                     committed = committedDefaultPlayerConfiguration,
                     morph = playerMorphState,
                     width = maxWidth,
                     height = maxHeight,
-                    insets = defaultPlayerInsets(topInsetAlreadyReserved = directStatusVisible),
+                    insets = playerInsets,
                     preferredLandscapeLayout = selectedModernLandscapeLayout,
                     currentSong = currentSong,
                     previousSong = previousPreviewSong,
@@ -1470,7 +1480,7 @@ internal fun MusicScreen(
                     artistSortState = selectedArtistSortState,
                     albumSortState = selectedAlbumSortState,
                     playerPresentationEpoch = playerBoundary.epoch,
-                    playerPresentationInputEnabled = playerBoundary.inputEnabled,
+                    playerPresentationInputEnabled = playerBoundary.inputEnabled && !isSettingsScreenVisible,
                     selectedModernArtworkTransitionStyle = selectedModernArtworkTransitionStyle,
                     selectedModernPlayerAppearance = selectedModernPlayerAppearance,
                     playerMorphState = playerMorphState,
@@ -1512,14 +1522,26 @@ internal fun MusicScreen(
                     shellLayout = shellLayout,
                     liveDefault = liveDefault,
                 )
-                MusicScreenPlayerHost(
-                    morphState = playerMorphState,
-                    modifier = Modifier.fillMaxSize(),
-                    presentationEpoch = playerBoundary.epoch,
-                    shellLayout = shellLayout,
-                    liveDefault = liveDefault
-                ) { playerEndpointBounds ->
-                    playerPresentation(playerEndpointBounds)
+                val editorArrangement = if (isSettingsScreenVisible) {
+                    liveDefault?.layout?.arrangement ?: resolveDefaultPlayerLayout(
+                        maxWidth, maxHeight, playerInsets, playerDensity.fontScale,
+                        committedDefaultPlayerConfiguration.appearance,
+                        preferredLandscapeLayout = selectedModernLandscapeLayout,
+                        layoutConfiguration = committedDefaultPlayerConfiguration.layout
+                    ).arrangement
+                } else DefaultPlayerArrangement.Vertical
+                CompositionLocalProvider(LocalDefaultPlayerEditorInitialArrangement provides editorArrangement) {
+                    MusicScreenPlayerHost(
+                        morphState = playerMorphState,
+                        modifier = Modifier.fillMaxSize().then(
+                            if (isSettingsScreenVisible) Modifier else liveSeekObserverModifier
+                        ),
+                        presentationEpoch = playerBoundary.epoch,
+                        shellLayout = shellLayout,
+                        liveDefault = liveDefault
+                    ) { playerEndpointBounds ->
+                        playerPresentation(playerEndpointBounds)
+                    }
                 }
             }
         }

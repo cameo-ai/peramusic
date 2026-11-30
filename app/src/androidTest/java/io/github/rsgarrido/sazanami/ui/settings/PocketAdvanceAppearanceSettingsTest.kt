@@ -275,7 +275,7 @@ class PocketAdvanceAppearanceSettingsTest {
                 onUpdatePlayerThemeTokenOverride = { _, _, _ -> otherRequests += "normal-colors" },
                 onResetPlayerThemeTokenOverrides = { otherRequests += "normal-reset" },
                 selectedModernArtworkTransitionStyle = state.modernArtworkTransitionStyle, onModernArtworkTransitionStyleSelected = {},
-                previewSong = null, selectedReplayGainMode = state.replayGainMode, onReplayGainModeSelected = {},
+                selectedReplayGainMode = state.replayGainMode, onReplayGainModeSelected = {},
                 selectedAudioOffloadPreference = state.audioOffloadPreference, onAudioOffloadPreferenceSelected = {})
         }
     }

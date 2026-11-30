@@ -11,6 +11,7 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerLayoutRequ
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.BuiltIn
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.User
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetError
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetResult
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
@@ -77,16 +78,9 @@ internal class DefaultPlayerPresetRepository(private val dataStore: DataStore<Pr
         expectedReplacementEpoch: Long? = null
     ) = mutate(expectedReplacementEpoch) { it.update(identity, appearance, layout, selectAfterSave) }
 
-    /** The stable target and restore epoch are captured by the caller when customization opens. */
-    suspend fun editAppearance(
-        identity: User,
-        expectedReplacementEpoch: Long,
-        transform: (ModernPlayerAppearance) -> ModernPlayerAppearance
-    ) = mutate(expectedReplacementEpoch) { state ->
-        val latest = state.resolve(identity)?.configuration
-            ?: return@mutate DefaultPlayerPresetResult.Rejected(DefaultPlayerPresetError.UNKNOWN_PRESET)
-        state.update(identity, transform(latest.appearance), latest.layout.toRequest())
-    }
+    /** Validate against current preferences and save the full snapshot and selection together. */
+    suspend fun commitEditor(request: DefaultPlayerPresetEditorCommit): DefaultPlayerPresetWriteResult =
+        mutate(request.replacementEpoch) { it.commitEditor(request) }
 
     suspend fun rename(identity: DefaultPlayerPresetIdentity, name: String, expectedReplacementEpoch: Long? = null) =
         mutate(expectedReplacementEpoch) { it.rename(identity, name) }

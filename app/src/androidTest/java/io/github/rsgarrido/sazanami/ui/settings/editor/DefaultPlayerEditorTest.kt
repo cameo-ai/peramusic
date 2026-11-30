@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -55,8 +54,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -66,6 +67,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetStorage
+import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetWriteResult
 import io.github.rsgarrido.sazanami.data.preferences.StoredDefaultPlayerPresets
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerBuiltInPreset
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerElement
@@ -78,6 +80,9 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSectionReq
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerVisibilityRule
 import io.github.rsgarrido.sazanami.ui.formatDuration
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreset
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit.Operation
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetError
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetResult
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
@@ -107,6 +112,8 @@ import io.github.rsgarrido.sazanami.ui.state.LocalDirectSeekGestureEnvironment
 import io.github.rsgarrido.sazanami.ui.state.LocalDirectSeekPreview
 import io.github.rsgarrido.sazanami.ui.state.LocalPlaybackPlayPauseIntent
 import io.github.rsgarrido.sazanami.ui.theme.SazanamiTheme
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -139,9 +146,10 @@ class DefaultPlayerEditorTest {
     private val fontScale = mutableFloatStateOf(1f)
     private val darkTheme = mutableStateOf(true)
     private var themeForeground = Color.Unspecified
-    private var editorForeground = Color.Unspecified
-    private val applies = mutableListOf<DefaultPlayerEditorDraft>()
-    private val copies = mutableListOf<DefaultPlayerEditorDraft>()
+    private val submissions = mutableListOf<DefaultPlayerPresetEditorCommit>()
+    private var submit: suspend (DefaultPlayerPresetEditorCommit) -> DefaultPlayerPresetWriteResult = {
+        DefaultPlayerPresetWriteResult.StorageFailed(IOException("Test storage unavailable"))
+    }
     private var closed = 0
     private lateinit var session: DefaultPlayerEditorSession
     private lateinit var factory: ViewModelProvider.Factory
@@ -342,16 +350,16 @@ class DefaultPlayerEditorTest {
     @Test fun editorSuppliesTheThemeForegroundToCategoryContentInDarkAndLightThemes() {
         mount()
         compose.onNodeWithTag("default_player_editor_category_Appearance").performClick()
-        val darkForeground = compose.runOnIdle {
-            assertEquals(themeForeground, editorForeground)
-            assertNotEquals(Color.Magenta, editorForeground)
-            darkTheme.value = false
-            editorForeground
-        }
+        val artworkLabel = compose.onNodeWithText(text(R.string.modern_artwork), useUnmergedTree = true)
+        val darkForeground = artworkLabel.textColor()
         compose.runOnIdle {
-            assertEquals(themeForeground, editorForeground)
-            assertNotEquals(darkForeground, editorForeground)
+            assertEquals(themeForeground, darkForeground)
+            assertNotEquals(Color.Magenta, darkForeground)
+            darkTheme.value = false
         }
+        val lightForeground = artworkLabel.textColor()
+        compose.runOnIdle { assertEquals(themeForeground, lightForeground) }
+        assertNotEquals(darkForeground, lightForeground)
     }
 
     @Test fun shortLargeTextKeepsActionsReachableAndCanCollapseTheSample() {
@@ -385,16 +393,10 @@ class DefaultPlayerEditorTest {
         compose.runOnIdle { session.seekSample(102_000) }
         openAppearanceGroup("artwork")
         selectAppearance("artwork_shape", ModernArtworkShape.SQUARE)
-        val owner = session
         val working = requireNotNull(session.draft).working
         compose.onNodeWithTag("default_player_editor_toggle_preview").performClick()
         viewport.value = DpSize(1200.dp, 720.dp)
-        compose.activityRule.scenario.recreate()
-        compose.activityRule.scenario.onActivity { activity ->
-            session = ViewModelProvider(activity, factory)[DefaultPlayerEditorSession::class.java]
-            assertSame(owner, session)
-            activity.setContent { Content() }
-        }
+        recreateEditor()
 
         compose.onNodeWithTag("default_player_editor_Expanded").assertIsDisplayed()
         compose.onNodeWithTag("default_player_editor_category_Appearance").assertIsSelected()
@@ -535,8 +537,7 @@ class DefaultPlayerEditorTest {
         compose.runOnIdle {
             assertEquals(expected, requireNotNull(session.draft).working.appearance)
             assertEquals(0, closed)
-            assertTrue(applies.isEmpty())
-            assertTrue(copies.isEmpty())
+            assertTrue(submissions.isEmpty())
         }
     }
 
@@ -627,8 +628,7 @@ class DefaultPlayerEditorTest {
             assertSame(custom.configuration, draft.original)
             assertSame(custom.configuration, storage.value.catalog.state.resolve(custom.identity)?.configuration)
             assertTrue(draft.isDirty)
-            assertTrue(applies.isEmpty())
-            assertTrue(copies.isEmpty())
+            assertTrue(submissions.isEmpty())
             assertEquals(samplePosition, session.samplePositionMs)
             assertFalse(session.isSamplePlaying)
         }
@@ -938,18 +938,21 @@ class DefaultPlayerEditorTest {
     @Test fun dirtyBackAndTransactionHandlersUseTheIntendedDraftWithoutSavingIt() {
         mount()
         compose.onNodeWithTag("default_player_editor_apply").assertIsNotEnabled()
-        compose.runOnIdle { session.resetLayout() }
+        moveDown(DefaultPlayerSection.PROGRESS).performScrollTo().performClick()
         compose.onNodeWithTag("default_player_editor_apply").performClick()
-        compose.onNodeWithTag("default_player_editor_save_as_new").performClick()
+        compose.onNodeWithText(text(R.string.default_player_presets_write_failed)).assertIsDisplayed()
         compose.runOnIdle {
             val draft = requireNotNull(session.draft)
-            assertSame(draft, applies.single())
-            assertSame(draft, copies.single())
+            assertEquals(draft.commit(Operation.Apply), submissions.single())
             assertEquals(custom.identity, draft.sourceId)
             assertEquals(epoch, draft.replacementEpoch)
             assertEquals(custom.configuration, draft.original)
             assertSame(custom, catalog.resolve(custom.identity))
         }
+        compose.onNodeWithTag("default_player_editor_save_as_new").performClick()
+        compose.onNodeWithTag("defaultPlayerPresetName").performTextReplacement("Unsaved copy")
+        compose.onNodeWithText(text(R.string.settings_cancel)).performClick()
+        compose.onNodeWithTag("defaultPlayerPresetName").assertDoesNotExist()
         compose.onNodeWithTag("default_player_editor_back").performClick()
         compose.onNodeWithText(text(R.string.default_player_editor_discard_title)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.default_player_editor_keep_editing)).performClick()
@@ -968,7 +971,7 @@ class DefaultPlayerEditorTest {
         compose.runOnIdle {
             assertNull(session.draft)
             assertEquals(1, closed)
-            assertEquals(1, applies.size)
+            assertEquals(1, submissions.size)
         }
     }
 
@@ -977,20 +980,135 @@ class DefaultPlayerEditorTest {
         mount(builtIn)
         compose.onNodeWithTag("default_player_editor_apply").assertDoesNotExist()
         compose.onNodeWithTag("default_player_editor_save_as_new").performClick()
+        compose.onNodeWithTag("defaultPlayerPresetName").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.settings_cancel)).performClick()
         compose.onNodeWithTag("default_player_editor_back").performClick()
         compose.onNodeWithText(text(R.string.default_player_editor_discard_title)).assertDoesNotExist()
         compose.runOnIdle {
-            assertEquals(builtIn.identity, copies.single().sourceId)
-            assertEquals(builtIn.configuration, copies.single().working)
+            assertTrue(submissions.isEmpty())
             assertNull(session.draft)
             assertEquals(1, closed)
         }
     }
 
+    @Test fun submittingApplySurvivesRecreationAndClosesOnlyOnce() {
+        val result = CompletableDeferred<DefaultPlayerPresetWriteResult>()
+        submit = { result.await() }
+        mount()
+        moveDown(DefaultPlayerSection.PROGRESS).performScrollTo().performClick()
+        compose.onNodeWithTag("default_player_editor_apply").performClick()
+        compose.onNodeWithTag("default_player_editor_saving").assertIsDisplayed()
+        compose.onNodeWithTag("default_player_editor_apply").assertIsNotEnabled()
+        compose.onNodeWithTag("default_player_editor_save_as_new").assertIsNotEnabled()
+        compose.onNodeWithTag("default_player_editor_close").assertIsNotEnabled()
+        compose.onNodeWithTag("default_player_editor_back").assertIsNotEnabled()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText(text(R.string.default_player_editor_discard_title)).assertDoesNotExist()
+        recreateEditor()
+        compose.onNodeWithTag("default_player_editor_saving").assertIsDisplayed()
+        compose.runOnIdle {
+            val request = submissions.single()
+            assertEquals(requireNotNull(session.draft).commit(Operation.Apply), request)
+            val committed = catalog.update(request.sourceId, request.working.appearance,
+                request.working.layout.toRequest(), selectAfterSave = true) as DefaultPlayerPresetResult.Success
+            storage.value = storage.value.copy(catalog = StoredDefaultPlayerPresets(committed.state))
+            result.complete(DefaultPlayerPresetWriteResult.Success(committed.state))
+        }
+        compose.onNodeWithTag("default_player_editor_apply").assertDoesNotExist()
+        recreateEditor()
+        compose.runOnIdle {
+            assertNull(session.draft)
+            assertEquals(1, closed)
+            assertEquals(1, submissions.size)
+            assertEquals(custom.identity, storage.value.catalog.state.selectedIdentity)
+        }
+    }
+
+    @Test fun saveAsNewKeepsCandidateAcrossRecreationAndRetriesAfterNameConflict() {
+        val allowCommit = CompletableDeferred<Unit>()
+        submit = { request ->
+            val op = request.operation as Operation.SaveAsNew
+            when (val result = catalog.create(op.id.id, op.name, request.working.appearance,
+                request.working.layout.toRequest(), selectAfterSave = true)) {
+                is DefaultPlayerPresetResult.Rejected -> DefaultPlayerPresetWriteResult.Rejected(result.reason)
+                is DefaultPlayerPresetResult.Success -> {
+                    allowCommit.await()
+                    storage.value = storage.value.copy(catalog = StoredDefaultPlayerPresets(result.state))
+                    DefaultPlayerPresetWriteResult.Success(result.state)
+                }
+            }
+        }
+        mount()
+        compose.onNodeWithTag("default_player_editor_reset_layout").performScrollTo().performClick()
+        selectCategory(DefaultPlayerEditorCategory.Visibility)
+        visibility(DefaultPlayerElement.TITLE).performScrollTo().performClick().assertIsOff()
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        openAppearanceGroup("background")
+        selectAppearance("background_style", ModernBackgroundStyle.PURE_BLACK)
+        val working = compose.runOnIdle { requireNotNull(session.draft).working }
+        compose.onNodeWithTag("default_player_editor_save_as_new").performClick()
+        val nameInput = compose.onNodeWithTag("defaultPlayerPresetName")
+        val confirm = compose.onNodeWithTag("defaultPlayerPresetConfirm")
+        confirm.performClick()
+        compose.onNodeWithText(text(R.string.default_player_presets_name_blank)).assertIsDisplayed()
+        compose.runOnIdle { assertTrue(submissions.isEmpty()) }
+        nameInput.performTextReplacement(custom.name)
+        recreateEditor()
+        nameInput.assert(hasText(custom.name))
+        confirm.performClick()
+        compose.onNodeWithText(text(R.string.default_player_presets_name_duplicate)).assertIsDisplayed()
+        compose.runOnIdle {
+            assertSame(working, requireNotNull(session.draft).working)
+            assertEquals(1, submissions.size)
+            assertEquals(catalog, storage.value.catalog.state)
+        }
+        nameInput.performTextReplacement("After dark")
+        confirm.performClick()
+        compose.onNodeWithText(text(R.string.default_player_editor_saving)).assertIsDisplayed()
+        nameInput.assertIsNotEnabled()
+        confirm.assertIsNotEnabled()
+        compose.onNodeWithText(text(R.string.settings_cancel)).assertIsNotEnabled()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        nameInput.assertIsDisplayed()
+        compose.runOnIdle { allowCommit.complete(Unit) }
+        nameInput.assertDoesNotExist()
+        compose.runOnIdle {
+            val accepted = submissions.last()
+            assertEquals(2, submissions.size)
+            assertEquals(working, accepted.working)
+            val stored = storage.value.catalog.state
+            assertEquals(custom, stored.resolve(custom.identity))
+            val saved = stored.selectedPreset as DefaultPlayerPreset.Custom
+            assertEquals((accepted.operation as Operation.SaveAsNew).id, saved.identity)
+            assertEquals("After dark", saved.name)
+            assertEquals(working, saved.configuration)
+            assertEquals(1, closed)
+        }
+    }
+
     private fun mount(preset: DefaultPlayerPreset = custom) {
-        factory = DefaultPlayerEditorSession.factory(DefaultPlayerEditorDraft.open(preset, custom.name, epoch))
+        factory = DefaultPlayerEditorSession.factory(DefaultPlayerEditorDraft.open(preset, custom.name, epoch)) { request ->
+            submissions += request
+            submit(request)
+        }
         compose.runOnUiThread { session = ViewModelProvider(compose.activity, factory)[DefaultPlayerEditorSession::class.java] }
         compose.setContent { Content() }
+    }
+
+    private fun recreateEditor() {
+        val owner = session
+        compose.activityRule.scenario.recreate()
+        compose.activityRule.scenario.onActivity { activity ->
+            session = ViewModelProvider(activity, factory)[DefaultPlayerEditorSession::class.java]
+            assertSame(owner, session)
+            activity.setContent { Content() }
+        }
+    }
+
+    private fun SemanticsNodeInteraction.textColor(): Color {
+        val layouts = mutableListOf<TextLayoutResult>()
+        performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        return layouts.single().layoutInput.style.color
     }
 
     private fun chooseArrangement(arrangement: DefaultPlayerEditorPreviewArrangement) {
@@ -1122,22 +1240,15 @@ class DefaultPlayerEditorTest {
         ) {
             SazanamiTheme(darkTheme = darkTheme.value) {
                 val foreground = MaterialTheme.colorScheme.onBackground
+                SideEffect { themeForeground = foreground }
                 Box(Modifier.requiredSize(viewport.value.width, viewport.value.height)
                     .consumeWindowInsets(WindowInsets.safeDrawing)) {
                     CompositionLocalProvider(LocalContentColor provides Color.Magenta) {
                         DefaultPlayerEditor(
                             session = session,
                             storage = storage.value,
-                            actions = DefaultPlayerEditorActions(onClose = { closed++ },
-                                onApply = { applies += it }, onSaveAsNew = { copies += it })
-                        ) {
-                            val actual = LocalContentColor.current
-                            SideEffect {
-                                themeForeground = foreground
-                                editorForeground = actual
-                            }
-                            Text("Appearance sample")
-                        }
+                            onClose = { closed++ }
+                        )
                     }
                 }
             }

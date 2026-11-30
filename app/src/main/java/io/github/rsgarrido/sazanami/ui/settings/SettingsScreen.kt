@@ -40,9 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,9 +51,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.width
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import io.github.rsgarrido.sazanami.data.preferences.CrossfadePreferences
 import io.github.rsgarrido.sazanami.data.preferences.AppFont
 import io.github.rsgarrido.sazanami.data.preferences.AppAppearance
@@ -68,9 +69,7 @@ import io.github.rsgarrido.sazanami.data.PocketAdvanceAppearance
 import io.github.rsgarrido.sazanami.data.PocketAdvanceConsoleFinish
 import io.github.rsgarrido.sazanami.data.PocketAdvanceLcdPalette
 import io.github.rsgarrido.sazanami.data.PocketAdvanceControlsFinish
-import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.player.audio.AudioOffloadPreference
-import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.User
 import io.github.rsgarrido.sazanami.player.replaygain.ReplayGainMode
 import io.github.rsgarrido.sazanami.ui.AppShellIcons
 import io.github.rsgarrido.sazanami.ui.AppShellTypography
@@ -82,9 +81,11 @@ import io.github.rsgarrido.sazanami.ui.state.LibraryRefreshSummary
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.descriptionRes
 import io.github.rsgarrido.sazanami.ui.player.modern.labelRes
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
-import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreset
+import io.github.rsgarrido.sazanami.ui.settings.editor.DefaultPlayerEditor
+import io.github.rsgarrido.sazanami.ui.settings.editor.DefaultPlayerEditorDestination
+import io.github.rsgarrido.sazanami.ui.settings.editor.DefaultPlayerEditorDraft
+import io.github.rsgarrido.sazanami.ui.settings.editor.LocalDefaultPlayerEditorInitialArrangement
 import io.github.rsgarrido.sazanami.ui.player.modern.localizedLabel
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokenField
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokens
@@ -141,7 +142,6 @@ fun SettingsScreen(
     onModernArtworkTransitionStyleSelected: (ModernArtworkTransitionStyle) -> Unit,
     selectedModernLandscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED,
     onModernLandscapeLayoutSelected: (ModernLandscapeLayout) -> Unit = {},
-    previewSong: Song?,
     selectedReplayGainMode: ReplayGainMode,
     onReplayGainModeSelected: (ReplayGainMode) -> Unit,
     selectedAudioOffloadPreference: AudioOffloadPreference,
@@ -172,7 +172,6 @@ fun SettingsScreen(
     var isArtworkTransitionDialogVisible by remember { mutableStateOf(false) }
     var isDefaultPlayerPresetsVisible by rememberSaveable { mutableStateOf(false) }
     var isDefaultPlayerLandscapeLayoutVisible by rememberSaveable { mutableStateOf(false) }
-    var appearanceTarget by remember { mutableStateOf<PresetAppearanceTarget?>(null) }
     var isEmbeddedArtworkOnlyDialogVisible by remember { mutableStateOf(false) }
     val homePinUi = LocalHomePinUi.current
     val folderArtworkUi = LocalFolderArtworkUi.current
@@ -180,35 +179,31 @@ fun SettingsScreen(
     val presetSettings = LocalDefaultPlayerPresetSettings.current
 
     if (isDefaultPlayerPresetsVisible && presetSettings != null) {
-        val target = appearanceTarget
-        if (target != null) {
-            val selection = (presetSettings.storage as? DefaultPlayerPresetStorage.Writable)
-                ?.takeIf { it.replacementEpoch == target.replacementEpoch }
-                ?.catalog?.state?.resolve(target.id) as? DefaultPlayerPreset.Custom
-            if (selection != null) {
-                key(target) {
-                    DefaultPlayerCustomizationScreen(
-                        presetName = selection.name,
-                        appearance = selection.configuration.appearance,
-                        previewSong = previewSong,
-                        onAppearanceEdited = { presetSettings.onAppearanceEdit(target.id, target.replacementEpoch, it) },
-                        onReset = {
-                            presetSettings.onAppearanceEdit(target.id, target.replacementEpoch) {
-                                ModernPlayerAppearance.Default
-                            }
-                        },
-                        onBackClick = { appearanceTarget = null },
-                        modifier = modifier
-                    )
-                }
-                return
-            }
-            LaunchedEffect(target) { appearanceTarget = null }
+        val owner = checkNotNull(LocalView.current.findViewTreeViewModelStoreOwner())
+        val editor = remember(owner) { ViewModelProvider(owner)[DefaultPlayerEditorDestination::class.java] }
+        val resources = LocalResources.current
+        val session = editor.session
+        if (session != null) {
+            DefaultPlayerEditor(
+                session = session,
+                storage = presetSettings.storage,
+                onClose = { editor.close(session) },
+                modifier = modifier
+            )
+            return
         }
+        val initialArrangement = LocalDefaultPlayerEditorInitialArrangement.current
         DefaultPlayerPresetManagementScreen(
             storage = presetSettings.storage,
             onOperation = presetSettings.onOperation,
-            onCustomize = { id, epoch -> appearanceTarget = PresetAppearanceTarget(id, epoch) },
+            onCustomize = { id, epoch ->
+                val preset = (presetSettings.storage as? DefaultPlayerPresetStorage.Writable)
+                    ?.takeIf { it.replacementEpoch == epoch }?.catalog?.state?.resolve(id)
+                if (preset != null) {
+                    val draft = DefaultPlayerEditorDraft.open(preset, preset.displayName(resources), epoch)
+                    editor.open(draft, initialArrangement, presetSettings.onEditorCommit)
+                }
+            },
             onBackClick = { isDefaultPlayerPresetsVisible = false },
             onRetryInitialization = presetSettings.onRetry,
             modifier = modifier
@@ -1099,7 +1094,6 @@ fun SettingsScreen(
     }
 }
 
-private data class PresetAppearanceTarget(val id: User, val replacementEpoch: Long)
 
 @Composable
 private fun appAppearanceLabel(appearance: AppAppearance): String = when (appearance) {

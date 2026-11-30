@@ -553,7 +553,6 @@ internal fun MusicScreenBody(
                 onModernArtworkTransitionStyleSelected = onModernArtworkTransitionStyleSelected,
                 selectedModernLandscapeLayout = selectedModernLandscapeLayout,
                 onModernLandscapeLayoutSelected = onModernLandscapeLayoutSelected,
-                previewSong = currentSong,
                 selectedReplayGainMode = selectedReplayGainMode,
                 onReplayGainModeSelected = onReplayGainModeSelected,
                 selectedAudioOffloadPreference = selectedAudioOffloadPreference,

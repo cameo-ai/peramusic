@@ -59,7 +59,7 @@ class DefaultPlayerPresetManagementTest {
     private val presets get() = repository.defaultPlayerPresets
     private val defaultId = DefaultPlayerPresetIdentity.BuiltIn(DefaultPlayerBuiltInPreset.DEFAULT)
     private val minimalId = DefaultPlayerPresetIdentity.BuiltIn(DefaultPlayerBuiltInPreset.MINIMAL)
-    private val customizationTargets = mutableListOf<Pair<User, Long>>()
+    private val customizationTargets = mutableListOf<Pair<DefaultPlayerPresetIdentity, Long>>()
     private var storageOverride by mutableStateOf<DefaultPlayerPresetStorage?>(null)
     private val submissions = mutableListOf<DefaultPlayerPresetManagementAction>()
     private var failNextOperation = false
@@ -110,16 +110,37 @@ class DefaultPlayerPresetManagementTest {
     }
 
     @Test
-    fun customizeCopyRenameDuplicateAndDeleteRespectTheirSelectionContracts() {
+    fun customizationOpensTheRequestedBuiltInOrCustomDraftWithoutSubmittingAMutation() {
+        val custom = User("reading")
+        runBlocking {
+            assertTrue(presets.duplicate(minimalId, custom.id, "Reading") is DefaultPlayerPresetWriteResult.Success)
+        }
+        val before = awaitWritable()
         showManager()
         menu("defaultPlayerPreset-builtIn-minimal", R.string.default_player_presets_customize_copy)
-        enterAndConfirm("Reading")
-        val catalog = awaitWritable { it.customPresets.singleOrNull()?.name == "Reading" }
+        compose.onNodeWithTag("defaultPlayerPresetName").assertDoesNotExist()
+        menu("defaultPlayerPreset-user-reading", R.string.default_player_presets_customize)
+        compose.runOnIdle {
+            assertEquals(
+                listOf(minimalId to before.replacementEpoch, custom to before.replacementEpoch),
+                customizationTargets
+            )
+            assertTrue(submissions.isEmpty())
+        }
+        assertEquals(before, awaitWritable())
+        row("defaultPlayerPreset-builtIn-default").assertIsSelected()
+    }
+
+    @Test
+    fun renameDuplicateAndDeleteRespectTheirSelectionContracts() {
+        runBlocking {
+            assertTrue(presets.copyAndSelect(minimalId, "reading", "Reading") is DefaultPlayerPresetWriteResult.Success)
+        }
+        val catalog = awaitWritable()
+        showManager()
         val created = catalog.catalog.state.customPresets.single()
         assertEquals(minimalId.preset.configurationSnapshot(), created.configuration)
         assertEquals(created.identity, catalog.catalog.state.selectedIdentity)
-        compose.waitUntil(timeoutMillis = 5_000) { compose.runOnIdle { customizationTargets.isNotEmpty() } }
-        compose.runOnIdle { assertEquals(listOf(created.identity to catalog.replacementEpoch), customizationTargets) }
 
         val createdTag = "defaultPlayerPreset-user-${created.identity.id}"
         menu(createdTag, R.string.default_player_presets_rename)

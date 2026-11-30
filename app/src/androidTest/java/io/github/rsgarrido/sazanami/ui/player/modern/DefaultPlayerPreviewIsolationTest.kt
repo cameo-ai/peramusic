@@ -38,13 +38,13 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSectionRequest
 import io.github.rsgarrido.sazanami.player.customization.normalizeDefaultPlayerLayout
 import io.github.rsgarrido.sazanami.ui.formatDuration
+import io.github.rsgarrido.sazanami.ui.player.ArtworkViewerEntryTag
 import io.github.rsgarrido.sazanami.ui.player.PlayerBoundsMeasurement
 import io.github.rsgarrido.sazanami.ui.player.PlayerEndpointBounds
 import io.github.rsgarrido.sazanami.ui.player.PlayerMorphHost
 import io.github.rsgarrido.sazanami.ui.player.PlayerMorphState
 import io.github.rsgarrido.sazanami.ui.player.PlayerPresentation
 import io.github.rsgarrido.sazanami.ui.player.rememberPlayerMorphState
-import io.github.rsgarrido.sazanami.ui.settings.ModernPlayerAppearancePreview
 import io.github.rsgarrido.sazanami.ui.state.DirectScrubAuthority
 import io.github.rsgarrido.sazanami.ui.state.DirectSeekGestureControl
 import io.github.rsgarrido.sazanami.ui.state.DirectSeekGestureEnvironment
@@ -198,23 +198,34 @@ class DefaultPlayerPreviewIsolationTest {
     }
 
     @Test
-    fun compactSettingsPreviewKeepsSampleStateAndCannotRetireAnActiveLiveScrubOnDisposal() {
+    fun sharedPreviewKeepsSampleStateAndCannotRetireAnActiveLiveScrubOnDisposal() {
         val visible = mutableStateOf(true)
+        val sample = song().copy(albumArtUri = Uri.parse("content://preview/artwork/1"))
         val commits = mutableListOf<Int>()
         val publications = mutableListOf<Int?>()
         val environment = DirectSeekGestureEnvironment({ DirectScrubAuthority(true, 1, 0, true) }) { publications += it }
         val live = DirectSeekGestureControl(environment) { commits += it }
         compose.setContent {
             MaterialTheme {
-                CompositionLocalProvider(LocalDirectSeekGestureEnvironment provides environment,
+                CompositionLocalProvider(LocalDensity provides Density(0.5f),
+                    LocalDirectSeekGestureEnvironment provides environment,
                     LocalDirectSeekPreview provides 90_000, LocalPlaybackPlayPauseIntent provides false) {
-                    if (visible.value) ModernPlayerAppearancePreview(ModernPlayerAppearance.Default, null)
+                    if (visible.value) {
+                        Box(Modifier.requiredSize(412.dp, 850.dp)) {
+                            DefaultPlayerPreview(
+                                DefaultPlayerPreviewData(sample, 74_000, 180_000),
+                                ModernPlayerAppearance.Default
+                            )
+                        }
+                    }
                 }
             }
         }
-        compose.onNodeWithContentDescription(compose.activity.getString(R.string.player_pause)).assertExists()
-        compose.onNodeWithText(formatDuration(74_000)).assertExists()
-        compose.onNodeWithText(formatDuration(90_000)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.player_pause),
+            useUnmergedTree = true).assertExists()
+        compose.onNodeWithText(formatDuration(74_000), useUnmergedTree = true).assertExists()
+        compose.onNodeWithText(formatDuration(90_000), useUnmergedTree = true).assertDoesNotExist()
+        compose.onAllNodesWithTag(ArtworkViewerEntryTag, useUnmergedTree = true).assertCountEquals(0)
         compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).assertCountEquals(0)
         val before = compose.runOnIdle {
             live.beginDirectTouch(); live.sampleDirectTouch(45_000); publications.toList()

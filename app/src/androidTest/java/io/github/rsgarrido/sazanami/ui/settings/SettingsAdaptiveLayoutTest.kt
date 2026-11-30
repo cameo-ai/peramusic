@@ -218,7 +218,6 @@ class SettingsAdaptiveLayoutTest {
             onModernArtworkTransitionStyleSelected = {},
             selectedModernLandscapeLayout = landscapeLayout,
             onModernLandscapeLayoutSelected = onLandscapeLayoutSelected,
-            previewSong = null,
             selectedReplayGainMode = ReplayGainMode.OFF,
             onReplayGainModeSelected = {},
             selectedAudioOffloadPreference = AudioOffloadPreference.DISABLED,

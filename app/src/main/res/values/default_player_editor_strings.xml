@@ -28,6 +28,11 @@
     <string name="default_player_editor_sample_seek">Preview sample position</string>
     <string name="default_player_editor_apply">Apply</string>
     <string name="default_player_editor_save_as_new">Save as new</string>
+    <string name="default_player_editor_save_preset">Save preset</string>
+    <string name="default_player_editor_saving">Saving preset…</string>
+    <string name="default_player_editor_clean_apply">No changes to apply</string>
+    <string name="default_player_editor_save_unconfirmed">The save could not be confirmed. Check Player presets before trying again.</string>
+    <string name="default_player_editor_leave_title">Leave the editor?</string>
     <string name="default_player_editor_discard">Discard changes</string>
     <string name="default_player_editor_discard_title">Discard unsaved changes?</string>
     <string name="default_player_editor_discard_message">Leaving will discard this draft.</string>

@@ -19,6 +19,7 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIden
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.User
 import io.github.rsgarrido.sazanami.ui.library.LibraryViewCategory
 import io.github.rsgarrido.sazanami.ui.library.LibraryViewMode
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
@@ -110,9 +111,14 @@ class AppPreferencesMigrationTest {
                     it.modernPlayerAppearance == ModernAppearancePreset.MINIMAL.appearance()
             } }
             val catalog = repository.defaultPlayerPresets.storage.first() as DefaultPlayerPresetStorage.Writable
-            assertTrue(repository.defaultPlayerPresets.editAppearance(target, catalog.replacementEpoch) {
-                ModernPlayerAppearance.Default
-            } is DefaultPlayerPresetWriteResult.Success)
+            val original = checkNotNull(catalog.catalog.state.resolve(target)).configuration
+            assertTrue(repository.defaultPlayerPresets.commitEditor(DefaultPlayerPresetEditorCommit(
+                sourceId = target,
+                original = original,
+                replacementEpoch = catalog.replacementEpoch,
+                working = original.copy(appearance = ModernPlayerAppearance.Default),
+                operation = DefaultPlayerPresetEditorCommit.Operation.Apply
+            )) is DefaultPlayerPresetWriteResult.Success)
             val reset = withTimeout(5_000) { repository.state.firstMatching {
                 it.modernPlayerAppearance == ModernPlayerAppearance.Default
             } }

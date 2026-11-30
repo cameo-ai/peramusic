@@ -112,9 +112,8 @@ import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokenOverrides
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokens
 import io.github.rsgarrido.sazanami.ui.player.theme.customizationOptions
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
-import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.User
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit
 import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerPresetManagementAction
 import io.github.rsgarrido.sazanami.ui.settings.applyManagementAction
 import kotlinx.coroutines.launch
@@ -459,11 +458,8 @@ class MusicViewModel(
     internal suspend fun changeDefaultPlayerPreset(action: DefaultPlayerPresetManagementAction, replacementEpoch: Long) =
         defaultPlayerPresets.applyManagementAction(action, replacementEpoch)
 
-    internal suspend fun editDefaultPlayerPresetAppearance(
-        id: User,
-        replacementEpoch: Long,
-        transform: (ModernPlayerAppearance) -> ModernPlayerAppearance
-    ) = defaultPlayerPresets.editAppearance(id, replacementEpoch, transform)
+    internal suspend fun commitDefaultPlayerPresetEditor(request: DefaultPlayerPresetEditorCommit) =
+        defaultPlayerPresets.commitEditor(request)
 
     fun updatePlayerThemeTokenOverride(
         playerTheme: PlayerTheme,

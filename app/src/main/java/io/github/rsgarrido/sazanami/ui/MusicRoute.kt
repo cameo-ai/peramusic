@@ -29,10 +29,8 @@ import io.github.rsgarrido.sazanami.ui.state.LocalPlaybackStatus
 import io.github.rsgarrido.sazanami.ui.state.resolve
 import androidx.compose.ui.platform.LocalResources
 import io.github.rsgarrido.sazanami.viewmodel.MusicViewModel
-import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetWriteResult
 import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerPresetSettings
 import io.github.rsgarrido.sazanami.ui.settings.LocalDefaultPlayerPresetSettings
-import io.github.rsgarrido.sazanami.ui.settings.errorMessageRes
 import io.github.rsgarrido.sazanami.ui.state.committedDefaultPlayerConfiguration
 import io.github.rsgarrido.sazanami.ui.state.displayText
 import io.github.rsgarrido.sazanami.ui.playlist.rememberPlaylistExportActions
@@ -152,7 +150,7 @@ internal fun MusicRoute(
         }
     }
     // Global cancellation only. Each actual seek control owns completion; pointer-up never commits a Slider.
-    val scrubModifier=modifier.pointerInput(seekGestures) {
+    val liveSeekObserverModifier = Modifier.pointerInput(seekGestures) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
             seekGestures.pointerSequence()
@@ -326,14 +324,7 @@ internal fun MusicRoute(
         LocalDefaultPlayerPresetSettings provides DefaultPlayerPresetSettings(
             storage = defaultPlayerPresetStorage,
             onOperation = musicViewModel::changeDefaultPlayerPreset,
-            onAppearanceEdit = { id, replacementEpoch, transform ->
-                routeScope.launch {
-                    val result = musicViewModel.editDefaultPlayerPresetAppearance(id, replacementEpoch, transform)
-                    if (result !is DefaultPlayerPresetWriteResult.Success) {
-                        snackbarHostState.showSnackbar(resources.getString(result.errorMessageRes()))
-                    }
-                }
-            },
+            onEditorCommit = musicViewModel::commitDefaultPlayerPresetEditor,
             onRetry = musicViewModel.defaultPlayerPresetAuthority::retry
         ),
         LocalSongRatingUi provides SongRatingUiEnvironment(
@@ -495,7 +486,8 @@ internal fun MusicRoute(
             },
             onClearPlaybackQueueMessage = musicViewModel::clearPlaybackQueueMessage,
             snackbarHostState = snackbarHostState,
-            modifier = scrubModifier,
+            modifier = modifier,
+            liveSeekObserverModifier = liveSeekObserverModifier,
             libraryFolders = libraryUiState.folders,
             folderSelectionMode = libraryUiState.folderSelectionMode,
             selectedLibraryFolders = libraryUiState.selectedFolders,

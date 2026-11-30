@@ -81,6 +81,25 @@ class DefaultPlayerPresetState private constructor(
         Success(replaceCustom(index, preset.copy(configuration = configuration), selection))
     }
 
+    /** Called with the latest catalog after the repository has checked its replacement epoch. */
+    internal fun commitEditor(request: DefaultPlayerPresetEditorCommit): DefaultPlayerPresetResult {
+        val source = resolve(request.sourceId) ?: return Rejected(DefaultPlayerPresetError.UNKNOWN_PRESET)
+        if (source.configuration != request.original) return Rejected(DefaultPlayerPresetError.SOURCE_CHANGED)
+
+        val appearance = request.working.appearance
+        val layout = request.working.layout.toRequest()
+        return when (val operation = request.operation) {
+            DefaultPlayerPresetEditorCommit.Operation.Apply -> {
+                val update = update(source.identity, appearance, layout, selectAfterSave = true)
+                if (update is Success && update.state.selectedPreset.configuration == source.configuration) {
+                    Rejected(DefaultPlayerPresetError.NO_CHANGES)
+                } else update
+            }
+            is DefaultPlayerPresetEditorCommit.Operation.SaveAsNew ->
+                create(operation.id.id, operation.name, appearance, layout, selectAfterSave = true)
+        }
+    }
+
     fun rename(identity: DefaultPlayerPresetIdentity, name: String): DefaultPlayerPresetResult =
         changeCustom(identity) { index, preset ->
             nameError(name, except = preset.identity)?.let { return@changeCustom Rejected(it) }

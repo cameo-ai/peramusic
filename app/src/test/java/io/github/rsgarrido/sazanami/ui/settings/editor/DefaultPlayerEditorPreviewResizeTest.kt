@@ -38,7 +38,7 @@ class DefaultPlayerEditorPreviewResizeTest {
     }
 
     @Test fun boundsAndCollapseKeepThePreferredScaleUntilAnEffectiveSizeChange() {
-        val draft = DefaultPlayerEditorInspectionFixture("Resize sample").draft
+        val draft = DefaultPlayerEditorStudioFixture("Resize sample").draft
         val session = DefaultPlayerEditorSession(draft)
         val wideBounds = requireNotNull(vertical.compactPreviewScaleRange(width, 410.dp))
         assertEquals(DEFAULT_COMPACT_EDITOR_PREVIEW_SCALE, session.preferredPreviewScale, 0f)

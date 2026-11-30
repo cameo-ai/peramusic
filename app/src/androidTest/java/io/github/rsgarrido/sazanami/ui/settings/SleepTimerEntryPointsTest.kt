@@ -144,7 +144,6 @@ class SleepTimerEntryPointsTest {
                     onResetPlayerThemeTokenOverrides = {},
                     selectedModernArtworkTransitionStyle = ModernArtworkTransitionStyle.SLIDE,
                     onModernArtworkTransitionStyleSelected = {},
-                    previewSong = null,
                     selectedReplayGainMode = ReplayGainMode.OFF, onReplayGainModeSelected = {},
                     selectedAudioOffloadPreference = AudioOffloadPreference.DISABLED,
                     onAudioOffloadPreferenceSelected = {}
