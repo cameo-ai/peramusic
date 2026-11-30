@@ -4,6 +4,13 @@
     <string name="default_player_editor_layout">Layout</string>
     <string name="default_player_editor_visibility">Visibility</string>
     <string name="default_player_editor_appearance">Appearance</string>
+    <string name="default_player_editor_appearance_spacing">Spacing</string>
+    <string name="default_player_editor_appearance_artwork_hidden">Show artwork in Visibility to preview these cover settings.</string>
+    <string name="default_player_editor_group_expanded">Expanded</string>
+    <string name="default_player_editor_group_collapsed">Collapsed</string>
+    <string name="default_player_editor_expand_group">Expand group</string>
+    <string name="default_player_editor_collapse_group">Collapse group</string>
+    <string name="default_player_editor_reset_appearance">Reset appearance</string>
     <string name="default_player_editor_unsaved">Unsaved changes</string>
     <string name="default_player_editor_vertical">Vertical</string>
     <string name="default_player_editor_preview_choice">%1$s preview</string>

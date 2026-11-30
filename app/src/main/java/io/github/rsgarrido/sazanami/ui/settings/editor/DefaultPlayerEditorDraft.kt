@@ -66,7 +66,10 @@ internal class DefaultPlayerEditorDraft private constructor(
         return replaceLayout(request.copy(hiddenElementIds = hidden))
     }
 
-    fun resetAppearance(): DefaultPlayerEditorDraft = editAppearance { ModernPlayerAppearance.Default }
+    fun resetAppearance(): DefaultPlayerEditorDraft = editAppearance { current ->
+        val defaults = ModernPlayerAppearance.Default
+        defaults.copy(layout = defaults.layout.copy(showAudioQualityBadge = current.layout.showAudioQualityBadge))
+    }
 
     fun resetLayout(): DefaultPlayerEditorDraft = replaceLayout(working.layout.toRequest().copy(
         sections = DefaultPlayerLayoutConfiguration.legacyEquivalent().toRequest().sections

@@ -1,5 +1,6 @@
 package io.github.rsgarrido.sazanami.ui.settings.editor
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -34,9 +37,11 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -58,6 +63,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetStorage
 import io.github.rsgarrido.sazanami.data.preferences.StoredDefaultPlayerPresets
@@ -75,7 +81,25 @@ import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreset
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetResult
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShadow
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBlurStrength
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAccent
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarColorMode
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformDensity
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformSize
+import io.github.rsgarrido.sazanami.ui.player.modern.modernArgbToHsv
+import io.github.rsgarrido.sazanami.ui.player.modern.modernHsvToArgb
 import io.github.rsgarrido.sazanami.ui.state.DirectScrubAuthority
 import io.github.rsgarrido.sazanami.ui.state.DirectSeekGestureControl
 import io.github.rsgarrido.sazanami.ui.state.DirectSeekGestureEnvironment
@@ -358,10 +382,9 @@ class DefaultPlayerEditorTest {
         chooseArrangement(DefaultPlayerEditorPreviewArrangement.WideWaveform)
         resizePreviewTo(resizeRange().range.start)
         compose.onNodeWithContentDescription(text(R.string.default_player_editor_sample_pause)).performClick()
-        compose.runOnIdle {
-            session.seekSample(102_000)
-            session.editAppearance { it.copy(artwork = it.artwork.copy(shape = ModernArtworkShape.SQUARE)) }
-        }
+        compose.runOnIdle { session.seekSample(102_000) }
+        openAppearanceGroup("artwork")
+        selectAppearance("artwork_shape", ModernArtworkShape.SQUARE)
         val owner = session
         val working = requireNotNull(session.draft).working
         compose.onNodeWithTag("default_player_editor_toggle_preview").performClick()
@@ -375,6 +398,7 @@ class DefaultPlayerEditorTest {
 
         compose.onNodeWithTag("default_player_editor_Expanded").assertIsDisplayed()
         compose.onNodeWithTag("default_player_editor_category_Appearance").assertIsSelected()
+        appearanceChoice("artwork_shape", ModernArtworkShape.SQUARE).performScrollTo().assertIsSelected()
         compose.onNodeWithTag("default_player_editor_preview_WideWaveform").assertIsDisplayed()
         compose.onNodeWithContentDescription(text(R.string.default_player_editor_sample_play)).assertIsDisplayed()
         compose.runOnIdle {
@@ -386,6 +410,229 @@ class DefaultPlayerEditorTest {
         compose.onNodeWithTag("default_player_editor_preview").assertDoesNotExist()
         compose.onNodeWithTag("default_player_editor_toggle_preview").performClick()
         compose.onNodeWithTag("default_player_editor_preview_WideWaveform").assertIsDisplayed()
+        assertEquals(MIN_COMPACT_EDITOR_PREVIEW_SCALE, resizeRange().current, 0f)
+    }
+
+    @Test fun appearanceControlsEditEveryPresetFieldAndRestoreConditionalValues() {
+        mount()
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        val original = custom.configuration
+        val groups = listOf("artwork", "background", "seekbar", "playback", "track_details", "spacing")
+        for (group in groups) appearanceGroup(group).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("default_player_appearance_artwork_shape").assertDoesNotExist()
+
+        openAppearanceGroup("artwork")
+        compose.runOnIdle { assertFalse(requireNotNull(session.draft).isDirty) }
+        selectAppearance("artwork_shape", ModernArtworkShape.SQUARE)
+        selectAppearance("artwork_size", ModernArtworkSize.COMPACT)
+        selectAppearance("artwork_fit", ModernArtworkFit.SHOW_FULL)
+        selectAppearance("artwork_shadow", ModernArtworkShadow.NONE)
+        appearanceGroup("artwork").performScrollTo().performClick()
+        compose.onNodeWithTag("default_player_appearance_artwork_shape").assertDoesNotExist()
+
+        openAppearanceGroup("background")
+        val blur = compose.onNodeWithTag("default_player_appearance_blur_strength")
+        val dimming = compose.onNodeWithTag("default_player_appearance_dimming")
+        val color = compose.onNodeWithTag("default_player_appearance_background_color")
+        blur.assertDoesNotExist()
+        color.assertDoesNotExist()
+        selectAppearance("dimming", ModernDimmingStrength.HIGH)
+        selectAppearance("background_style", ModernBackgroundStyle.DETAILED_ARTWORK)
+        selectAppearance("blur_strength", ModernBlurStrength.LOW)
+        selectAppearance("background_style", ModernBackgroundStyle.SOLID_COLOR)
+        blur.assertDoesNotExist()
+        dimming.assertDoesNotExist()
+        color.assertExists()
+        val swatch = 0xFF173A35L
+        compose.onNodeWithTag("default_player_appearance_background_swatch_FF173A35")
+            .performScrollTo().performClick()
+        assertEquals(swatch, compose.runOnIdle { requireNotNull(session.draft).working.appearance.background.solidColorArgb })
+
+        setAppearanceColorChannel("hue", 225f)
+        val afterHue = modernHsvToArgb(modernArgbToHsv(swatch).copy(hue = 225f))
+        setAppearanceColorChannel("saturation", .8f)
+        val afterSaturation = modernHsvToArgb(modernArgbToHsv(afterHue).copy(saturation = .8f))
+        setAppearanceColorChannel("brightness", .48f)
+        val editedColor = modernHsvToArgb(modernArgbToHsv(afterSaturation).copy(value = .48f))
+        compose.onNode(isDialog()).assertDoesNotExist()
+
+        selectAppearance("background_style", ModernBackgroundStyle.PURE_BLACK)
+        color.assertDoesNotExist()
+        blur.assertDoesNotExist()
+        dimming.assertDoesNotExist()
+        selectAppearance("background_style", ModernBackgroundStyle.DETAILED_ARTWORK)
+        appearanceChoice("blur_strength", ModernBlurStrength.LOW).performScrollTo().assertIsSelected()
+        appearanceChoice("dimming", ModernDimmingStrength.HIGH).performScrollTo().assertIsSelected()
+        selectAppearance("background_style", ModernBackgroundStyle.SOLID_COLOR)
+        color.assertExists()
+
+        openAppearanceGroup("seekbar")
+        selectAppearance("waveform_size", ModernWaveformSize.TALL)
+        selectAppearance("waveform_density", ModernWaveformDensity.SPARSE)
+        selectAppearance("progress_color", ModernSeekbarColorMode.WHITE)
+        selectAppearance("seekbar_style", ModernSeekbarStyle.CLASSIC_BAR)
+        compose.onNodeWithTag("default_player_appearance_waveform_size").assertDoesNotExist()
+        compose.onNodeWithTag("default_player_appearance_waveform_density").assertDoesNotExist()
+        appearanceChoice("progress_color", ModernSeekbarColorMode.WHITE).performScrollTo().assertIsSelected()
+        selectAppearance("seekbar_style", ModernSeekbarStyle.WAVEFORM_GLOW)
+        appearanceChoice("waveform_size", ModernWaveformSize.TALL).performScrollTo().assertIsSelected()
+        appearanceChoice("waveform_density", ModernWaveformDensity.SPARSE).performScrollTo().assertIsSelected()
+
+        openAppearanceGroup("playback")
+        selectAppearance("controls_style", ModernControlStyle.OUTLINE)
+        selectAppearance("controls_size", ModernControlSize.LARGE)
+        selectAppearance("controls_accent", ModernControlAccent.APP_ACCENT)
+        openAppearanceGroup("track_details")
+        selectAppearance("metadata_alignment", ModernMetadataAlignment.LEFT)
+        openAppearanceGroup("spacing")
+        selectAppearance("layout_density", ModernLayoutDensity.COMPACT)
+        // The badge has only one presentation in this editor, under Visibility.
+        compose.onNodeWithText(text(R.string.modern_audio_quality_badge)).assertDoesNotExist()
+
+        val appearanceScroll = compose.runOnIdle { session.controlScroll(DefaultPlayerEditorCategory.Appearance).value }
+        assertTrue(appearanceScroll > 0)
+        selectCategory(DefaultPlayerEditorCategory.Layout)
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        compose.runOnIdle { assertEquals(appearanceScroll, session.controlScroll(DefaultPlayerEditorCategory.Appearance).value) }
+        appearanceChoice("layout_density", ModernLayoutDensity.COMPACT).performScrollTo().assertIsSelected()
+        appearanceChoice("controls_style", ModernControlStyle.OUTLINE).performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("default_player_appearance_artwork_shape").assertDoesNotExist()
+        compose.onNodeWithTag("default_player_editor_preview_Vertical").assertIsDisplayed()
+
+        val base = original.appearance
+        val expected = base.copy(
+            artwork = base.artwork.copy(
+                shape = ModernArtworkShape.SQUARE, size = ModernArtworkSize.COMPACT,
+                fit = ModernArtworkFit.SHOW_FULL, shadow = ModernArtworkShadow.NONE
+            ),
+            background = base.background.copy(
+                style = ModernBackgroundStyle.SOLID_COLOR, blurStrength = ModernBlurStrength.LOW,
+                dimmingStrength = ModernDimmingStrength.HIGH, solidColorArgb = editedColor
+            ),
+            controls = base.controls.copy(
+                style = ModernControlStyle.OUTLINE, size = ModernControlSize.LARGE, accent = ModernControlAccent.APP_ACCENT
+            ),
+            seekbar = base.seekbar.copy(
+                style = ModernSeekbarStyle.WAVEFORM_GLOW, waveformSize = ModernWaveformSize.TALL,
+                waveformDensity = ModernWaveformDensity.SPARSE, colorMode = ModernSeekbarColorMode.WHITE
+            ),
+            layout = base.layout.copy(density = ModernLayoutDensity.COMPACT, metadataAlignment = ModernMetadataAlignment.LEFT)
+        )
+        compose.runOnIdle {
+            val draft = requireNotNull(session.draft)
+            assertEquals(expected, draft.working.appearance)
+            assertSame(original.layout, draft.working.layout)
+            assertTrue(draft.isDirty)
+        }
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText(text(R.string.default_player_editor_discard_title)).assertIsDisplayed()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.runOnUiThread { !compose.activity.window.decorView.hasWindowFocus() }
+        }
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithText(text(R.string.default_player_editor_discard_title)).assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(expected, requireNotNull(session.draft).working.appearance)
+            assertEquals(0, closed)
+            assertTrue(applies.isEmpty())
+            assertTrue(copies.isEmpty())
+        }
+    }
+
+    @Test fun combinedStructureAndAppearanceReachEveryPreviewAndResetOnlyVisualFields() {
+        mount()
+        val artwork = compose.onNodeWithTag("default_player_preview_artwork", useUnmergedTree = true)
+        val progress = compose.onNodeWithTag("default_player_preview_progress", useUnmergedTree = true)
+        val title = compose.onNodeWithText(text(R.string.default_player_editor_sample_track), useUnmergedTree = true)
+        val playIcon = compose.onNode(
+            hasContentDescription(text(R.string.player_play)) and
+                hasAnyAncestor(hasTestTag("default_player_editor_preview_Vertical")),
+            useUnmergedTree = true
+        )
+        val samplePosition = 96_000
+        compose.onNodeWithTag("default_player_editor_sample_seek")
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(samplePosition.toFloat())) }
+        compose.onNodeWithContentDescription(text(R.string.default_player_editor_sample_pause)).performClick()
+
+        moveDown(DefaultPlayerSection.PROGRESS).performScrollTo().performClick()
+        selectCategory(DefaultPlayerEditorCategory.Visibility)
+        visibility(DefaultPlayerElement.TITLE).performScrollTo().performClick().assertIsOff()
+        visibility(DefaultPlayerElement.AUDIO_QUALITY).performScrollTo().performClick().assertIsOff()
+        val originalArtworkWidth = artwork.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.width
+        visibility(DefaultPlayerElement.ARTWORK).performScrollTo().performClick().assertIsOff()
+        val hiddenLayout = compose.runOnIdle { requireNotNull(session.draft).working.layout }
+        artwork.assertDoesNotExist()
+        title.assertDoesNotExist()
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        openAppearanceGroup("artwork")
+        selectAppearance("artwork_shape", ModernArtworkShape.SQUARE)
+        selectAppearance("artwork_size", ModernArtworkSize.COMPACT)
+        artwork.assertDoesNotExist()
+        openAppearanceGroup("background")
+        assertNotEquals(Color.Black.toArgb(), previewBackgroundColor(DefaultPlayerEditorPreviewArrangement.Vertical))
+        selectAppearance("background_style", ModernBackgroundStyle.PURE_BLACK)
+        assertEquals(Color.Black.toArgb(), previewBackgroundColor(DefaultPlayerEditorPreviewArrangement.Vertical))
+        openAppearanceGroup("seekbar")
+        selectAppearance("seekbar_style", ModernSeekbarStyle.WAVEFORM_PREVIEW)
+        val standardProgressHeight = progress.fetchSemanticsNode().boundsInRoot.height
+        selectAppearance("waveform_size", ModernWaveformSize.TALL)
+        assertTrue(progress.fetchSemanticsNode().boundsInRoot.height > standardProgressHeight)
+        openAppearanceGroup("playback")
+        val standardPlayIconWidth = playIcon.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.width
+        selectAppearance("controls_style", ModernControlStyle.OUTLINE)
+        selectAppearance("controls_size", ModernControlSize.LARGE)
+        assertTrue(playIcon.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.width > standardPlayIconWidth)
+
+        compose.runOnIdle {
+            val draft = requireNotNull(session.draft)
+            assertSame(hiddenLayout, draft.working.layout)
+            assertTrue(draft.isDirty)
+        }
+        selectCategory(DefaultPlayerEditorCategory.Visibility)
+        visibility(DefaultPlayerElement.ARTWORK).performScrollTo().performClick().assertIsOn()
+        val combined = compose.runOnIdle { requireNotNull(session.draft).working }
+        assertTrue(artwork.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.width < originalArtworkWidth)
+        assertTrue(artwork.fetchSemanticsNode().boundsInRoot.bottom <= progress.fetchSemanticsNode().boundsInRoot.top)
+        val before = custom.configuration.appearance
+        assertEquals(before.copy(
+            artwork = before.artwork.copy(shape = ModernArtworkShape.SQUARE, size = ModernArtworkSize.COMPACT),
+            background = before.background.copy(style = ModernBackgroundStyle.PURE_BLACK),
+            controls = before.controls.copy(style = ModernControlStyle.OUTLINE, size = ModernControlSize.LARGE),
+            seekbar = before.seekbar.copy(style = ModernSeekbarStyle.WAVEFORM_PREVIEW, waveformSize = ModernWaveformSize.TALL),
+            layout = before.layout.copy(showAudioQualityBadge = false)
+        ), combined.appearance)
+        assertEquals(DefaultPlayerSection.ARTWORK, combined.layout.sections.first().section)
+        assertEquals(DefaultPlayerRegion.ARTWORK_TRAILING, combined.layout.sections.first().region)
+        title.assertDoesNotExist()
+        resizePreviewTo(resizeRange().range.start)
+
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Balanced)
+        assertTrue(progress.fetchSemanticsNode().boundsInRoot.right <= artwork.fetchSemanticsNode().boundsInRoot.left)
+        assertEquals(Color.Black.toArgb(), previewBackgroundColor(DefaultPlayerEditorPreviewArrangement.Balanced))
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.WideWaveform)
+        assertTrue(artwork.fetchSemanticsNode().boundsInRoot.bottom <= progress.fetchSemanticsNode().boundsInRoot.top)
+        assertEquals(Color.Black.toArgb(), previewBackgroundColor(DefaultPlayerEditorPreviewArrangement.WideWaveform))
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Vertical)
+        assertTrue(artwork.fetchSemanticsNode().boundsInRoot.bottom <= progress.fetchSemanticsNode().boundsInRoot.top)
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        compose.runOnIdle { assertEquals(combined, requireNotNull(session.draft).working) }
+        compose.onNodeWithTag("default_player_editor_reset_appearance").performScrollTo().performClick()
+        compose.runOnIdle {
+            val draft = requireNotNull(session.draft)
+            val defaults = ModernPlayerAppearance.Default
+            assertEquals(defaults.copy(layout = defaults.layout.copy(showAudioQualityBadge = false)),
+                draft.working.appearance)
+            assertSame(combined.layout, draft.working.layout)
+            assertSame(custom.configuration, draft.original)
+            assertSame(custom.configuration, storage.value.catalog.state.resolve(custom.identity)?.configuration)
+            assertTrue(draft.isDirty)
+            assertTrue(applies.isEmpty())
+            assertTrue(copies.isEmpty())
+            assertEquals(samplePosition, session.samplePositionMs)
+            assertFalse(session.isSamplePlaying)
+        }
+        title.assertDoesNotExist()
         assertEquals(MIN_COMPACT_EDITOR_PREVIEW_SCALE, resizeRange().current, 0f)
     }
 
@@ -749,6 +996,39 @@ class DefaultPlayerEditorTest {
     private fun chooseArrangement(arrangement: DefaultPlayerEditorPreviewArrangement) {
         compose.onNodeWithTag("default_player_editor_preview_arrangement").performClick()
         compose.onNodeWithTag("default_player_editor_arrangement_${arrangement.name}").performClick()
+    }
+
+    private fun selectCategory(category: DefaultPlayerEditorCategory) {
+        compose.onNodeWithTag("default_player_editor_category_${category.name}").performClick().assertIsSelected()
+    }
+
+    private fun appearanceGroup(group: String) = compose.onNodeWithTag("default_player_editor_appearance_group_$group")
+
+    private fun openAppearanceGroup(group: String) {
+        appearanceGroup(group).performScrollTo().performClick().assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription, text(R.string.default_player_editor_group_expanded)
+            )
+        )
+    }
+
+    private fun appearanceChoice(field: String, option: Enum<*>) =
+        compose.onNodeWithTag("default_player_appearance_${field}_${option.name}")
+
+    private fun selectAppearance(field: String, option: Enum<*>) {
+        appearanceChoice(field, option).performScrollTo().performClick().assertIsSelected()
+    }
+
+    private fun setAppearanceColorChannel(channel: String, value: Float) {
+        compose.onNodeWithTag("default_player_appearance_background_color_$channel")
+            .performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+    }
+
+    private fun previewBackgroundColor(arrangement: DefaultPlayerEditorPreviewArrangement): Int {
+        val pixels = compose.onNodeWithTag("default_player_editor_preview_${arrangement.name}")
+            .assertIsDisplayed().captureToImage().toPixelMap()
+        // The player's content padding leaves this mid-height edge pixel clear of foreground controls.
+        return pixels[1, pixels.height / 2].toArgb()
     }
 
     private fun resizeGrip() = compose.onNodeWithTag("default_player_editor_resize_preview")

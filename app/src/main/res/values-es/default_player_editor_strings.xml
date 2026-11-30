@@ -4,6 +4,13 @@
     <string name="default_player_editor_layout">Distribución</string>
     <string name="default_player_editor_visibility">Visibilidad</string>
     <string name="default_player_editor_appearance">Apariencia</string>
+    <string name="default_player_editor_appearance_spacing">Espaciado</string>
+    <string name="default_player_editor_appearance_artwork_hidden">Muestra la portada en Visibilidad para ver estos ajustes.</string>
+    <string name="default_player_editor_group_expanded">Expandido</string>
+    <string name="default_player_editor_group_collapsed">Contraído</string>
+    <string name="default_player_editor_expand_group">Expandir grupo</string>
+    <string name="default_player_editor_collapse_group">Contraer grupo</string>
+    <string name="default_player_editor_reset_appearance">Restablecer apariencia</string>
     <string name="default_player_editor_unsaved">Cambios sin guardar</string>
     <string name="default_player_editor_vertical">Vertical</string>
     <string name="default_player_editor_preview_choice">Vista previa en modo %1$s</string>

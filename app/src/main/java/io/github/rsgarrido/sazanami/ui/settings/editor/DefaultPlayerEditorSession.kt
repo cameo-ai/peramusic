@@ -32,6 +32,7 @@ internal class DefaultPlayerEditorSession(initialDraft: DefaultPlayerEditorDraft
         private set
     var isResizingPreview by mutableStateOf(false)
     private var previewExpandedOverride by mutableStateOf<Boolean?>(null)
+    private var expandedAppearanceGroups by mutableStateOf(emptySet<DefaultPlayerAppearanceGroup>())
     var isSamplePlaying by mutableStateOf(true)
         private set
     var samplePositionMs by mutableStateOf(74_000)
@@ -42,6 +43,16 @@ internal class DefaultPlayerEditorSession(initialDraft: DefaultPlayerEditorDraft
     private val controlScrolls = DefaultPlayerEditorCategory.entries.associateWith { ScrollState(0) }
 
     fun controlScroll(category: DefaultPlayerEditorCategory): ScrollState = controlScrolls.getValue(category)
+
+    fun isAppearanceGroupExpanded(group: DefaultPlayerAppearanceGroup): Boolean = group in expandedAppearanceGroups
+
+    fun toggleAppearanceGroup(group: DefaultPlayerAppearanceGroup) {
+        expandedAppearanceGroups = if (group in expandedAppearanceGroups) {
+            expandedAppearanceGroups - group
+        } else {
+            expandedAppearanceGroups + group
+        }
+    }
 
     fun isPreviewExpanded(shell: DefaultPlayerEditorShell): Boolean =
         shell == DefaultPlayerEditorShell.Expanded ||

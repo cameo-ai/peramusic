@@ -77,7 +77,7 @@ internal data class DefaultPlayerEditorActions(
 
 /**
  * Isolated editor destination. Its host owns navigation and must keep it outside the live player's
- * global pointer observer. The appearance slot can edit [session] without any persistence dependency.
+ * global pointer observer.
  */
 @Composable
 internal fun DefaultPlayerEditor(
@@ -85,7 +85,7 @@ internal fun DefaultPlayerEditor(
     storage: DefaultPlayerPresetStorage?,
     actions: DefaultPlayerEditorActions,
     modifier: Modifier = Modifier,
-    appearanceContent: @Composable ColumnScope.(DefaultPlayerEditorDraft) -> Unit
+    appearanceContent: @Composable ColumnScope.(DefaultPlayerEditorDraft) -> Unit = {}
 ) {
     val draft = session.draft ?: return
     val targetStatus = draft.targetStatus(storage)
@@ -264,7 +264,10 @@ private fun EditorControls(
                     session, draft.working, pageViewport ?: paneViewport, shell, targetStatus
                 )
                 DefaultPlayerEditorCategory.Visibility -> DefaultPlayerEditorVisibilityControls(session, draft.working)
-                DefaultPlayerEditorCategory.Appearance -> appearanceContent(draft)
+                DefaultPlayerEditorCategory.Appearance -> {
+                    DefaultPlayerEditorAppearance(session, draft.working)
+                    appearanceContent(draft)
+                }
             }
         }
     }

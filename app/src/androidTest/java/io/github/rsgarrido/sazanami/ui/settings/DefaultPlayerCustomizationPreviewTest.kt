@@ -7,20 +7,32 @@ import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.ui.player.ArtworkViewerEntryTag
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformSize
 import io.github.rsgarrido.sazanami.ui.player.modern.labelRes
+import io.github.rsgarrido.sazanami.ui.player.modern.modernArgbToHsv
+import io.github.rsgarrido.sazanami.ui.player.modern.modernHsvToArgb
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -63,6 +75,53 @@ class DefaultPlayerCustomizationPreviewTest {
         composeRule.onNodeWithText(tall).assertIsSelected()
         // The existing preview remains a single compact appearance preview, without a live viewer.
         composeRule.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(0)
+    }
+
+    @Test
+    fun inlineColorEditsUseLatestAppearanceAndLegacyResetStillConfirms() {
+        val defaults = ModernPlayerAppearance.Default
+        val initial = defaults.copy(background = defaults.background.copy(style = ModernBackgroundStyle.SOLID_COLOR))
+        val renderedAppearance = mutableStateOf(initial)
+        val latest = initial.copy(
+            background = initial.background.copy(solidColorArgb = 0xFF55AA44),
+            artwork = initial.artwork.copy(shape = ModernArtworkShape.SQUARE)
+        )
+        var savedAppearance = latest
+        var resets = 0
+        composeRule.setContent {
+            MaterialTheme {
+                DefaultPlayerCustomizationScreen(
+                    presetName = "Custom color",
+                    appearance = renderedAppearance.value,
+                    previewSong = null,
+                    onAppearanceEdited = { transform ->
+                        savedAppearance = transform(savedAppearance)
+                        renderedAppearance.value = savedAppearance
+                    },
+                    onReset = { resets++ },
+                    onBackClick = {}
+                )
+            }
+        }
+
+        val hue = 260f
+        composeRule.onNodeWithTag("default_player_appearance_background_color_hue")
+            .performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(hue)) }
+        val color = modernHsvToArgb(modernArgbToHsv(latest.background.solidColorArgb).copy(hue = hue))
+        composeRule.runOnIdle {
+            assertEquals(latest.copy(background = latest.background.copy(solidColorArgb = color)), savedAppearance)
+        }
+
+        val reset = composeRule.onNodeWithText(composeRule.activity.getString(R.string.modern_reset_default_appearance))
+        reset.performScrollTo().performClick()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.modern_cancel)).performClick()
+        composeRule.runOnIdle { assertEquals(0, resets) }
+
+        reset.performClick()
+        val confirm = hasAnyAncestor(isDialog()) and hasClickAction() and
+            hasText(composeRule.activity.getString(R.string.modern_reset))
+        composeRule.onNode(confirm).performClick()
+        composeRule.runOnIdle { assertEquals(1, resets) }
     }
 
     @Test

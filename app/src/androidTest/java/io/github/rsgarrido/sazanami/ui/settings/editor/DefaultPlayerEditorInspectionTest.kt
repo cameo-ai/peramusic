@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -18,8 +19,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.rsgarrido.sazanami.R
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
-import io.github.rsgarrido.sazanami.ui.player.modern.labelRes
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -32,7 +31,7 @@ class DefaultPlayerEditorInspectionTest {
     @Test fun debugActivityUsesTheEditorAndRetainsItsInMemoryDraftWithoutSaveActions() {
         val name = compose.activity.getString(R.string.default_player_editor_fixture_name)
         val unsaved = compose.activity.getString(R.string.default_player_editor_unsaved)
-        val pureBlack = compose.activity.getString(ModernBackgroundStyle.PURE_BLACK.labelRes)
+        val pureBlack = compose.onNodeWithTag("default_player_appearance_background_style_PURE_BLACK")
         compose.onNodeWithText(name).assertIsDisplayed()
         compose.onNodeWithText(unsaved).assertDoesNotExist()
         compose.onNodeWithTag("default_player_editor_move_up_progress").performScrollTo().performClick()
@@ -41,12 +40,14 @@ class DefaultPlayerEditorInspectionTest {
         compose.onNodeWithTag("default_player_editor_visibility_artist").performScrollTo()
             .assertIsOn().performClick().assertIsOff()
         selectCategory(DefaultPlayerEditorCategory.Appearance)
-        compose.onNodeWithText(pureBlack).performScrollTo().performClick()
+        compose.onNodeWithTag("default_player_editor_appearance_group_background").performScrollTo().performClick()
+        pureBlack.performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithText(unsaved).assertIsDisplayed()
 
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText(name).assertIsDisplayed()
         compose.onNodeWithText(unsaved).assertIsDisplayed()
+        pureBlack.assertIsSelected()
         compose.onNodeWithTag("default_player_editor_apply").assertDoesNotExist()
         compose.onNodeWithTag("default_player_editor_save_as_new").assertDoesNotExist()
         selectCategory(DefaultPlayerEditorCategory.Visibility)

@@ -12,12 +12,22 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerRegion
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSectionRequest
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerVisibilityRule
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
+import io.github.rsgarrido.sazanami.ui.player.modern.DEFAULT_MODERN_SOLID_COLOR_ARGB
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreset
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetResult
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBlurStrength
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformDensity
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -87,6 +97,111 @@ class DefaultPlayerEditorDraftTest {
         assertFalse(edited.restoreOriginal().isDirty)
         assertSame(saved.configuration.layout, draft.resetAppearance().working.layout)
         assertSame(saved.configuration.appearance, draft.resetLayout().working.appearance)
+    }
+
+    @Test fun sequentialAppearanceEditsPreserveEarlierFieldsAndStructuralIntent() {
+        val draft = open()
+        val structural = draft.moveSection(DefaultPlayerSection.ARTWORK, -1)
+            .setArtworkPlacement(DefaultPlayerRegion.ARTWORK_LEADING)
+            .setElementVisible(DefaultPlayerElement.ARTWORK, false)
+        val edited = structural
+            .editAppearance { it.copy(artwork = it.artwork.copy(shape = ModernArtworkShape.SQUARE)) }
+            .editAppearance { it.copy(artwork = it.artwork.copy(size = ModernArtworkSize.LARGE)) }
+            .editAppearance { it.copy(controls = it.controls.copy(style = ModernControlStyle.OUTLINE)) }
+            .editAppearance { it.copy(layout = it.layout.copy(metadataAlignment = ModernMetadataAlignment.LEFT)) }
+
+        val initial = draft.original.appearance
+        assertEquals(initial.copy(
+            artwork = initial.artwork.copy(shape = ModernArtworkShape.SQUARE, size = ModernArtworkSize.LARGE),
+            controls = initial.controls.copy(style = ModernControlStyle.OUTLINE),
+            layout = initial.layout.copy(metadataAlignment = ModernMetadataAlignment.LEFT)
+        ), edited.working.appearance)
+        assertSame(structural.working.layout, edited.working.layout)
+        assertFalse(edited.working.isVisible(DefaultPlayerElement.ARTWORK))
+        val visibleAgain = edited.setElementVisible(DefaultPlayerElement.ARTWORK, true)
+        assertEquals(edited.working.appearance, visibleAgain.working.appearance)
+        assertSame(draft.original, edited.original)
+        assertEquals(draft.sourceId, edited.sourceId)
+        assertEquals(draft.replacementEpoch, edited.replacementEpoch)
+        assertSame(saved, catalog.resolve(id))
+    }
+
+    @Test fun switchingBackgroundAndSeekbarStylesKeepsTheirInactiveValues() {
+        val configured = open()
+            .editAppearance { it.copy(background = it.background.copy(style = ModernBackgroundStyle.SOLID_COLOR)) }
+            .editAppearance { it.copy(background = it.background.copy(solidColorArgb = 0xFF314B60L)) }
+            .editAppearance { it.copy(background = it.background.copy(style = ModernBackgroundStyle.DETAILED_ARTWORK)) }
+            .editAppearance { it.copy(background = it.background.copy(blurStrength = ModernBlurStrength.HIGH)) }
+            .editAppearance { it.copy(background = it.background.copy(dimmingStrength = ModernDimmingStrength.LOW)) }
+            .editAppearance { it.copy(seekbar = it.seekbar.copy(waveformSize = ModernWaveformSize.TALL)) }
+            .editAppearance { it.copy(seekbar = it.seekbar.copy(waveformDensity = ModernWaveformDensity.SPARSE)) }
+
+        val inactive = configured
+            .editAppearance { it.copy(background = it.background.copy(style = ModernBackgroundStyle.PURE_BLACK)) }
+            .editAppearance { it.copy(seekbar = it.seekbar.copy(style = ModernSeekbarStyle.CLASSIC_BAR)) }
+        val appearance = inactive.working.appearance
+        assertEquals(0xFF314B60L, appearance.background.solidColorArgb)
+        assertEquals(ModernBlurStrength.HIGH, appearance.background.blurStrength)
+        assertEquals(ModernDimmingStrength.LOW, appearance.background.dimmingStrength)
+        assertEquals(ModernWaveformSize.TALL, appearance.seekbar.waveformSize)
+        assertEquals(ModernWaveformDensity.SPARSE, appearance.seekbar.waveformDensity)
+
+        val backToActive = inactive
+            .editAppearance { it.copy(background = it.background.copy(style = ModernBackgroundStyle.DETAILED_ARTWORK)) }
+            .editAppearance { it.copy(seekbar = it.seekbar.copy(style = ModernSeekbarStyle.CONTINUOUS_WAVEFORM)) }
+        assertEquals(configured.working, backToActive.working)
+    }
+
+    @Test fun solidColorEditsCompareSanitizedValuesForDirtyState() {
+        val draft = open()
+        val edited = draft.editAppearance { it.copy(background = it.background.copy(solidColorArgb = 0x40112233L)) }
+        assertEquals(0xFF112233L, edited.working.appearance.background.solidColorArgb)
+        assertTrue(edited.isDirty)
+        val sameColor = edited.editAppearance { it.copy(background = it.background.copy(solidColorArgb = 0x112233L)) }
+        assertSame(edited, sameColor)
+
+        val restored = edited.editAppearance { it.copy(background = it.background.copy(solidColorArgb = 0x100000000L)) }
+        assertEquals(DEFAULT_MODERN_SOLID_COLOR_ARGB, restored.working.appearance.background.solidColorArgb)
+        assertFalse(restored.isDirty)
+        assertSame(draft.working.layout, restored.working.layout)
+    }
+
+    @Test fun appearanceResetRestoresFactoryStylingWithoutResettingVisibilityOrEditTarget() {
+        val draft = open()
+        val edited = draft.moveSection(DefaultPlayerSection.ARTWORK, -1)
+            .setArtworkPlacement(DefaultPlayerRegion.ARTWORK_LEADING)
+            .setElementVisible(DefaultPlayerElement.ARTWORK, false)
+            .setElementVisible(DefaultPlayerElement.AUDIO_QUALITY, false)
+            .editAppearance { it.copy(artwork = it.artwork.copy(shape = ModernArtworkShape.SQUARE)) }
+        val reset = edited.resetAppearance()
+        val defaults = ModernPlayerAppearance.Default
+        assertEquals(defaults.copy(layout = defaults.layout.copy(showAudioQualityBadge = false)), reset.working.appearance)
+        assertSame(edited.working.layout, reset.working.layout)
+        assertFalse(reset.working.isVisible(DefaultPlayerElement.ARTWORK))
+        assertFalse(reset.working.isVisible(DefaultPlayerElement.AUDIO_QUALITY))
+        assertTrue(reset.isDirty)
+        assertSame(reset, reset.resetAppearance())
+        assertSame(draft.original, reset.original)
+        assertEquals(draft.sourceId, reset.sourceId)
+        assertEquals(draft.sourceName, reset.sourceName)
+        assertEquals(draft.replacementEpoch, reset.replacementEpoch)
+        assertEquals(
+            DefaultPlayerEditorTargetStatus.CatalogReplaced,
+            reset.targetStatus(storage(replacementEpoch = epoch + 1))
+        )
+    }
+
+    @Test fun factoryAppearanceResetLeavesDirtyStateUntilStructureIsAlsoRestored() {
+        val preset = requireNotNull(catalog.resolve(builtIn))
+        val draft = DefaultPlayerEditorDraft.open(preset, "Default", epoch)
+        val structural = draft.setArtworkPlacement(DefaultPlayerRegion.ARTWORK_TRAILING)
+        val combined = structural.editAppearance { it.copy(artwork = it.artwork.copy(shape = ModernArtworkShape.SQUARE)) }
+        val reset = combined.resetAppearance()
+
+        assertEquals(draft.original.appearance, reset.working.appearance)
+        assertEquals(structural.working, reset.working)
+        assertTrue(reset.isDirty)
+        assertFalse(reset.resetLayout().isDirty)
     }
 
     @Test fun movingASectionUsesItsIdentityAndKeepsTheCompleteNormalizedOrder() {
