@@ -345,8 +345,8 @@ internal fun ExpandedPlayerThemeHost(
                     val modernStyle = ModernPlayerDefaults.style()
                     val appliedLayout = liveDefault?.layout ?: defaultPlayerLayout
                     val runtimePlan = liveDefault?.plan
-                    val customVerticalFlow = liveDefault?.hasCustomVerticalFlow == true
-                    val hostOwnsVerticalDrag = customVerticalFlow && defaultPlayerScrollState != null
+                    val usesVerticalScroll = liveDefault?.usesVerticalScroll == true
+                    val hostOwnsVerticalDrag = usesVerticalScroll && defaultPlayerScrollState != null
                     val geometry = resolveDefaultPlayerMorphGeometry(
                         progress = playerMorphState.progress,
                         endpointBounds = endpointBounds,
@@ -425,7 +425,7 @@ internal fun ExpandedPlayerThemeHost(
                             usesDefaultPlayerVerticalScroll(appliedAppearance, it, runtimePlan)
                         }?.foregroundPadding,
                         showExpandedWhileMeasuring = shouldShowExpandedWhileMeasuring(liveDefault, playerMorphState),
-                        keepExpandedScrollEndpoint = customVerticalFlow,
+                        keepExpandedScrollEndpoint = usesVerticalScroll,
                         onViewArtwork = modernArtworkClickCallback(
                             onViewArtwork, carouselPresentation.songs.current, currentSong,
                             playerMorphState, lyricsTransitionState, carouselPresentation.state,

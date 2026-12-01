@@ -30,12 +30,16 @@ data class DefaultPlayerMorphStructure(
         val controls: ModernControlSize,
         val seekbar: ModernSeekbarStyle,
         val waveform: ModernWaveformSize,
-        val layout: ModernLayoutAppearance
+        val layout: ModernLayoutAppearance,
+        val metadataSize: ModernMetadataSize = ModernMetadataSize.STANDARD,
+        val titleWeight: ModernTitleWeight = ModernTitleWeight.BOLD,
+        val metadataSpacing: ModernMetadataSpacing = ModernMetadataSpacing.STANDARD
     ) {
         companion object {
             fun from(appearance: ModernPlayerAppearance): Sizing = Sizing(
                 appearance.artwork.size, appearance.controls.size, appearance.seekbar.style,
-                appearance.seekbar.waveformSize, appearance.layout
+                appearance.seekbar.waveformSize, appearance.layout,
+                appearance.metadata.size, appearance.metadata.titleWeight, appearance.metadata.spacing
             )
         }
     }

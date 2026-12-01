@@ -25,6 +25,11 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSpacing
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSecondaryMetadataEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTitleWeight
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformSize
@@ -142,6 +147,29 @@ class DefaultPlayerEditorDraftTest {
         assertFalse(hidden.resetVisibility().working.appearance.showStatusBar)
         assertTrue(hidden.resetAppearance().working.appearance.showStatusBar)
         assertFalse(hidden.editAppearance { it.copy(showStatusBar = true) }.isDirty)
+    }
+
+    @Test fun typographyEditsAreIndependentAndOnlyAppearanceResetRestoresThem() {
+        val defaults = ModernMetadataAppearance()
+        for (recipe in ModernAppearancePreset.entries) assertEquals(defaults, recipe.appearance().metadata)
+        val draft = open()
+        val changed = draft
+            .editAppearance { it.copy(showStatusBar = false, metadata = it.metadata.copy(size = ModernMetadataSize.LARGE)) }
+            .editAppearance { it.copy(metadata = it.metadata.copy(titleWeight = ModernTitleWeight.REGULAR)) }
+            .editAppearance { it.copy(metadata = it.metadata.copy(secondaryEmphasis = ModernSecondaryMetadataEmphasis.SUBTLE)) }
+            .editAppearance { it.copy(metadata = it.metadata.copy(spacing = ModernMetadataSpacing.SPACIOUS)) }
+        val typography = ModernMetadataAppearance(ModernMetadataSize.LARGE, ModernTitleWeight.REGULAR,
+            ModernSecondaryMetadataEmphasis.SUBTLE, ModernMetadataSpacing.SPACIOUS)
+        val expected = draft.original.appearance.copy(showStatusBar = false, metadata = typography)
+        assertTrue(changed.isDirty)
+        assertEquals(expected, changed.working.appearance)
+        assertEquals(defaults, changed.original.appearance.metadata)
+        assertEquals(expected, changed.resetLayout().working.appearance)
+        assertEquals(typography, changed.resetVisibility().working.appearance.metadata)
+        assertFalse(changed.resetVisibility().working.appearance.showStatusBar)
+        assertEquals(defaults, changed.resetAppearance().working.appearance.metadata)
+        assertTrue(changed.resetAppearance().working.appearance.showStatusBar)
+        assertFalse(changed.restoreOriginal().isDirty)
     }
 
     @Test fun switchingBackgroundAndSeekbarStylesKeepsTheirInactiveValues() {

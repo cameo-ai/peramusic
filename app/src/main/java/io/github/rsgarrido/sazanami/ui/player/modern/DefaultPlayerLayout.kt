@@ -87,6 +87,9 @@ internal fun resolveDefaultPlayerLayout(
     // Explicit compatibility boundary. Trailing artwork alone doesn't change legacy budgets.
     val legacy = layoutConfiguration == null || layoutConfiguration.hiddenElements.isEmpty() &&
         layoutConfiguration.sections.map { it.section } == DefaultPlayerSection.entries
+    // The title budget already allows two lines at any weight. Size and gaps change that budget.
+    val useLegacySizing = legacy && appearance.metadata.size == ModernMetadataSize.STANDARD &&
+        appearance.metadata.spacing == ModernMetadataSpacing.STANDARD
     val snapshot = DefaultPlayerConfigurationSnapshot(appearance,
         layoutConfiguration ?: DefaultPlayerLayoutConfiguration.legacyEquivalent())
     fun plan(arrangement: DefaultPlayerArrangement) = DefaultPlayerRuntimePlan.from(snapshot, arrangement)
@@ -106,15 +109,18 @@ internal fun resolveDefaultPlayerLayout(
     val minimumDetailsWidth = maxOf(360.dp * textScale, minimumControlsWidth)
     // Two title lines, artist, album, optional quality badge, actions, seek/times and transport.
     // Budget worst-case metadata, not the current song: changing tracks cannot select a layout.
-    val metadataHeight = if (!legacy) defaultPlayerMetadataBudget(verticalPlan, textScale) else 108.dp * textScale + 9.dp +
-        (if (appearance.layout.showAudioQualityBadge) 22.dp + 16.dp * textScale else 0.dp)
+    val metadataHeight = if (useLegacySizing) {
+        108.dp * textScale + 9.dp + (if (appearance.layout.showAudioQualityBadge) 22.dp + 16.dp * textScale else 0.dp)
+    } else {
+        defaultPlayerMetadataBudget(verticalPlan, textScale, appearance.metadata)
+    }
     val seekHeight = maxOf(48.dp,
         if (appearance.seekbar.style.usesWaveformData) appearance.seekbar.waveformSize.trackHeightDp.dp
         else 48.dp) + (if (legacy || verticalPlan.isVisible(DefaultPlayerElement.ELAPSED_TIME) ||
             verticalPlan.isVisible(DefaultPlayerElement.TOTAL_TIME)) 20.dp * textScale else 0.dp)
     fun contentHeight(arrangement: DefaultPlayerArrangement): Dp = defaultPlayerContentBudget(
         plan(arrangement), metadataHeight, seekHeight, appearance)
-    val minimumDetailsHeight = if (!legacy) contentHeight(DefaultPlayerArrangement.Balanced) else metadataHeight + 48.dp +
+    val minimumDetailsHeight = if (!useLegacySizing) contentHeight(DefaultPlayerArrangement.Balanced) else metadataHeight + 48.dp +
         appearance.layout.density.minimumFlexibleGapDp.dp + seekHeight + 18.dp +
         appearance.controls.size.primarySizeDp.dp + 20.dp
     val minimumHorizontalWidth = maxOf(760.dp,
@@ -127,7 +133,7 @@ internal fun resolveDefaultPlayerLayout(
     // rendered Compact gap (16 dp), without changing Balanced's established eligibility budget.
     val upperFlexibleGap = if (appearance.layout.density == ModernLayoutDensity.COMPACT) 16.dp
         else appearance.layout.density.minimumFlexibleGapDp.dp
-    val minimumUpperDetailsHeight = if (!legacy) contentHeight(DefaultPlayerArrangement.WideWaveform) else metadataHeight + 48.dp + upperFlexibleGap +
+    val minimumUpperDetailsHeight = if (!useLegacySizing) contentHeight(DefaultPlayerArrangement.WideWaveform) else metadataHeight + 48.dp + upperFlexibleGap +
         appearance.controls.size.primarySizeDp.dp + 20.dp
     val upperHeight = (usableHeight - seekHeight - gap).coerceAtLeast(0.dp)
     val minimumWideHeight = maxOf(if (hasArtwork) 240.dp else 0.dp, minimumUpperDetailsHeight) + seekHeight + gap
@@ -142,18 +148,21 @@ internal fun resolveDefaultPlayerLayout(
         else -> DefaultPlayerArrangement.Vertical
     }
     val horizontal = arrangement != DefaultPlayerArrangement.Vertical
-    val verticalReserved = if (legacy) verticalDefaultReservedHeight(appearance)
+    val verticalReserved = if (useLegacySizing) verticalDefaultReservedHeight(appearance)
         else contentHeight(DefaultPlayerArrangement.Vertical)
     val artwork = if (!hasArtwork) 0.dp else if (horizontal) {
         minOf(albumArtSize * appearance.artwork.size.maximumScale,
             if (wideWaveform) upperHeight else usableHeight,
             usableWidth - gap - minimumDetailsWidth)
-    } else if (legacy) verticalDefaultArtworkSize(width, height, appearance, albumArtSize) else minOf(
-        albumArtSize * appearance.artwork.size.maximumScale,
-        usableWidth.coerceAtLeast(1.dp),
-        usableHeight * appearance.artwork.size.maximumHeightFraction,
-        (usableHeight - verticalReserved).coerceAtLeast(112.dp)
-    )
+    } else if (useLegacySizing) {
+        verticalDefaultArtworkSize(width, height, appearance, albumArtSize)
+    } else {
+        val preferredArtworkSize = if (legacy) verticalDefaultArtworkSize(width, height, appearance, albumArtSize)
+        else minOf(albumArtSize * appearance.artwork.size.maximumScale,
+            usableHeight * appearance.artwork.size.maximumHeightFraction)
+        minOf(preferredArtworkSize, usableWidth.coerceAtLeast(1.dp),
+            (usableHeight - verticalReserved).coerceAtLeast(112.dp))
+    }
     return DefaultPlayerLayout(
         arrangement = arrangement,
         artworkSize = artwork,
@@ -163,11 +172,11 @@ internal fun resolveDefaultPlayerLayout(
         safePadding = PaddingValues.Absolute(insets.left, insets.top, insets.right, insets.bottom),
         minimumDetailsHeight = when {
             wideWaveform -> minimumUpperDetailsHeight
-            !horizontal && !legacy -> verticalReserved
+            !horizontal && !useLegacySizing -> verticalReserved
             else -> minimumDetailsHeight
         },
         density = appearance.layout.density,
-        scrollVertical = !horizontal && usableHeight < (if (legacy) {
+        scrollVertical = !horizontal && usableHeight < (if (useLegacySizing) {
             maxOf(verticalReserved + 112.dp, minimumDetailsHeight + 136.dp)
         } else verticalReserved + (if (hasArtwork) 112.dp else 0.dp)),
         progressRegionHeight = if (wideWaveform) seekHeight else 0.dp
@@ -178,19 +187,24 @@ internal fun resolveDefaultPlayerLayout(
  * Budgets are independent of song contents and asynchronous badge data. Full legacy arithmetic
  * remains above, including its historic Compact gap and portrait pre-inset calculation.
  */
-internal fun defaultPlayerMetadataBudget(plan: DefaultPlayerRuntimePlan, fontScale: Float): Dp {
-    val scale = fontScale.coerceAtLeast(1f)
+internal fun defaultPlayerMetadataBudget(
+    plan: DefaultPlayerRuntimePlan,
+    fontScale: Float,
+    appearance: ModernMetadataAppearance = ModernMetadataAppearance()
+): Dp {
+    val systemScale = fontScale.coerceAtLeast(1f)
+    val textScale = systemScale * appearance.size.scale
     val title = plan.isVisible(DefaultPlayerElement.TITLE)
     val artist = plan.isVisible(DefaultPlayerElement.ARTIST)
     val album = plan.isVisible(DefaultPlayerElement.ALBUM)
     val text = title || artist || album
-    return (if (title) 64.dp * scale else 0.dp) +
-        (if (artist) 24.dp * scale else 0.dp) +
-        (if (album) 20.dp * scale else 0.dp) +
-        (if (title && artist) 6.dp else 0.dp) +
-        (if (album && (title || artist)) 3.dp else 0.dp) +
+    return (if (title) 64.dp * textScale else 0.dp) +
+        (if (artist) 24.dp * textScale else 0.dp) +
+        (if (album) 20.dp * textScale else 0.dp) +
+        (if (title && artist) appearance.spacing.titleArtistGapDp.dp else 0.dp) +
+        (if (album && (title || artist)) appearance.spacing.albumGapDp.dp else 0.dp) +
         (if (plan.isVisible(DefaultPlayerElement.AUDIO_QUALITY))
-            16.dp * scale + 10.dp + (if (text) 12.dp else 0.dp) else 0.dp)
+            16.dp * systemScale + 10.dp + (if (text) 12.dp else 0.dp) else 0.dp)
 }
 
 /** Sum surviving sections and the SAME minimum adjacency tokens used by the dispatcher. */

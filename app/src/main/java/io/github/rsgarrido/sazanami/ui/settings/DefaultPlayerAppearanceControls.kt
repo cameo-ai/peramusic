@@ -43,6 +43,8 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSpacing
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarColorMode
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
@@ -50,6 +52,8 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernSolidColorSwatches
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformSize
 import io.github.rsgarrido.sazanami.ui.player.modern.localizedLabel
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSecondaryMetadataEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTitleWeight
 import io.github.rsgarrido.sazanami.ui.player.modern.modernArgbToHsv
 import io.github.rsgarrido.sazanami.ui.player.modern.modernHsvToArgb
 import io.github.rsgarrido.sazanami.ui.player.modern.sanitizeModernSolidColorArgb
@@ -276,6 +280,22 @@ internal fun DefaultPlayerTrackDetailsControls(
             current.copy(layout = current.layout.copy(metadataAlignment = value))
         }
     }
+    ChoiceGroup(
+        "metadata_size", stringResource(R.string.modern_metadata_size), ModernMetadataSize.entries,
+        appearance.metadata.size, { stringResource(it.labelRes) }
+    ) { value -> onAppearanceEdited { it.copy(metadata = it.metadata.copy(size = value)) } }
+    ChoiceGroup(
+        "title_weight", stringResource(R.string.modern_title_weight), ModernTitleWeight.entries,
+        appearance.metadata.titleWeight, { stringResource(it.labelRes) }
+    ) { value -> onAppearanceEdited { it.copy(metadata = it.metadata.copy(titleWeight = value)) } }
+    ChoiceGroup(
+        "secondary_metadata_emphasis", stringResource(R.string.modern_secondary_metadata_emphasis),
+        ModernSecondaryMetadataEmphasis.entries, appearance.metadata.secondaryEmphasis, { stringResource(it.labelRes) }
+    ) { value -> onAppearanceEdited { it.copy(metadata = it.metadata.copy(secondaryEmphasis = value)) } }
+    ChoiceGroup(
+        "metadata_spacing", stringResource(R.string.modern_metadata_spacing), ModernMetadataSpacing.entries,
+        appearance.metadata.spacing, { stringResource(it.labelRes) }
+    ) { value -> onAppearanceEdited { it.copy(metadata = it.metadata.copy(spacing = value)) } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

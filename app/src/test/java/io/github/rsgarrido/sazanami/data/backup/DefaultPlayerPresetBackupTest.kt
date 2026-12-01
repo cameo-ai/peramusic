@@ -15,6 +15,7 @@ import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetResult
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAppearance
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -22,6 +23,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,6 +81,28 @@ class DefaultPlayerPresetBackupTest {
         val defaultOnly = historicalBackup(15, """{"modernActiveAppearanceChoice":"MY_PLAYER"}""")
             .preferences.requirePresetCatalog(allowLegacy = false)
         assertEquals(DefaultPlayerPresetState.empty(), defaultOnly.state)
+    }
+
+    @Test fun schema19ArchiveWrittenBeforeTypographyRetainsItsSelectionAndStatusBarPreference() {
+        val archive = historicalBackup(19, """
+            {"defaultPlayerPresets":{"formatVersion":1,
+              "selected":{"kind":"custom","id":"pre-typography"},
+              "customPresets":[{"id":"pre-typography","name":"Earlier preset",
+                "appearance":{"showStatusBar":false},
+                "layout":{"schemaVersion":1,"sections":[
+                  {"sectionId":"artwork","regionId":"artwork_leading"},
+                  {"sectionId":"metadata","regionId":"content"},
+                  {"sectionId":"utility_actions","regionId":"content"},
+                  {"sectionId":"progress","regionId":"content"},
+                  {"sectionId":"playback_controls","regionId":"content"}
+                ],"hiddenElementIds":[]}
+              }]
+            }}
+        """.trimIndent())
+        val catalog = archive.preferences.requirePresetCatalog(allowLegacy = false)
+        assertEquals(User("pre-typography"), catalog.state.selectedIdentity)
+        assertFalse(catalog.state.selectedPreset.configuration.appearance.showStatusBar)
+        assertEquals(ModernMetadataAppearance(), catalog.state.selectedPreset.configuration.appearance.metadata)
     }
 
     @Test fun currentSchemaRequiresCatalogAndMalformedSuppliedPayloadNeverBecomesLegacy() {

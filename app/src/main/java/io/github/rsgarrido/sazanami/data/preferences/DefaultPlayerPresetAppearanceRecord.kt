@@ -16,10 +16,15 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSpacing
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarColorMode
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSecondaryMetadataEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTitleWeight
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformSize
 import io.github.rsgarrido.sazanami.ui.player.modern.sanitizeModernSolidColorArgb
@@ -46,7 +51,11 @@ internal data class PresetAppearanceRecord(
     val layoutDensity: String? = null,
     val metadataAlignment: String? = null,
     val showAudioQualityBadge: Boolean? = null,
-    val showStatusBar: Boolean = ModernPlayerAppearance.Default.showStatusBar
+    val showStatusBar: Boolean = ModernPlayerAppearance.Default.showStatusBar,
+    val metadataSize: String? = null,
+    val titleWeight: String? = null,
+    val secondaryMetadataEmphasis: String? = null,
+    val metadataSpacing: String? = null
 ) {
     fun toAppearance() = ModernPlayerAppearance(
         seekbar = ModernSeekbarAppearance(
@@ -70,7 +79,13 @@ internal data class PresetAppearanceRecord(
             ModernMetadataAlignment.fromStorageValue(metadataAlignment),
             showAudioQualityBadge ?: ModernPlayerAppearance.Default.layout.showAudioQualityBadge
         ),
-        showStatusBar = showStatusBar
+        showStatusBar = showStatusBar,
+        metadata = ModernMetadataAppearance(
+            size = ModernMetadataSize.fromStorageValue(metadataSize),
+            titleWeight = ModernTitleWeight.fromStorageValue(titleWeight),
+            secondaryEmphasis = ModernSecondaryMetadataEmphasis.fromStorageValue(secondaryMetadataEmphasis),
+            spacing = ModernMetadataSpacing.fromStorageValue(metadataSpacing)
+        )
     )
 
     companion object {
@@ -93,7 +108,11 @@ internal data class PresetAppearanceRecord(
             layoutDensity = appearance.layout.density.storageValue,
             metadataAlignment = appearance.layout.metadataAlignment.storageValue,
             showAudioQualityBadge = appearance.layout.showAudioQualityBadge,
-            showStatusBar = appearance.showStatusBar
+            showStatusBar = appearance.showStatusBar,
+            metadataSize = appearance.metadata.size.storageValue,
+            titleWeight = appearance.metadata.titleWeight.storageValue,
+            secondaryMetadataEmphasis = appearance.metadata.secondaryEmphasis.storageValue,
+            metadataSpacing = appearance.metadata.spacing.storageValue
         )
     }
 }

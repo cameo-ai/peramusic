@@ -36,6 +36,11 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSpacing
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSecondaryMetadataEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTitleWeight
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
 import io.github.rsgarrido.sazanami.ui.state.committedDefaultPlayerConfiguration
 import io.github.rsgarrido.sazanami.viewmodel.DefaultPlayerPresetAuthority
@@ -98,13 +103,13 @@ class DefaultPlayerPresetPersistenceTest {
         assertEquals(setOf(User("one"), User("two")), initial.customPresets.map { it.identity }.toSet())
         assertEquals(User("one"), initial.selectedIdentity)
         assertSuccess(presets.rename(User("two"), "Renamed"))
-        val hiddenBar = ModernPlayerAppearance.Default.copy(showStatusBar = false)
-        assertSuccess(presets.update(User("two"), hiddenBar, layout, selectAfterSave = true))
+        val updatedAppearance = ModernPlayerAppearance.Default.copy(showStatusBar = false, metadata = typography)
+        assertSuccess(presets.update(User("two"), updatedAppearance, layout, selectAfterSave = true))
         assertEquals(initial.customPresets.map { it.identity }, readCatalog().state.customPresets.map { it.identity })
         assertEquals("Renamed", readCatalog().state.customPresets.single { it.identity == User("two") }.name)
         assertSuccess(presets.duplicate(User("two"), "copy", "Copy"))
         assertSuccess(presets.select(User("copy")))
-        assertEquals(hiddenBar, readCatalog().state.selectedPreset.configuration.appearance)
+        assertEquals(updatedAppearance, readCatalog().state.selectedPreset.configuration.appearance)
         assertSuccess(presets.delete(User("copy")))
         val saved = readCatalog()
         assertEquals(default, saved.state.selectedIdentity)
@@ -197,7 +202,7 @@ class DefaultPlayerPresetPersistenceTest {
         launchAuthority().awaitWritable()
         val customId = User("custom")
         val savedConfiguration = DefaultPlayerConfigurationSnapshot(
-            minimal.copy(showStatusBar = false), normalizeDefaultPlayerLayout(layout).configuration
+            minimal.copy(showStatusBar = false, metadata = typography), normalizeDefaultPlayerLayout(layout).configuration
         )
         assertSuccess(presets.commitEditor(editorCommit(default, Operation.SaveAsNew(customId, "夜")) {
             savedConfiguration
@@ -222,9 +227,12 @@ class DefaultPlayerPresetPersistenceTest {
             backups.restoreBackup(archive)
             assertEquals(saved, readCatalog())
             assertFalse(readCatalog().state.selectedPreset.configuration.appearance.showStatusBar)
-            assertTrue(requireNotNull(readCatalog().state.resolve(User("other"))).configuration.appearance.showStatusBar)
+            assertEquals(typography, readCatalog().state.selectedPreset.configuration.appearance.metadata)
+            val other = requireNotNull(readCatalog().state.resolve(User("other"))).configuration.appearance
+            assertTrue(other.showStatusBar)
+            assertEquals(ModernMetadataAppearance(), other.metadata)
             val projected = snapshotLegacyPreferences()
-            // The old appearance projection has no status-bar field and is only a compatibility view.
+            // The legacy appearance keys provide the compatibility view for older consumers.
             assertEquals(minimal, projected.modernPlayerAppearance)
             assertEquals(ModernLandscapeLayout.WIDE_WAVEFORM, projected.modernLandscapeLayout)
 
@@ -253,6 +261,7 @@ class DefaultPlayerPresetPersistenceTest {
             assertEquals(saved.state.selectedPreset.configuration.layout, edited.configuration.layout)
             assertEquals(ModernBackgroundStyle.ALBUM_GRADIENT, edited.configuration.appearance.background.style)
             assertFalse(edited.configuration.appearance.showStatusBar)
+            assertEquals(typography, edited.configuration.appearance.metadata)
             assertSuccess(presets.commitEditor(editorCommit(customId) {
                 it.copy(appearance = ModernPlayerAppearance.Default)
             }))
@@ -268,6 +277,7 @@ class DefaultPlayerPresetPersistenceTest {
             assertEquals(migrated, replaced.customPresets.single().identity)
             assertEquals(minimal.background.style, replaced.customPresets.single().configuration.appearance.background.style)
             assertTrue(replaced.customPresets.single().configuration.appearance.showStatusBar)
+            assertEquals(ModernMetadataAppearance(), replaced.customPresets.single().configuration.appearance.metadata)
             val observedLegacy = authority.awaitWritable { it.replacementEpoch == epoch + 1 }
             assertEquals(replaced.selectedPreset.configuration,
                 observedLegacy.committedDefaultPlayerConfiguration(ModernPlayerAppearance.Default))
@@ -388,6 +398,9 @@ class DefaultPlayerPresetPersistenceTest {
             presets.commitEditor(first.copy(operation = Operation.SaveAsNew(User("obsolete"), "Obsolete"))))
         assertEquals(beforeRetry, raw())
     }
+
+    private val typography = ModernMetadataAppearance(ModernMetadataSize.LARGE, ModernTitleWeight.MEDIUM,
+        ModernSecondaryMetadataEmphasis.PROMINENT, ModernMetadataSpacing.SPACIOUS)
 
     private fun openStore() {
         job = SupervisorJob()

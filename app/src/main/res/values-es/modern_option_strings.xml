@@ -65,4 +65,17 @@
     <string name="modern_option_layout_density_relaxed">Espaciosa</string>
     <string name="modern_option_metadata_alignment_left">Izquierda</string>
     <string name="modern_option_metadata_alignment_center">Centro</string>
+    <string name="modern_metadata_size">Tamaño de metadatos</string>
+    <string name="modern_title_weight">Grosor del título</string>
+    <string name="modern_secondary_metadata_emphasis">Énfasis de metadatos secundarios</string>
+    <string name="modern_metadata_spacing">Espaciado de metadatos</string>
+    <string name="modern_option_metadata_compact">Compacto</string>
+    <string name="modern_option_metadata_standard">Estándar</string>
+    <string name="modern_option_metadata_large">Grande</string>
+    <string name="modern_option_title_weight_regular">Normal</string>
+    <string name="modern_option_title_weight_medium">Medio</string>
+    <string name="modern_option_title_weight_bold">Negrita</string>
+    <string name="modern_option_metadata_subtle">Sutil</string>
+    <string name="modern_option_metadata_prominent">Destacado</string>
+    <string name="modern_option_metadata_spacious">Amplio</string>
 </resources>

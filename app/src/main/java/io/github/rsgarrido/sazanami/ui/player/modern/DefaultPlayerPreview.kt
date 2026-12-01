@@ -102,7 +102,7 @@ internal fun DefaultPlayerPreview(
                 },
                 metadata = {
                     ModernPlayerMetadataContent(data.song, data.audioQualityInfo, style, appearance.layout,
-                        runtimePlan = runtimePlan)
+                        runtimePlan = runtimePlan, metadataAppearance = appearance.metadata)
                 },
                 utilityActions = {
                     ModernPlayerUtilityActions(onOpenMoreClick = {}, onOpenQueueClick = {}, tint = style.contentColor)

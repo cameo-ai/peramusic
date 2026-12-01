@@ -22,10 +22,15 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSpacing
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarColorMode
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSecondaryMetadataEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTitleWeight
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformSize
 import org.junit.Assert.assertEquals
@@ -113,6 +118,34 @@ class DefaultPlayerPresetCodecTest {
         for (unsupported in listOf("null", "0", "\"false\"", "{}")) {
             val raw = catalogJson(presetRecord(appearance.dropLast(1) + ""","showStatusBar":$unsupported}"""))
             assertEquals(DefaultPlayerPresetStorage.Reason.LOSSY_RECOVERY, readOnly(raw).reason)
+        }
+    }
+
+    @Test fun typographyOptionsRoundTripInPartialAndCombinedRecords() {
+        val defaults = ModernMetadataAppearance()
+        fun check(fields: String, expected: ModernMetadataAppearance) {
+            val catalog = writable(catalogJson(presetRecord(fields))).catalog
+            assertEquals(expected, catalog.state.selectedPreset.configuration.appearance.metadata)
+            val reloaded = writable(DefaultPlayerPresetCodec.encode(catalog).toString()).catalog
+            assertEquals(catalog, reloaded)
+        }
+        check("{}", defaults)
+        for (size in ModernMetadataSize.entries)
+            check("""{"metadataSize":"${size.storageValue}"}""", defaults.copy(size = size))
+        for (weight in ModernTitleWeight.entries)
+            check("""{"titleWeight":"${weight.storageValue}"}""", defaults.copy(titleWeight = weight))
+        for (emphasis in ModernSecondaryMetadataEmphasis.entries)
+            check("""{"secondaryMetadataEmphasis":"${emphasis.storageValue}"}""", defaults.copy(secondaryEmphasis = emphasis))
+        for (spacing in ModernMetadataSpacing.entries)
+            check("""{"metadataSpacing":"${spacing.storageValue}"}""", defaults.copy(spacing = spacing))
+        check("""{"metadataSize":"large","titleWeight":"regular","secondaryMetadataEmphasis":"prominent","metadataSpacing":"spacious","showStatusBar":false}""",
+            ModernMetadataAppearance(ModernMetadataSize.LARGE, ModernTitleWeight.REGULAR,
+                ModernSecondaryMetadataEmphasis.PROMINENT, ModernMetadataSpacing.SPACIOUS))
+        for (field in listOf("metadataSize", "titleWeight", "secondaryMetadataEmphasis", "metadataSpacing")) {
+            for (unsupported in listOf("\"future\"", "null", "17")) {
+                assertEquals(DefaultPlayerPresetStorage.Reason.LOSSY_RECOVERY,
+                    readOnly(catalogJson(presetRecord("""{"$field":$unsupported}"""))).reason)
+            }
         }
     }
 

@@ -102,6 +102,26 @@ class DefaultPlayerMorphAvailabilityTest {
         assertTrue(f.geometry()!!.artworkHasDestination)
     }
 
+    @Test fun typographyRevisionRetiresOldMetadataPublishers() {
+        val f = Fixture()
+        f.publish()
+        assertNotNull(f.geometry())
+        val appearance = ModernPlayerAppearance.Default.copy(
+            metadata = ModernMetadataAppearance(size = ModernMetadataSize.LARGE, spacing = ModernMetadataSpacing.SPACIOUS)
+        )
+        f.elements.configure(DefaultPlayerMorphStructure.from(DefaultPlayerConfigurationSnapshot.fromLegacy(appearance)))
+        val current = f.elements.expandedMeasurements()
+        assertNotEquals(f.publisher.identity, current.identity)
+        current.artwork(art)
+        current.playPause(play)
+        f.publisher.metadata(text)
+        assertEquals(DefaultMorphDestination.Pending, f.elements.metadataDestination)
+        assertNull(f.geometry())
+        val tallerText = Rect(text.left, text.top, text.right, text.bottom + 24f)
+        current.metadata(tallerText)
+        assertEquals(tallerText, f.geometry(1f)?.text)
+    }
+
     @Test fun clearingTheExpandedLifetimeRetiresItsCallbacksWithoutChangingTheStructure() {
         val f = Fixture()
         f.publish()

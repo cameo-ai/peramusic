@@ -80,6 +80,35 @@ class DefaultPlayerAdaptiveLayoutTest {
         }
     }
 
+    @Test fun typographyBudgetsVisibleTextAndSelectsScrollForAppearanceOnlyOverflow() {
+        val base = ModernPlayerAppearance.Default
+        val metadata = ModernMetadataAppearance(size = ModernMetadataSize.LARGE, spacing = ModernMetadataSpacing.SPACIOUS)
+        val large = base.copy(metadata = metadata)
+        val plan = DefaultPlayerRuntimePlan.from(configuration(hidden = listOf(ARTIST), appearance = large),
+            DefaultPlayerArrangement.Vertical)
+        assertDp(84.dp * 1.2f * 2f + 6.dp + 54.dp, defaultPlayerMetadataBudget(plan, 2f, metadata))
+        val badgeOnly = DefaultPlayerRuntimePlan.from(configuration(hidden = listOf(TITLE, ARTIST, ALBUM), appearance = large),
+            DefaultPlayerArrangement.Vertical)
+        assertDp(42.dp, defaultPlayerMetadataBudget(badgeOnly, 2f, metadata))
+
+        val standard = resolve(configuration(appearance = base), width = 412.dp, height = 740.dp, fontScale = 2f)
+        val expanded = configuration(appearance = large)
+        val short = resolve(expanded, width = 412.dp, height = 740.dp, fontScale = 2f)
+        assertFalse(standard.scrollVertical)
+        assertTrue(short.scrollVertical)
+        val runtime = LiveDefaultPlayerConfiguration(expanded, short, null)
+        assertFalse(runtime.plan.isCustomFlow(large))
+        assertTrue(runtime.usesVerticalScroll)
+        assertFalse(resolve(expanded, width = 412.dp, height = 930.dp).scrollVertical)
+
+        val wide = resolve(expanded, width = 1280.dp, height = 720.dp, preference = ModernLandscapeLayout.WIDE_WAVEFORM)
+        val balanced = resolve(expanded, width = 1280.dp, height = 720.dp, preference = ModernLandscapeLayout.BALANCED)
+        assertEquals(DefaultPlayerArrangement.WideWaveform, wide.arrangement)
+        assertEquals(DefaultPlayerArrangement.Balanced, balanced.arrangement)
+        assertEquals(resolve(configuration(appearance = base), width = 1280.dp, height = 720.dp).progressRegionHeight,
+            wide.progressRegionHeight)
+    }
+
     @Test fun artworkFreeLayoutsReclaimWidthWithoutRequiringAnArtworkMinimum() {
         val appearance = ModernPlayerAppearance.Default.copy(artwork = ModernArtworkAppearance(size = ModernArtworkSize.COMPACT))
         val snapshot = configuration(hidden = listOf(ARTWORK), appearance = appearance)

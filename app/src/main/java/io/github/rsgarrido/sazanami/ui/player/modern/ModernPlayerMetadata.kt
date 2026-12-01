@@ -32,7 +32,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -59,7 +58,8 @@ internal fun ModernPlayerMetadataCarousel(
     loadExpandedMetadata: Boolean = true,
     unclippedDestinationBounds: Boolean = false,
     measurementIdentity: Any? = null,
-    runtimePlan: DefaultPlayerRuntimePlan? = null
+    runtimePlan: DefaultPlayerRuntimePlan? = null,
+    metadataAppearance: ModernMetadataAppearance = ModernMetadataAppearance()
 ) {
     val metadataVisibility = runtimePlan?.metadataVisibility ?: DefaultMorphMetadataVisibility()
     var pageWidthPx by remember { mutableFloatStateOf(1f) }
@@ -149,7 +149,8 @@ internal fun ModernPlayerMetadataCarousel(
                         ) onOpenArtistClick else null,
                         expandedContentAlpha = expandedContentAlpha,
                         loadExpandedMetadata = loadExpandedMetadata,
-                        runtimePlan = runtimePlan
+                        runtimePlan = runtimePlan,
+                        metadataAppearance = metadataAppearance
                     )
                 }
             }
@@ -170,7 +171,8 @@ private fun ModernPlayerMetadataPage(
     onTrackInfoClick: (() -> Unit)?,
     expandedContentAlpha: Float,
     loadExpandedMetadata: Boolean,
-    runtimePlan: DefaultPlayerRuntimePlan?
+    runtimePlan: DefaultPlayerRuntimePlan?,
+    metadataAppearance: ModernMetadataAppearance
 ) {
     var audioQualityInfo by remember(song.id, song.filePath) {
         mutableStateOf<AudioQualityInfo?>(null)
@@ -202,7 +204,8 @@ private fun ModernPlayerMetadataPage(
         onOpenArtistClick = onOpenArtistClick,
         onTrackInfoClick = onTrackInfoClick,
         expandedContentAlpha = expandedContentAlpha,
-        runtimePlan = runtimePlan
+        runtimePlan = runtimePlan,
+        metadataAppearance = metadataAppearance
     )
 }
 
@@ -223,7 +226,8 @@ internal fun ModernPlayerMetadataContent(
     onOpenArtistClick: (() -> Unit)? = null,
     onTrackInfoClick: (() -> Unit)? = null,
     expandedContentAlpha: Float = 1f,
-    runtimePlan: DefaultPlayerRuntimePlan? = null
+    runtimePlan: DefaultPlayerRuntimePlan? = null,
+    metadataAppearance: ModernMetadataAppearance = ModernMetadataAppearance()
 ) {
     val metadataVisibility = runtimePlan?.metadataVisibility ?: DefaultMorphMetadataVisibility()
     val showAlbum = runtimePlan?.isVisible(DefaultPlayerElement.ALBUM) ?: true
@@ -246,7 +250,8 @@ internal fun ModernPlayerMetadataContent(
             expandedContentAlpha = expandedContentAlpha,
             visibility = metadataVisibility,
             showAlbum = showAlbum,
-            refreshPersistentSizeOnPlacement = runtimePlan != null
+            refreshPersistentSizeOnPlacement = runtimePlan != null,
+            metadataAppearance = metadataAppearance
         )
 
         if (layoutAppearance.showAudioQualityBadge) {
@@ -286,9 +291,12 @@ internal fun ModernPlayerMetadata(
     expandedContentAlpha: Float = 1f,
     visibility: DefaultMorphMetadataVisibility = DefaultMorphMetadataVisibility(),
     showAlbum: Boolean = true,
-    refreshPersistentSizeOnPlacement: Boolean = false
+    refreshPersistentSizeOnPlacement: Boolean = false,
+    metadataAppearance: ModernMetadataAppearance = ModernMetadataAppearance()
 ) {
     if (!visibility.hasDestination && !showAlbum) return
+    val textStyles = resolveModernMetadataTextStyles(MaterialTheme.typography, metadataAppearance)
+    val spacing = metadataAppearance.spacing
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (alignment == ModernMetadataAlignment.CENTER) {
@@ -307,21 +315,22 @@ internal fun ModernPlayerMetadata(
                 .hiddenFromDefaultMorph(hidePersistentContent)
         ) {
             if (visibility.title) Text(
-            text = currentSong.title.ifBlank { stringResource(R.string.player_unknown_title) },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
+                text = currentSong.title.ifBlank { stringResource(R.string.player_unknown_title) },
+                style = textStyles.title,
                 color = style.contentColor,
                 maxLines = 2,
                 textAlign = alignment.textAlign(),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (visibility.title && visibility.artist) Spacer(modifier = Modifier.height(6.dp))
+            if (visibility.title && visibility.artist) {
+                Spacer(modifier = Modifier.height(spacing.titleArtistGapDp.dp))
+            }
 
             if (visibility.artist) Text(
-            text = currentSong.artist.ifBlank { stringResource(R.string.player_unknown_artist) },
-                style = MaterialTheme.typography.titleMedium,
-                color = style.secondaryContentColor,
+                text = currentSong.artist.ifBlank { stringResource(R.string.player_unknown_artist) },
+                style = textStyles.artist,
+                color = metadataAppearance.secondaryEmphasis.resolveColor(style.secondaryContentColor, style.contentColor),
                 maxLines = 1,
                 textAlign = alignment.textAlign(),
                 modifier = Modifier
@@ -334,12 +343,12 @@ internal fun ModernPlayerMetadata(
             )
         }
 
-        if (showAlbum && visibility.hasDestination) Spacer(modifier = Modifier.height(3.dp))
+        if (showAlbum && visibility.hasDestination) Spacer(modifier = Modifier.height(spacing.albumGapDp.dp))
 
         if (showAlbum) Text(
             text = currentSong.album.ifBlank { stringResource(R.string.player_unknown_album) },
-            style = MaterialTheme.typography.bodyMedium,
-            color = style.tertiaryContentColor,
+            style = textStyles.album,
+            color = metadataAppearance.secondaryEmphasis.resolveColor(style.tertiaryContentColor, style.contentColor),
             maxLines = 1,
             textAlign = alignment.textAlign(),
             modifier = Modifier

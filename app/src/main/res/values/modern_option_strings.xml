@@ -65,4 +65,17 @@
     <string name="modern_option_layout_density_relaxed">Relaxed</string>
     <string name="modern_option_metadata_alignment_left">Left</string>
     <string name="modern_option_metadata_alignment_center">Center</string>
+    <string name="modern_metadata_size">Metadata size</string>
+    <string name="modern_title_weight">Title weight</string>
+    <string name="modern_secondary_metadata_emphasis">Secondary metadata emphasis</string>
+    <string name="modern_metadata_spacing">Metadata spacing</string>
+    <string name="modern_option_metadata_compact">Compact</string>
+    <string name="modern_option_metadata_standard">Standard</string>
+    <string name="modern_option_metadata_large">Large</string>
+    <string name="modern_option_title_weight_regular">Regular</string>
+    <string name="modern_option_title_weight_medium">Medium</string>
+    <string name="modern_option_title_weight_bold">Bold</string>
+    <string name="modern_option_metadata_subtle">Subtle</string>
+    <string name="modern_option_metadata_prominent">Prominent</string>
+    <string name="modern_option_metadata_spacious">Spacious</string>
 </resources>

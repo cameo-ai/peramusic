@@ -184,7 +184,7 @@ internal fun MusicScreenOverlays(
         ) || (isPlayerExpanded && !playerPresentationInputEnabled)
         val expandedInputBlocked = playerInputBlocked || lyricsTransitionState.lyricsOwnsInput
         val defaultScrollState = if (liveDefault != null) rememberScrollState() else null
-        val scrollBoundaryDrag = if (liveDefault?.hasCustomVerticalFlow == true && defaultScrollState != null) {
+        val scrollBoundaryDrag = if (liveDefault?.usesVerticalScroll == true && defaultScrollState != null) {
             rememberDefaultPlayerScrollBoundaryDrag(
                 defaultScrollState, playerMorphState, lyricsTransitionState,
                 inputEnabled = !playerInputBlocked

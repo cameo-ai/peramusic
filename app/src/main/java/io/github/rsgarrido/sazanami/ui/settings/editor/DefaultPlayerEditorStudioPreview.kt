@@ -51,7 +51,7 @@ private fun ConstrainedDefaultPlayerEditorPreview() =
     EditorStudioFixture(
         DefaultPlayerEditorCategory.Appearance,
         DefaultPlayerEditorPreviewArrangement.Vertical,
-        expandedGroup = DefaultPlayerAppearanceGroup.SEEK_BAR
+        expandedGroup = DefaultPlayerAppearanceGroup.TRACK_DETAILS
     )
 
 @Preview(name = "Editor compact • Appearance overview", widthDp = 412, heightDp = 870, uiMode = Configuration.UI_MODE_NIGHT_NO)

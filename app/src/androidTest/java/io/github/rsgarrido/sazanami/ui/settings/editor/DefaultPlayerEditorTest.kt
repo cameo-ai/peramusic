@@ -61,6 +61,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -102,6 +103,11 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSpacing
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSecondaryMetadataEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTitleWeight
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarColorMode
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
@@ -593,6 +599,60 @@ class DefaultPlayerEditorTest {
             assertEquals(0, closed)
             assertTrue(submissions.isEmpty())
         }
+    }
+
+    @Test fun trackDetailsTypographyEditsTheSharedPreviewAndSurvivesRecreation() {
+        viewport.value = DpSize(1200.dp, 720.dp)
+        mount()
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        appearanceChoice("metadata_size", ModernMetadataSize.STANDARD).assertDoesNotExist()
+        openAppearanceGroup("track_details")
+        appearanceChoice("metadata_alignment", custom.configuration.appearance.layout.metadataAlignment)
+            .performScrollTo().assertIsSelected()
+        selectAppearance("metadata_size", ModernMetadataSize.COMPACT)
+        val title = compose.onNodeWithText(text(R.string.default_player_editor_sample_track), useUnmergedTree = true)
+        val artist = compose.onNodeWithText("Sazanami", useUnmergedTree = true)
+        val album = compose.onNodeWithText(text(R.string.default_player_editor_sample_album), useUnmergedTree = true)
+        assertEquals(20.4f, title.textLayout().layoutInput.style.fontSize.value, 0.01f)
+        val standardAlbumColor = album.textColor()
+        artist.assertDoesNotExist()
+
+        selectAppearance("metadata_size", ModernMetadataSize.LARGE)
+        selectAppearance("title_weight", ModernTitleWeight.REGULAR)
+        selectAppearance("secondary_metadata_emphasis", ModernSecondaryMetadataEmphasis.PROMINENT)
+        selectAppearance("metadata_spacing", ModernMetadataSpacing.SPACIOUS)
+        val expected = ModernMetadataAppearance(ModernMetadataSize.LARGE, ModernTitleWeight.REGULAR,
+            ModernSecondaryMetadataEmphasis.PROMINENT, ModernMetadataSpacing.SPACIOUS)
+        assertTrue(album.textColor().alpha > standardAlbumColor.alpha)
+        compose.runOnIdle {
+            val draft = requireNotNull(session.draft)
+            assertEquals(expected, draft.working.appearance.metadata)
+            assertEquals(custom.configuration.layout, draft.working.layout)
+            assertEquals(custom.configuration, storage.value.catalog.state.resolve(custom.identity)?.configuration)
+            assertTrue(draft.isDirty && submissions.isEmpty())
+        }
+
+        selectCategory(DefaultPlayerEditorCategory.Visibility)
+        visibility(DefaultPlayerElement.ARTIST).performScrollTo().performClick().assertIsOn()
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        for (arrangement in DefaultPlayerEditorPreviewArrangement.entries) {
+            chooseArrangement(arrangement)
+            val titleStyle = title.textLayout().layoutInput.style
+            assertEquals(28.8f, titleStyle.fontSize.value, 0.01f)
+            assertEquals(FontWeight.Normal, titleStyle.fontWeight)
+            val artistNode = artist.fetchSemanticsNode()
+            val expectedGap = with(artistNode.layoutInfo.density) { 10.dp.roundToPx().toFloat() }
+            assertEquals(expectedGap, artistNode.boundsInRoot.top - title.fetchSemanticsNode().boundsInRoot.bottom, 0.5f)
+            assertEquals(19.2f, artist.textLayout().layoutInput.style.fontSize.value, 0.01f)
+            assertEquals(16.8f, album.textLayout().layoutInput.style.fontSize.value, 0.01f)
+        }
+        recreateEditor()
+        compose.onNodeWithTag("default_player_editor_preview_WideWaveform").assertIsDisplayed()
+        appearanceChoice("metadata_spacing", ModernMetadataSpacing.SPACIOUS).performScrollTo().assertIsSelected()
+        assertEquals(28.8f, title.textLayout().layoutInput.style.fontSize.value, 0.01f)
+        compose.onNodeWithTag("default_player_editor_reset_appearance").performScrollTo().performClick()
+        assertEquals(24f, title.textLayout().layoutInput.style.fontSize.value, 0.01f)
+        assertEquals(ModernMetadataAppearance(), compose.runOnIdle { requireNotNull(session.draft).working.appearance.metadata })
     }
 
     @Test fun screenSwitchSimulatesTheBarAcrossArrangementsWithoutChangingTheEditorWindow() {
@@ -1224,10 +1284,12 @@ class DefaultPlayerEditorTest {
         }
     }
 
-    private fun SemanticsNodeInteraction.textColor(): Color {
+    private fun SemanticsNodeInteraction.textColor(): Color = textLayout().layoutInput.style.color
+
+    private fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
         performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
-        return layouts.single().layoutInput.style.color
+        return layouts.single()
     }
 
     private fun chooseArrangement(arrangement: DefaultPlayerEditorPreviewArrangement) {

@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.lerp
 import androidx.compose.ui.unit.IntOffset
@@ -216,6 +215,7 @@ internal fun DefaultPlayerMorph(
                     progress = if (metadataHasDestination) safeProgress else 0f,
                     style = style,
                     layoutAppearance = appearance.layout,
+                    metadataAppearance = appearance.metadata,
                     onOpenArtistClick = onOpenArtistClick.takeIf { metadataHasDestination },
                     gestureModifier = if (metadataHasDestination) metadataGestureModifier else Modifier,
                     visibility = if (metadataHasDestination) geometry.metadataVisibility else DefaultMorphMetadataVisibility(),
@@ -287,6 +287,7 @@ private fun DefaultMorphTitleArtist(
     progress: Float,
     style: ModernPlayerStyle,
     layoutAppearance: ModernLayoutAppearance,
+    metadataAppearance: ModernMetadataAppearance,
     onOpenArtistClick: (() -> Unit)?,
     gestureModifier: Modifier,
     visibility: DefaultMorphMetadataVisibility = DefaultMorphMetadataVisibility(),
@@ -295,14 +296,16 @@ private fun DefaultMorphTitleArtist(
 ) {
     val useCenteredAlignment =
         layoutAppearance.metadataAlignment == ModernMetadataAlignment.CENTER && progress >= 0.72f
+    val typography = MaterialTheme.typography
+    val expandedText = resolveModernMetadataTextStyles(typography, metadataAppearance)
     val titleStyle = lerp(
-        MaterialTheme.typography.titleMedium,
-        MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+        typography.titleMedium,
+        expandedText.title,
         progress
     )
     val artistStyle = lerp(
-        MaterialTheme.typography.bodySmall,
-        MaterialTheme.typography.titleMedium,
+        typography.bodySmall,
+        expandedText.artist,
         progress
     )
     Box(
@@ -367,14 +370,16 @@ private fun DefaultMorphTitleArtist(
                             .suppressDefaultMorphSemantics(!visibility.title && progress > 0f)
                     )
                     if (titleAlpha > 0f && artistAlpha > 0f) Spacer(
-                        modifier = Modifier.height((6f * progress * minOf(titleAlpha, artistAlpha)).dp)
+                        modifier = Modifier.height(
+                            (metadataAppearance.spacing.titleArtistGapDp * progress * minOf(titleAlpha, artistAlpha)).dp
+                        )
                     )
                     if (artistAlpha > 0f) Text(
                 text = item.song.artist.ifBlank { stringResource(R.string.player_unknown_artist) },
                         style = artistStyle,
                         color = lerpColor(
                             MaterialTheme.colorScheme.onSurfaceVariant,
-                            style.secondaryContentColor,
+                            metadataAppearance.secondaryEmphasis.resolveColor(style.secondaryContentColor, style.contentColor),
                             progress
                         ),
                         maxLines = 1,

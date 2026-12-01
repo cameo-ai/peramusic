@@ -18,8 +18,7 @@ internal data class LiveDefaultPlayerConfiguration(
     val carousel: ModernArtworkCarouselPresentation?
 ) {
     val plan = DefaultPlayerRuntimePlan.from(applied, layout.arrangement)
-    val hasCustomVerticalFlow = layout.arrangement == DefaultPlayerArrangement.Vertical &&
-        plan.isCustomFlow(applied.appearance)
+    val usesVerticalScroll = usesDefaultPlayerVerticalScroll(applied.appearance, layout, plan)
     val structure = DefaultPlayerMorphStructure.from(applied)
     val layoutBoundary = layout to structure
 }

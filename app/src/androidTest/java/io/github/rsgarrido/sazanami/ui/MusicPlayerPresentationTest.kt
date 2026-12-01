@@ -100,6 +100,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
@@ -181,6 +182,11 @@ import io.github.rsgarrido.sazanami.ui.player.classicwheel.ClassicWheelMenuScree
 import io.github.rsgarrido.sazanami.ui.player.classicwheel.ClassicWheelMenuState
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerMorphBounds
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerMorphGeometry
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSpacing
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSecondaryMetadataEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTitleWeight
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerArrangement
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
@@ -4735,9 +4741,14 @@ class MusicPlayerPresentationTest {
                 .map { id -> sourceLayout.sections.single { it.sectionId == id } }
                 .map { if (it.sectionId == "artwork") it.copy(regionId = "artwork_trailing") else it }
             val intendedLayout = sourceLayout.copy(sections = sections, hiddenElementIds = listOf("artist"))
+            val savedTypography = ModernMetadataAppearance(ModernMetadataSize.LARGE, ModernTitleWeight.REGULAR,
+                ModernSecondaryMetadataEmphasis.PROMINENT, ModernMetadataSpacing.SPACIOUS)
+            val appliedTypography = ModernMetadataAppearance(ModernMetadataSize.COMPACT, ModernTitleWeight.MEDIUM,
+                ModernSecondaryMetadataEmphasis.SUBTLE, ModernMetadataSpacing.COMPACT)
             val savedAppearance = original.appearance.copy(
                 background = original.appearance.background.copy(style = ModernBackgroundStyle.PURE_BLACK),
-                showStatusBar = false
+                showStatusBar = false,
+                metadata = savedTypography
             )
             val intended = DefaultPlayerConfigurationSnapshot(
                 savedAppearance, normalizeDefaultPlayerLayout(intendedLayout).configuration
@@ -4745,6 +4756,20 @@ class MusicPlayerPresentationTest {
             fun catalog() = runBlocking {
                 val storage = withTimeout(5_000) { presets.storage.first { it is DefaultPlayerPresetStorage.Writable } }
                 (storage as DefaultPlayerPresetStorage.Writable).catalog.state
+            }
+            fun editTypography(options: ModernMetadataAppearance) {
+                composeRule.onNodeWithTag("default_player_editor_appearance_group_track_details")
+                    .performScrollTo().performClick()
+                val choices = mapOf<String, Enum<*>>(
+                    "metadata_size" to options.size,
+                    "title_weight" to options.titleWeight,
+                    "secondary_metadata_emphasis" to options.secondaryEmphasis,
+                    "metadata_spacing" to options.spacing
+                )
+                for ((field, option) in choices) {
+                    composeRule.onNodeWithTag("default_player_appearance_${field}_${option.name}")
+                        .performScrollTo().performClick().assertIsSelected()
+                }
             }
             composeRule.setContent {
                 val storage = authority.storage.collectAsStateWithLifecycle().value
@@ -4795,6 +4820,7 @@ class MusicPlayerPresentationTest {
             composeRule.onNodeWithTag("default_player_editor_appearance_group_background").performScrollTo().performClick()
             val pureBlack = composeRule.onNodeWithTag("default_player_appearance_background_style_PURE_BLACK")
             pureBlack.performScrollTo().performClick().assertIsSelected()
+            editTypography(savedTypography)
             composeRule.onNodeWithTag("default_player_editor_appearance_group_screen").performScrollTo().performClick()
             composeRule.onNodeWithTag("default_player_editor_show_status_bar")
                 .performScrollTo().assertIsOn().performClick().assertIsOff()
@@ -4826,6 +4852,12 @@ class MusicPlayerPresentationTest {
             assertTrue(balanced.expanded.artwork.left > balanced.expanded.text.right)
             assertTrue(placedProgressBounds().bottom <= balanced.expanded.text.top)
             composeRule.onNodeWithText(song.title).assertIsDisplayed()
+            val savedTitleStyle = renderedDefaultMetadataLayout(song.title).layoutInput.style
+            assertEquals(28.8f, savedTitleStyle.fontSize.value, 0.01f)
+            assertEquals(FontWeight.Normal, savedTitleStyle.fontWeight)
+            val savedAlbumStyle = renderedDefaultMetadataLayout(song.album).layoutInput.style
+            assertEquals(16.8f, savedAlbumStyle.fontSize.value, 0.01f)
+            assertTrue(savedAlbumStyle.color.alpha > 0.68f)
             composeRule.onNodeWithText(song.artist).assertDoesNotExist()
             composeRule.onAllNodesWithContentDescription(text(R.string.player_pause)).assertCountEquals(1)
 
@@ -4846,7 +4878,8 @@ class MusicPlayerPresentationTest {
             composeRule.onNodeWithTag("default_player_editor_visibility_artwork").performScrollTo().performClick()
             selectEditorCategory(DefaultPlayerEditorCategory.Appearance)
             composeRule.onNodeWithTag("default_player_editor_reset_appearance").performScrollTo().performClick()
-            val appliedIntent = DefaultPlayerConfigurationSnapshot(original.appearance, normalizeDefaultPlayerLayout(
+            editTypography(appliedTypography)
+            val appliedIntent = DefaultPlayerConfigurationSnapshot(original.appearance.copy(metadata = appliedTypography), normalizeDefaultPlayerLayout(
                 intendedLayout.copy(hiddenElementIds = listOf("artwork", "artist"))
             ).configuration)
             composeRule.onNodeWithTag("default_player_editor_apply").performClick()
@@ -4882,6 +4915,12 @@ class MusicPlayerPresentationTest {
             val withoutArtwork = awaitExpandedSnapshot(fixture)
             awaitWindowBars(statusVisible = true)
             assertEquals(DefaultPlayerArrangement.Balanced, withoutArtwork.arrangement)
+            val appliedTitleStyle = renderedDefaultMetadataLayout(song.title).layoutInput.style
+            assertEquals(20.4f, appliedTitleStyle.fontSize.value, 0.01f)
+            assertEquals(FontWeight.Medium, appliedTitleStyle.fontWeight)
+            val appliedAlbumStyle = renderedDefaultMetadataLayout(song.album).layoutInput.style
+            assertEquals(11.9f, appliedAlbumStyle.fontSize.value, 0.01f)
+            assertTrue(appliedAlbumStyle.color.alpha < Color.White.copy(alpha = 0.68f).alpha)
             composeRule.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(0)
             composeRule.onNodeWithText(song.artist).assertDoesNotExist()
             composeRule.runOnIdle {
@@ -4909,6 +4948,29 @@ class MusicPlayerPresentationTest {
             runBlocking { job.cancelAndJoin() }
             check(!file.exists() || file.delete())
         }
+    }
+
+    private fun renderedDefaultMetadataLayout(expectedText: String): TextLayoutResult {
+        // The clickable player container merges labels and can expose the seekbar clock's text action.
+        // Find the text leaf while honoring the semantics cleared on hidden morph and carousel copies.
+        val clearsSemantics = SemanticsMatcher("clears semantics") { it.config.isClearingSemantics }
+        val exactText = SemanticsMatcher("renders only '$expectedText'") {
+            it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == expectedText
+        }
+        val node = composeRule.onNode(
+            exactText and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and
+                !clearsSemantics and !hasAnyAncestor(clearsSemantics),
+            useUnmergedTree = true
+        ).assertIsDisplayed()
+        val layout = metadataTextLayout(node)
+        assertEquals("The layout action must measure the requested metadata", expectedText, layout.layoutInput.text.text)
+        return layout
+    }
+
+    private fun metadataTextLayout(node: SemanticsNodeInteraction): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        return layouts.single()
     }
 
     private fun awaitWindowBars(
@@ -5566,6 +5628,65 @@ class MusicPlayerPresentationTest {
         }
         composeRule.runOnIdle { assertTrue(fixture.calls.isEmpty() && fixture.seeks.isEmpty()) }
         stage("completed")
+    }
+
+    @Test fun liveDefaultTypographyOverflowKeepsControlsReachableAndBoundaryGesturesWorking() {
+        val fixture = liveDefaultFixture { song ->
+            song.copy(title = "波の記憶 · Canción del océano · 바다의 기억 · ${song.title} · ".repeat(3),
+                album = "Recuerdos junto al mar · 海辺の記憶 · 바닷가의 기억 · ${song.title}")
+        }.apply {
+            viewport.value = DpSize(412.dp, 360.dp)
+            fontScale.value = 1.7f
+            provideLyricsForCurrentSong = true
+            committedDefault.value = DefaultPlayerConfigurationSnapshot.fromLegacy(appearance.value.copy(
+                metadata = ModernMetadataAppearance(size = ModernMetadataSize.LARGE, spacing = ModernMetadataSpacing.SPACIOUS)
+            ))
+        }
+        composeRule.setContent { fixture.Content() }
+        assertEquals(DefaultPlayerArrangement.Vertical, awaitExpandedSnapshot(fixture, requireLiveArtwork = true).arrangement)
+        composeRule.runOnIdle {
+            val live = requireNotNull(fixture.liveDefault)
+            assertEquals(DefaultPlayerConfigurationSnapshot.fromLegacy(live.applied.appearance).layout, live.applied.layout)
+            assertTrue(live.layout.scrollVertical)
+        }
+        val song = requireNotNull(fixture.current.value)
+        val scrollChild = hasAnyAncestor(hasScrollAction())
+        val expandedTitle = metadataTextLayout(composeRule.onNode(hasText(song.title) and scrollChild, useUnmergedTree = true))
+        assertEquals(2, expandedTitle.lineCount)
+        assertEquals(28.8f, expandedTitle.layoutInput.style.fontSize.value, 0.01f)
+        val expandedAlbum = metadataTextLayout(composeRule.onNode(hasText(song.album) and scrollChild, useUnmergedTree = true))
+        assertEquals(1, expandedAlbum.lineCount)
+
+        val scroll = defaultVerticalScrollNode()
+        val scrollNode = scroll.fetchSemanticsNode()
+        val range = scrollNode.config[SemanticsProperties.VerticalScrollAxisRange]
+        val (top, max) = composeRule.runOnIdle { range.value() to range.maxValue() }
+        assertEquals(0f, top, 0f)
+        assertTrue(max > 0f)
+        val play = composeRule.onNodeWithContentDescription(text(R.string.player_play))
+        play.assert(scrollChild).assertIsNotDisplayed()
+        fun scrollTo(offset: Float) {
+            scroll.performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(0f, offset - range.value())) }
+            composeRule.waitUntil("typography scroll position $offset", 5_000) { range.value() == offset }
+            composeRule.runOnIdle {
+                assertEquals(PlayerPresentation.Expanded, fixture.morph.settledPresentation)
+                assertEquals(PlayerSurfaceState.EXPANDED, fixture.lyrics.settledSurface)
+            }
+        }
+        val root = composeRule.onRoot()
+        val center = scrollNode.boundsInRoot.center - root.fetchSemanticsNode().positionInRoot
+        val travel = Offset(0f, scrollNode.boundsInRoot.height * .39f)
+        scrollTo(max)
+        play.assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription(text(R.string.player_play)).assertCountEquals(1)
+        root.performTouchInput { swipe(center + travel, center - travel) }
+        awaitGestureLyricsAndReturn(fixture, requireArtwork = false)
+        scrollTo(0f)
+        root.performTouchInput { swipe(center - travel, center + travel) }
+        composeRule.waitUntil("collapsed after a fresh top-edge drag", 5_000) { fixture.morph.isCollapsedAndIdle }
+        val miniTitle = metadataTextLayout(composeRule.onNodeWithText(song.title))
+        assertEquals(16f, miniTitle.layoutInput.style.fontSize.value, 0.01f)
+        composeRule.runOnIdle { assertTrue(fixture.calls.isEmpty() && fixture.seeks.isEmpty()) }
     }
 
     @Test fun liveDefaultCustomVerticalPreservesDirectSeekAndArtworkSwipe() {

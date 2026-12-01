@@ -238,6 +238,7 @@ internal fun ModernExpandedPlayer(
                     unclippedDestinationBounds = unclippedDestinations,
                     measurementIdentity = destinationPublisher?.identity,
                     runtimePlan = runtimePlan,
+                    metadataAppearance = appearance.metadata,
                     modifier = Modifier.fillMaxWidth(),
                     onPersistentContentBoundsChanged = { bounds ->
                         if (canPublishDestinations()) destinationPublisher?.metadata(bounds)
