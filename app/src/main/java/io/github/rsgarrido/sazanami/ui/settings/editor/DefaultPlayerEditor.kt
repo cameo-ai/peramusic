@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -141,19 +143,13 @@ internal fun DefaultPlayerEditor(
                 EditorHeader(draft.displayName(storage), draft.isDirty, shell, session.canLeave, ::requestClose)
                 val message = when {
                     isCommitting -> if (submittedCopy == null) R.string.default_player_editor_saving else null
+                    naming != null -> null // The naming dialog owns its validation and storage messages.
                     unconfirmed -> R.string.default_player_editor_save_unconfirmed
                     else -> targetStatus.message()
                         ?: (transaction as? DefaultPlayerEditorTransaction.Failed)?.result?.errorMessageRes()
                 }
-                message?.let {
-                    Text(
-                        stringResource(it),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                            .testTag(if (isCommitting) "default_player_editor_saving" else "default_player_editor_commit_error")
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                if (message != null && shell != DefaultPlayerEditorShell.Constrained) {
+                    EditorPersistenceStatus(message, isCommitting)
                 }
                 when (shell) {
                     DefaultPlayerEditorShell.Expanded -> Row(
@@ -179,6 +175,12 @@ internal fun DefaultPlayerEditor(
                         CategoryBar(session)
                         EditorControls(session, draft, shell, targetStatus, Modifier, pageViewport)
                     }
+                }
+                if (message != null && shell == DefaultPlayerEditorShell.Constrained) {
+                    EditorPersistenceStatus(
+                        message, isCommitting,
+                        reveal = isCommitting || unconfirmed || transaction is DefaultPlayerEditorTransaction.Failed
+                    )
                 }
                 EditorActionBar(session, draft, storage, ::requestClose)
             }
@@ -221,6 +223,26 @@ internal fun DefaultPlayerEditor(
             }
         )
     }
+}
+
+@Composable
+private fun EditorPersistenceStatus(@StringRes message: Int, saving: Boolean, reveal: Boolean = false) {
+    val revealModifier = if (reveal) {
+        val requester = remember { BringIntoViewRequester() }
+        var placed by remember { mutableStateOf(false) }
+        LaunchedEffect(message, placed) {
+            if (placed) requester.bringIntoView()
+        }
+        Modifier.bringIntoViewRequester(requester).onGloballyPositioned { placed = true }
+    } else Modifier
+    Text(
+        stringResource(message),
+        modifier = revealModifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag(if (saving) "default_player_editor_saving" else "default_player_editor_commit_error")
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

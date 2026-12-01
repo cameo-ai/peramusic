@@ -63,6 +63,6 @@
     <string name="default_player_editor_show_album">Mostrar álbum</string>
     <string name="default_player_editor_show_elapsed">Mostrar tiempo transcurrido</string>
     <string name="default_player_editor_show_total">Mostrar duración total</string>
-    <string name="default_player_editor_protected_controls">Los controles de reproducción, el avance, Más y la cola siempre están disponibles.</string>
+    <string name="default_player_editor_protected_controls">Los controles de reproducción, la barra de progreso, Más y la cola siempre están disponibles.</string>
     <string name="default_player_editor_reset_visibility">Restablecer visibilidad</string>
 </resources>

@@ -60,6 +60,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertCountEquals
@@ -4767,6 +4768,14 @@ class MusicPlayerPresentationTest {
             composeRule.onNodeWithTag("default_player_editor_close").performClick()
             composeRule.onNode(hasClickAction() and hasText(text(R.string.default_player_editor_discard)) and
                 hasAnyAncestor(isDialog())).performClick()
+            awaitProductionPresetManager()
+            assertEquals(applied, catalog())
+            openProductionEditor(customRow, R.string.default_player_presets_customize)
+            composeRule.onNodeWithTag("default_player_editor_category_Layout").assertIsSelected()
+            composeRule.onNodeWithTag("default_player_editor_apply").assertIsNotEnabled()
+            selectEditorCategory(DefaultPlayerEditorCategory.Visibility)
+            composeRule.onNodeWithTag("default_player_editor_visibility_artist").assertIsDisplayed().assertIsOff()
+            composeRule.onNodeWithTag("default_player_editor_close").performClick()
             awaitProductionPresetManager()
             assertEquals(applied, catalog())
             leavePresetSettings()

@@ -8,12 +8,14 @@ sealed interface DefaultPlayerPreset {
     val identity: DefaultPlayerPresetIdentity
     val configuration: DefaultPlayerConfigurationSnapshot
 
+    @ConsistentCopyVisibility
     data class BuiltIn internal constructor(
         override val identity: DefaultPlayerPresetIdentity.BuiltIn
     ) : DefaultPlayerPreset {
         override val configuration = identity.preset.configurationSnapshot()
     }
 
+    @ConsistentCopyVisibility
     data class Custom internal constructor(
         override val identity: DefaultPlayerPresetIdentity.User,
         val name: String,

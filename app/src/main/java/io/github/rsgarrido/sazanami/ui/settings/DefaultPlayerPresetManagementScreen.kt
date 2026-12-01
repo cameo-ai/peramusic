@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -65,7 +67,7 @@ import io.github.rsgarrido.sazanami.ui.readableContentWidth
 import java.util.UUID
 import kotlinx.coroutines.launch
 
-private enum class NameOperation(@StringRes val label: Int, @StringRes val confirmation: Int) {
+private enum class NameOperation(@get:StringRes val label: Int, @get:StringRes val confirmation: Int) {
     CREATE(R.string.default_player_presets_create, R.string.default_player_presets_create),
     DUPLICATE(R.string.default_player_presets_duplicate, R.string.default_player_presets_duplicate),
     RENAME(R.string.default_player_presets_rename, R.string.default_player_presets_save)
@@ -286,7 +288,8 @@ internal fun DefaultPlayerPresetNameDialog(
         properties = DialogProperties(dismissOnBackPress = !pending, dismissOnClickOutside = !pending),
         title = { Text(stringResource(titleRes)) },
         text = {
-            Column {
+            // Keep the dialog actions outside the field's scroll area when the IME limits height.
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = onNameChange,

@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -40,6 +41,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -381,6 +383,51 @@ class DefaultPlayerEditorTest {
         }
     }
 
+    @Test fun constrainedApplyFailureKeepsFeedbackAndNamingReachable() {
+        viewport.value = DpSize(360.dp, 460.dp)
+        fontScale.floatValue = 1.8f
+        submit = { DefaultPlayerPresetWriteResult.StorageFailed(java.io.IOException("Test write failure")) }
+        mount()
+        moveDown(DefaultPlayerSection.PROGRESS).assertIsDisplayed().performClick()
+        val working = compose.runOnIdle { requireNotNull(session.draft).working }
+        val page = compose.onNodeWithTag("default_player_editor_Constrained")
+        val range = page.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        page.performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(0f, range.maxValue())) }
+        compose.waitUntil(5_000) { range.value() == range.maxValue() }
+
+        val apply = compose.onNodeWithTag("default_player_editor_apply")
+        apply.assertIsDisplayed().assertIsEnabled().performClick()
+        val feedback = compose.onNodeWithTag("default_player_editor_commit_error")
+        feedback.assert(hasText(text(R.string.default_player_presets_write_failed)))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assertIsDisplayed()
+        apply.assertIsEnabled()
+        compose.runOnIdle {
+            assertSame(working, requireNotNull(session.draft).working)
+            assertEquals(1, submissions.size)
+            assertEquals(0, closed)
+        }
+
+        // Bring the action row fully into view after its feedback has expanded the page.
+        page.performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(0f, range.maxValue())) }
+        compose.waitUntil(5_000) { range.value() == range.maxValue() }
+        apply.assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithTag("default_player_editor_save_as_new").assertIsDisplayed().performClick()
+        val name = compose.onNodeWithTag("defaultPlayerPresetName")
+        name.assert(hasAnyAncestor(hasScrollAction())).performTextReplacement("x".repeat(41))
+        val confirm = compose.onNodeWithTag("defaultPlayerPresetConfirm")
+        confirm.assertIsDisplayed().performClick()
+        compose.onNodeWithText(text(R.string.default_player_presets_name_too_long))
+            .assert(hasAnyAncestor(hasScrollAction())).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.settings_cancel)).assertIsDisplayed().performClick()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.runOnIdle {
+            assertSame(working, requireNotNull(session.draft).working)
+            assertEquals(1, submissions.size)
+            assertEquals(catalog, storage.value.catalog.state)
+        }
+    }
+
     @Test fun activityRecreationRetainsDraftCategoryAndPreviewState() {
         mount()
         moveDown(DefaultPlayerSection.PROGRESS).performScrollTo().performClick()
@@ -446,8 +493,13 @@ class DefaultPlayerEditorTest {
         dimming.assertDoesNotExist()
         color.assertExists()
         val swatch = 0xFF173A35L
-        compose.onNodeWithTag("default_player_appearance_background_swatch_FF173A35")
-            .performScrollTo().performClick()
+        val swatchControl = compose.onNodeWithTag("default_player_appearance_background_swatch_FF173A35")
+        val swatchNode = swatchControl.performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        val minimumTarget = with(swatchNode.layoutInfo.density) { 48.dp.roundToPx() }
+        assertTrue(swatchNode.size.width >= minimumTarget && swatchNode.size.height >= minimumTarget)
+        swatchControl.assert(hasContentDescription("#FF173A35"))
+            .performTouchInput { click(Offset(2f, 2f)) }
+        swatchControl.assertIsSelected()
         assertEquals(swatch, compose.runOnIdle { requireNotNull(session.draft).working.appearance.background.solidColorArgb })
 
         setAppearanceColorChannel("hue", 225f)

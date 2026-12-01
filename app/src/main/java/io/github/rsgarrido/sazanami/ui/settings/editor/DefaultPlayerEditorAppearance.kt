@@ -35,7 +35,7 @@ import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerSeekbarControls
 import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerSpacingControls
 import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerTrackDetailsControls
 
-internal enum class DefaultPlayerAppearanceGroup(val id: String, @StringRes val title: Int) {
+internal enum class DefaultPlayerAppearanceGroup(val id: String, @get:StringRes val title: Int) {
     ARTWORK("artwork", R.string.modern_artwork),
     BACKGROUND("background", R.string.modern_background),
     SEEK_BAR("seekbar", R.string.modern_seekbar),

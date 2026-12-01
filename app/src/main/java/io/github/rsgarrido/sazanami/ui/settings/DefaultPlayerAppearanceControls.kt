@@ -314,8 +314,8 @@ private fun SolidColorPicker(
             )
         }
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.padding(top = 10.dp, bottom = 8.dp).selectableGroup()
         ) {
             ModernSolidColorSwatches.forEach { swatch ->
@@ -323,21 +323,27 @@ private fun SolidColorPicker(
                 val selected = sanitizeModernSolidColorArgb(swatch) == sanitized
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .background(Color(swatch.toInt()), RoundedCornerShape(10.dp))
-                        .border(
-                            width = if (selected) 3.dp else 1.dp,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
-                            },
-                            shape = RoundedCornerShape(10.dp)
-                        )
+                        .size(48.dp)
                         .selectable(selected = selected, role = Role.RadioButton) { onColorChanged { swatch } }
                         .testTag("default_player_appearance_background_swatch_$hex")
-                        .semantics { contentDescription = "#$hex" }
-                )
+                        .semantics { contentDescription = "#$hex" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val shape = RoundedCornerShape(10.dp)
+                    Box(
+                        Modifier.size(36.dp)
+                            .background(Color(swatch.toInt()), shape)
+                            .border(
+                                width = if (selected) 3.dp else 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                                },
+                                shape = shape
+                            )
+                    )
+                }
             }
         }
         ColorSlider("hue", stringResource(R.string.modern_hue), hsv.hue, 0f..359f) { value ->
