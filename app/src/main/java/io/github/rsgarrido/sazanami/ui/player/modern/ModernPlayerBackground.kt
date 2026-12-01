@@ -25,10 +25,11 @@ import io.github.rsgarrido.sazanami.data.Song
 internal fun BoxScope.ModernPlayerBackground(
     currentSong: Song,
     style: ModernPlayerStyle,
-    appearance: ModernBackgroundAppearance,
+    playerAppearance: ModernPlayerAppearance,
     artworkPalette: ModernArtworkPalette,
     statusBarInset: Dp = 0.dp
 ) {
+    val appearance = playerAppearance.background
     val policy = modernBackgroundPolicy(
         sdkInt = Build.VERSION.SDK_INT,
         backgroundStyle = appearance.style,
@@ -124,7 +125,7 @@ internal fun BoxScope.ModernPlayerBackground(
         )
     }
 
-    if (statusBarInset > 0.dp && appearance.style.supportsDimming) {
+    if (shouldDrawDefaultPlayerStatusBarScrim(playerAppearance, statusBarInset)) {
         Box(Modifier.matchParentSize().drawWithCache {
             val bandEnd = statusBarInset.toPx().coerceAtMost(size.height)
             val artworkShade = if (appearance.style == ModernBackgroundStyle.ALBUM_GRADIENT || size.height == 0f) {
@@ -148,6 +149,9 @@ internal fun BoxScope.ModernPlayerBackground(
         })
     }
 }
+
+internal fun shouldDrawDefaultPlayerStatusBarScrim(appearance: ModernPlayerAppearance, statusBarInset: Dp): Boolean =
+    appearance.showStatusBar && statusBarInset > 0.dp && appearance.background.style.supportsDimming
 
 /** Uniform backgrounds use their rendered color, including the existing solid-color scrim. */
 internal fun defaultPlayerUsesDarkStatusBarIcons(background: ModernBackgroundAppearance): Boolean {

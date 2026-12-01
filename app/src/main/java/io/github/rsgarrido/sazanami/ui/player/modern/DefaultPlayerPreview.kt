@@ -84,7 +84,7 @@ internal fun DefaultPlayerPreview(
             val artworkSize = layout?.artworkSize
                 ?: verticalDefaultArtworkSize(maxWidth, maxHeight, appearance)
             val palette = data.artworkPalette ?: ModernArtworkPalette.fallback(style.accentColor)
-            ModernPlayerBackground(data.song, style, appearance.background, palette, statusBarInset)
+            ModernPlayerBackground(data.song, style, appearance, palette, statusBarInset)
             DefaultPlayerPresentation(
                 appearance = appearance,
                 layout = layout,

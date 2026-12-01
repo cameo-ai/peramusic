@@ -2,6 +2,7 @@ package io.github.rsgarrido.sazanami.ui.player.modern
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,6 +34,27 @@ class ModernPlayerBackgroundPolicyTest {
                 val worstCase = (1f - dimming.overlayAlpha) * (1f - artworkShade) * (1f - extra)
                 assertTrue(1.05f / (Color(worstCase, worstCase, worstCase).luminance() + 0.05f) >= 4.5f)
                 if (artworkShade > 0f || dimming == ModernDimmingStrength.HIGH) assertEquals(0f, extra, 0f)
+            }
+        }
+    }
+
+    @Test fun onlyVisibleStatusBarsWithAReservedBandCanAddProtectionOverComplexBackgrounds() {
+        for (style in ModernBackgroundStyle.entries) {
+            val appearance = ModernPlayerAppearance(
+                background = ModernBackgroundAppearance(style = style, dimmingStrength = ModernDimmingStrength.LOW)
+            )
+            val usesTopProtection = when (style) {
+                ModernBackgroundStyle.ALBUM_GRADIENT,
+                ModernBackgroundStyle.BLURRED_ARTWORK,
+                ModernBackgroundStyle.DETAILED_ARTWORK -> true
+                ModernBackgroundStyle.PURE_BLACK, ModernBackgroundStyle.SOLID_COLOR -> false
+            }
+            assertEquals(style.name, usesTopProtection, shouldDrawDefaultPlayerStatusBarScrim(appearance, 24.dp))
+            assertFalse(shouldDrawDefaultPlayerStatusBarScrim(appearance.copy(showStatusBar = false), 24.dp))
+            assertFalse(shouldDrawDefaultPlayerStatusBarScrim(appearance, 0.dp))
+            if (usesTopProtection) {
+                val artworkShade = if (style == ModernBackgroundStyle.ALBUM_GRADIENT) 0f else 0.15f
+                assertTrue(defaultPlayerStatusBarScrimAlpha(appearance.background, artworkShade) > 0f)
             }
         }
     }

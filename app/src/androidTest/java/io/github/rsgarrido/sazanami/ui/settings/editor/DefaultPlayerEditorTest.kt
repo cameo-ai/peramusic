@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -633,6 +634,30 @@ class DefaultPlayerEditorTest {
         compose.onNodeWithTag("default_player_editor_reset_appearance").performScrollTo().performClick()
         switch.performScrollTo().assertIsOn()
         sampleBar.assertIsDisplayed()
+    }
+
+    @Test fun albumGradientPreviewRemovesOnlyTheStatusBarProtectionWhenHidden() {
+        viewport.value = DpSize(1200.dp, 720.dp)
+        mount() // The Colorful fixture uses Album Gradient with medium dimming.
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Vertical)
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        openAppearanceGroup("screen")
+        val switch = compose.onNodeWithTag("default_player_editor_show_status_bar")
+        switch.performScrollTo().assertIsOn()
+        val preview = compose.onNodeWithTag("default_player_editor_preview_Vertical").assertIsDisplayed()
+        val bandCenterY = compose.onNodeWithTag("default_player_editor_sample_status_bar", useUnmergedTree = true)
+            .fetchSemanticsNode().size.height / 2
+        fun sampleGradient(): Pair<Color, Color> {
+            val pixels = preview.captureToImage().toPixelMap()
+            // Sample between the status indicators and near the side at mid-height to avoid player content.
+            return pixels[pixels.width / 2, bandCenterY] to pixels[1, pixels.height / 2]
+        }
+
+        val (shownTop, shownMiddle) = sampleGradient()
+        switch.performClick().assertIsOff()
+        val (hiddenTop, hiddenMiddle) = sampleGradient()
+        assertTrue("Hiding the bar should lighten its reserved band", hiddenTop.luminance() > shownTop.luminance())
+        assertEquals("Dimming outside the band should stay the same", shownMiddle, hiddenMiddle)
     }
 
     @Test fun combinedStructureAndAppearanceReachEveryPreviewAndResetOnlyVisualFields() {
