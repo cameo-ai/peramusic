@@ -78,4 +78,26 @@
     <string name="modern_option_metadata_subtle">Subtle</string>
     <string name="modern_option_metadata_prominent">Prominent</string>
     <string name="modern_option_metadata_spacious">Spacious</string>
+    <string name="modern_corner_rounding">Corner rounding</string>
+    <string name="modern_option_corner_slight">Slight</string>
+    <string name="modern_option_corner_generous">Generous</string>
+    <string name="modern_artwork_border_thickness">Border thickness</string>
+    <string name="modern_option_border_off">Off</string>
+    <string name="modern_option_border_thin">Thin</string>
+    <string name="modern_option_border_medium">Medium</string>
+    <string name="modern_option_border_thick">Thick</string>
+    <string name="modern_artwork_border_color">Border color</string>
+    <string name="modern_option_border_adaptive">Adaptive</string>
+    <string name="modern_option_border_accent">Accent</string>
+    <string name="modern_option_border_custom">Custom</string>
+    <string name="modern_artwork_custom_border_color">Custom border color</string>
+    <string name="modern_option_background_style_custom_gradient">Custom Gradient</string>
+    <string name="modern_gradient_start_color">Start color</string>
+    <string name="modern_gradient_end_color">End color</string>
+    <string name="modern_gradient_swap_colors">Swap colors</string>
+    <string name="modern_gradient_direction">Gradient direction</string>
+    <string name="modern_option_gradient_vertical">Vertical</string>
+    <string name="modern_option_gradient_horizontal">Horizontal</string>
+    <string name="modern_option_gradient_down_right">Diagonal down-right</string>
+    <string name="modern_option_gradient_down_left">Diagonal down-left</string>
 </resources>

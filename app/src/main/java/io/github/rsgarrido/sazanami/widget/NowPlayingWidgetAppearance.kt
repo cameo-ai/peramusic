@@ -175,6 +175,7 @@ private fun sazanamiDefaultWidgetAppearance(
         ModernBackgroundStyle.PURE_BLACK -> Color.Black
         ModernBackgroundStyle.BLURRED_ARTWORK,
         ModernBackgroundStyle.DETAILED_ARTWORK,
+        ModernBackgroundStyle.CUSTOM_GRADIENT,
         ModernBackgroundStyle.ALBUM_GRADIENT -> SazanamiSurface
     }
     val accent = when (modern.controls.accent) {

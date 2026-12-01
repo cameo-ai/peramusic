@@ -208,7 +208,17 @@ enum class ModernBackgroundStyle(
         "True black for a focused OLED-friendly background.",
         supportsBlur = false,
         supportsDimming = false
+    ),
+    CUSTOM_GRADIENT(
+        "custom_gradient",
+        "Custom Gradient",
+        "A gradient using two saved colors.",
+        supportsBlur = false,
+        supportsDimming = false
     );
+
+    internal val legacyProjection: ModernBackgroundStyle
+        get() = if (this == CUSTOM_GRADIENT) ALBUM_GRADIENT else this
 
     companion object {
         fun fromStorageValue(storageValue: String?): ModernBackgroundStyle =
@@ -258,7 +268,8 @@ data class ModernBackgroundAppearance(
     val style: ModernBackgroundStyle = ModernBackgroundStyle.BLURRED_ARTWORK,
     val blurStrength: ModernBlurStrength = ModernBlurStrength.MEDIUM,
     val dimmingStrength: ModernDimmingStrength = ModernDimmingStrength.MEDIUM,
-    val solidColorArgb: Long = DEFAULT_MODERN_SOLID_COLOR_ARGB
+    val solidColorArgb: Long = DEFAULT_MODERN_SOLID_COLOR_ARGB,
+    val gradient: ModernCustomGradientAppearance = ModernCustomGradientAppearance()
 )
 
 enum class ModernArtworkShape(
@@ -270,6 +281,8 @@ enum class ModernArtworkShape(
     SUBTLE_ROUNDED("subtle_rounded", "Subtle Rounded", 10),
     ROUNDED("rounded", "Rounded", 30),
     EXTRA_ROUNDED("extra_rounded", "Extra Rounded", 48);
+
+    internal val supportsCornerRounding: Boolean get() = cornerRadiusDp > 0
 
     companion object {
         fun fromStorageValue(storageValue: String?): ModernArtworkShape =
@@ -322,7 +335,11 @@ data class ModernArtworkAppearance(
     val shape: ModernArtworkShape = ModernArtworkShape.ROUNDED,
     val size: ModernArtworkSize = ModernArtworkSize.STANDARD,
     val fit: ModernArtworkFit = ModernArtworkFit.CROP,
-    val shadow: ModernArtworkShadow = ModernArtworkShadow.SOFT
+    val shadow: ModernArtworkShadow = ModernArtworkShadow.SOFT,
+    val cornerRounding: ModernArtworkCornerRounding = ModernArtworkCornerRounding.STANDARD,
+    val borderThickness: ModernArtworkBorderThickness = ModernArtworkBorderThickness.OFF,
+    val borderColorMode: ModernArtworkBorderColorMode = ModernArtworkBorderColorMode.ADAPTIVE,
+    val borderColorArgb: Long = DEFAULT_MODERN_ARTWORK_BORDER_COLOR_ARGB
 )
 
 enum class ModernControlStyle(val storageValue: String, val displayName: String) {
@@ -514,7 +531,4 @@ enum class ModernAppearanceChoice(@StringRes val labelRes: Int) {
 const val DEFAULT_MODERN_SOLID_COLOR_ARGB: Long = 0xFF17191F
 
 fun sanitizeModernSolidColorArgb(value: Long?): Long =
-    value
-        ?.takeIf { it in 0L..0xFFFFFFFFL }
-        ?.let { it or 0xFF000000L }
-        ?: DEFAULT_MODERN_SOLID_COLOR_ARGB
+    normalizeModernOpaqueColor(value, DEFAULT_MODERN_SOLID_COLOR_ARGB)

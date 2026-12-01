@@ -230,11 +230,5 @@ private inline fun validatePresetName(name: String, isTaken: (String) -> Boolean
 private fun DefaultPlayerLayoutNormalization.toSnapshot(
     appearance: ModernPlayerAppearance
 ): DefaultPlayerConfigurationSnapshot {
-    val color = sanitizeModernSolidColorArgb(appearance.background.solidColorArgb)
-    val normalizedAppearance = if (appearance.background.solidColorArgb == color) {
-        appearance
-    } else {
-        appearance.copy(background = appearance.background.copy(solidColorArgb = color))
-    }
-    return DefaultPlayerConfigurationSnapshot(normalizedAppearance, configuration)
+    return DefaultPlayerConfigurationSnapshot(appearance.normalizedColors(), configuration)
 }

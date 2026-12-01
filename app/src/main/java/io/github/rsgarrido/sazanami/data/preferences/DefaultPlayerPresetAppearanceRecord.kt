@@ -1,5 +1,14 @@
 package io.github.rsgarrido.sazanami.data.preferences
 
+import io.github.rsgarrido.sazanami.ui.player.modern.DEFAULT_MODERN_ARTWORK_BORDER_COLOR_ARGB
+import io.github.rsgarrido.sazanami.ui.player.modern.DEFAULT_MODERN_GRADIENT_START_ARGB
+import io.github.rsgarrido.sazanami.ui.player.modern.DEFAULT_MODERN_GRADIENT_END_ARGB
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMode
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernCustomGradientAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
+import io.github.rsgarrido.sazanami.ui.player.modern.normalizeModernOpaqueColor
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShadow
@@ -55,7 +64,14 @@ internal data class PresetAppearanceRecord(
     val metadataSize: String? = null,
     val titleWeight: String? = null,
     val secondaryMetadataEmphasis: String? = null,
-    val metadataSpacing: String? = null
+    val metadataSpacing: String? = null,
+    val artworkCornerRounding: String? = null,
+    val artworkBorderThickness: String? = null,
+    val artworkBorderColorMode: String? = null,
+    val artworkBorderColorArgb: Long? = null,
+    val gradientStartColorArgb: Long? = null,
+    val gradientEndColorArgb: Long? = null,
+    val gradientDirection: String? = null
 ) {
     fun toAppearance() = ModernPlayerAppearance(
         seekbar = ModernSeekbarAppearance(
@@ -64,11 +80,20 @@ internal data class PresetAppearanceRecord(
         ),
         background = ModernBackgroundAppearance(
             ModernBackgroundStyle.fromStorageValue(backgroundStyle), ModernBlurStrength.fromStorageValue(blurStrength),
-            ModernDimmingStrength.fromStorageValue(dimmingStrength), sanitizeModernSolidColorArgb(solidColorArgb)
+            ModernDimmingStrength.fromStorageValue(dimmingStrength), sanitizeModernSolidColorArgb(solidColorArgb),
+            ModernCustomGradientAppearance(
+                normalizeModernOpaqueColor(gradientStartColorArgb, DEFAULT_MODERN_GRADIENT_START_ARGB),
+                normalizeModernOpaqueColor(gradientEndColorArgb, DEFAULT_MODERN_GRADIENT_END_ARGB),
+                ModernGradientDirection.fromStorageValue(gradientDirection)
+            )
         ),
         artwork = ModernArtworkAppearance(
             ModernArtworkShape.fromStorageValue(artworkShape), ModernArtworkSize.fromStorageValue(artworkSize),
-            ModernArtworkFit.fromStorageValue(artworkFit), ModernArtworkShadow.fromStorageValue(artworkShadow)
+            ModernArtworkFit.fromStorageValue(artworkFit), ModernArtworkShadow.fromStorageValue(artworkShadow),
+            ModernArtworkCornerRounding.fromStorageValue(artworkCornerRounding),
+            ModernArtworkBorderThickness.fromStorageValue(artworkBorderThickness),
+            ModernArtworkBorderColorMode.fromStorageValue(artworkBorderColorMode),
+            normalizeModernOpaqueColor(artworkBorderColorArgb, DEFAULT_MODERN_ARTWORK_BORDER_COLOR_ARGB)
         ),
         controls = ModernControlAppearance(
             ModernControlStyle.fromStorageValue(controlStyle), ModernControlSize.fromStorageValue(controlSize),
@@ -112,7 +137,14 @@ internal data class PresetAppearanceRecord(
             metadataSize = appearance.metadata.size.storageValue,
             titleWeight = appearance.metadata.titleWeight.storageValue,
             secondaryMetadataEmphasis = appearance.metadata.secondaryEmphasis.storageValue,
-            metadataSpacing = appearance.metadata.spacing.storageValue
+            metadataSpacing = appearance.metadata.spacing.storageValue,
+            artworkCornerRounding = appearance.artwork.cornerRounding.storageValue,
+            artworkBorderThickness = appearance.artwork.borderThickness.storageValue,
+            artworkBorderColorMode = appearance.artwork.borderColorMode.storageValue,
+            artworkBorderColorArgb = appearance.artwork.borderColorArgb,
+            gradientStartColorArgb = appearance.background.gradient.startColorArgb,
+            gradientEndColorArgb = appearance.background.gradient.endColorArgb,
+            gradientDirection = appearance.background.gradient.direction.storageValue
         )
     }
 }

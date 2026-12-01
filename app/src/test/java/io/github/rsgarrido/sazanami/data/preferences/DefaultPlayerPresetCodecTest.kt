@@ -7,6 +7,9 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIden
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerRegion
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMode
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShadow
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
@@ -18,7 +21,9 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAccent
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernCustomGradientAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
@@ -146,6 +151,63 @@ class DefaultPlayerPresetCodecTest {
                 assertEquals(DefaultPlayerPresetStorage.Reason.LOSSY_RECOVERY,
                     readOnly(catalogJson(presetRecord("""{"$field":$unsupported}"""))).reason)
             }
+        }
+    }
+
+    @Test fun artworkAndGradientDefaultsAndExplicitFieldsRoundTripInFormatOne() {
+        val older = writable(catalogJson(presetRecord("{}"))).catalog.state.selectedPreset.configuration.appearance
+        assertEquals(ModernArtworkAppearance(), older.artwork)
+        assertEquals(ModernCustomGradientAppearance(), older.background.gradient)
+        for (direction in ModernGradientDirection.entries) {
+            val start = 0xFF123456L
+            val end = 0xFFABCDEFL
+            val border = 0xFFF0F0F0L
+            val fields = """
+                {"backgroundStyle":"custom_gradient","gradientStartColorArgb":$start,"gradientEndColorArgb":$end,
+                 "gradientDirection":"${direction.storageValue}","artworkCornerRounding":"generous",
+                 "artworkBorderThickness":"thick","artworkBorderColorMode":"custom","artworkBorderColorArgb":$border,
+                 "showStatusBar":false,"metadataSize":"large"}
+            """.trimIndent()
+            val catalog = writable(catalogJson(presetRecord(fields))).catalog
+            val decoded = catalog.state.selectedPreset.configuration.appearance
+            assertEquals(ModernBackgroundStyle.CUSTOM_GRADIENT, decoded.background.style)
+            assertEquals(ModernCustomGradientAppearance(start, end, direction), decoded.background.gradient)
+            assertEquals(older.artwork.copy(
+                cornerRounding = ModernArtworkCornerRounding.GENEROUS,
+                borderThickness = ModernArtworkBorderThickness.THICK,
+                borderColorMode = ModernArtworkBorderColorMode.CUSTOM,
+                borderColorArgb = border
+            ), decoded.artwork)
+            assertFalse(decoded.showStatusBar)
+            assertEquals(ModernMetadataSize.LARGE, decoded.metadata.size)
+            assertEquals(catalog, writable(DefaultPlayerPresetCodec.encode(catalog).toString()).catalog)
+        }
+        fun check(field: String, value: String, read: (ModernArtworkAppearance) -> String) {
+            val catalog = writable(catalogJson(presetRecord("""{"$field":"$value"}"""))).catalog
+            assertEquals(value, read(catalog.state.selectedPreset.configuration.appearance.artwork))
+            assertEquals(catalog, writable(DefaultPlayerPresetCodec.encode(catalog).toString()).catalog)
+        }
+        for (rounding in ModernArtworkCornerRounding.entries)
+            check("artworkCornerRounding", rounding.storageValue) { it.cornerRounding.storageValue }
+        for (thickness in ModernArtworkBorderThickness.entries)
+            check("artworkBorderThickness", thickness.storageValue) { it.borderThickness.storageValue }
+        for (mode in ModernArtworkBorderColorMode.entries)
+            check("artworkBorderColorMode", mode.storageValue) { it.borderColorMode.storageValue }
+    }
+
+    @Test fun futureArtworkAndGradientValuesCannotBeRewrittenByOrdinaryOperations() {
+        for (fields in listOf(
+            """{"artworkCornerRounding":"future"}""",
+            """{"artworkBorderThickness":"future"}""",
+            """{"artworkBorderColorMode":"future"}""",
+            """{"artworkBorderColorArgb":-1}""",
+            """{"gradientDirection":"future"}""",
+            """{"gradientStartColorArgb":16777215}""",
+            """{"gradientEndColorArgb":"#FF123456"}""",
+            """{"backgroundStyle":"custom_gradient","futureGradientSettings":{}}"""
+        )) {
+            val result = readOnly(catalogJson(presetRecord(fields)))
+            assertEquals(fields, DefaultPlayerPresetStorage.Reason.LOSSY_RECOVERY, result.reason)
         }
     }
 

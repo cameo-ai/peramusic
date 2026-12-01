@@ -17,12 +17,16 @@ import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreset
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetResult
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMode
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBlurStrength
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAppearance
@@ -210,6 +214,53 @@ class DefaultPlayerEditorDraftTest {
         assertEquals(DEFAULT_MODERN_SOLID_COLOR_ARGB, restored.working.appearance.background.solidColorArgb)
         assertFalse(restored.isDirty)
         assertSame(draft.working.layout, restored.working.layout)
+    }
+
+    @Test fun artworkAndGradientDraftValuesSurviveInactiveModesAndScopedResets() {
+        val opened = open()
+        fun swap(draft: DefaultPlayerEditorDraft) = draft.editAppearance {
+            it.copy(background = it.background.copy(gradient = it.background.gradient.swapColors()))
+        }
+        assertFalse(swap(swap(opened)).isDirty)
+        val equalColors = opened.editAppearance {
+            it.copy(background = it.background.copy(gradient = it.background.gradient.copy(
+                endColorArgb = it.background.gradient.startColorArgb
+            )))
+        }
+        assertSame(equalColors, swap(equalColors))
+        val decorated = opened.editAppearance {
+            it.copy(
+                artwork = it.artwork.copy(
+                    cornerRounding = ModernArtworkCornerRounding.GENEROUS,
+                    borderThickness = ModernArtworkBorderThickness.THICK,
+                    borderColorMode = ModernArtworkBorderColorMode.CUSTOM,
+                    borderColorArgb = 0x00010203L
+                ),
+                background = it.background.copy(style = ModernBackgroundStyle.CUSTOM_GRADIENT,
+                    gradient = it.background.gradient.copy(direction = ModernGradientDirection.DOWN_LEFT))
+            )
+        }
+        val inactive = decorated.editAppearance {
+            it.copy(
+                artwork = it.artwork.copy(
+                    shape = ModernArtworkShape.SQUARE,
+                    borderThickness = ModernArtworkBorderThickness.OFF
+                ),
+                background = it.background.copy(style = ModernBackgroundStyle.PURE_BLACK)
+            )
+        }
+        val appearance = inactive.working.appearance
+        assertEquals(0xFF010203L, appearance.artwork.borderColorArgb)
+        assertEquals(ModernArtworkBorderColorMode.CUSTOM, appearance.artwork.borderColorMode)
+        assertEquals(ModernArtworkCornerRounding.GENEROUS, appearance.artwork.cornerRounding)
+        assertEquals(decorated.working.appearance.background.gradient, appearance.background.gradient)
+        for (reset in listOf(inactive.resetLayout(), inactive.resetVisibility())) {
+            assertEquals(appearance.artwork, reset.working.appearance.artwork)
+            assertEquals(appearance.background, reset.working.appearance.background)
+        }
+        val reset = inactive.resetAppearance().working.appearance
+        assertEquals(ModernPlayerAppearance.Default.artwork, reset.artwork)
+        assertEquals(ModernPlayerAppearance.Default.background, reset.background)
     }
 
     @Test fun appearanceResetRestoresFactoryStylingWithoutResettingVisibilityOrEditTarget() {

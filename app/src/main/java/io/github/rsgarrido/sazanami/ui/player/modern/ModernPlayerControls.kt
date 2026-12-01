@@ -254,7 +254,7 @@ private fun ModernPlayerPlayPauseButton(
             .border(1.5.dp, accentColor.copy(alpha = 0.9f), style.primaryControlShape)
     }
     val iconColor = when (appearance.style) {
-        ModernControlStyle.TONAL -> modernContrastingForeground(accentColor)
+        ModernControlStyle.TONAL -> style.contrastingControlIcon(accentColor)
         ModernControlStyle.MINIMAL,
         ModernControlStyle.GLASS,
         ModernControlStyle.OUTLINE -> accentColor
@@ -348,14 +348,14 @@ internal fun resolveModernControlAccentColor(
     appearance: ModernControlAppearance,
     artworkPalette: ModernArtworkPalette?,
     style: ModernPlayerStyle
-): Color = when (appearance.accent) {
+): Color = style.readableGradientAccent(when (appearance.accent) {
     ModernControlAccent.WHITE -> style.contentColor
     ModernControlAccent.APP_ACCENT -> style.accentColor
     ModernControlAccent.ALBUM_DERIVED -> resolveModernAlbumAccent(
         palette = artworkPalette,
         fallbackAccent = style.accentColor
     )
-}
+})
 
 internal data class ModernControlRowLayout(
     val scale: Float,

@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
@@ -32,6 +34,7 @@ class DefaultPlayerMorphVisibilityTest {
     private val structure = mutableStateOf(DefaultPlayerMorphStructure.Legacy)
     private val arrangement = mutableStateOf(DefaultPlayerArrangement.Vertical)
     private val progress = mutableFloatStateOf(1f)
+    private val fixtureAppearance = mutableStateOf(ModernPlayerAppearance.Default)
     private var geometry: DefaultPlayerMorphGeometry? = null
     private lateinit var morph: PlayerMorphState
     private lateinit var endpoints: PlayerEndpointBounds
@@ -121,6 +124,68 @@ class DefaultPlayerMorphVisibilityTest {
         compose.runOnIdle { assertEquals(listOf("artwork"), calls); assertSame(owner, morph) }
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun decoratedArtworkFadesWithTheFloatingOwnerAndLeavesNoBorderWhenAbsent() {
+        fixtureAppearance.value = ModernPlayerAppearance.Default.let { base ->
+            base.copy(artwork = base.artwork.copy(
+                cornerRounding = ModernArtworkCornerRounding.GENEROUS,
+                borderThickness = ModernArtworkBorderThickness.THICK,
+                borderColorMode = ModernArtworkBorderColorMode.CUSTOM,
+                borderColorArgb = 0xFFFF00FFL
+            ))
+        }
+        content()
+        awaitGeometry()
+        fun strongestBorderChroma(): Float {
+            val pixels = compose.onNodeWithTag("morph-visibility-host").captureToImage().toPixelMap()
+            var strongest = 0f
+            for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
+                val color = pixels[x, y]
+                strongest = maxOf(strongest, minOf(color.red, color.blue) - color.green)
+            }
+            return strongest
+        }
+        val expanded = strongestBorderChroma()
+        assertTrue("The expanded floating artwork draws the selected border", expanded > .85f)
+        compose.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(1)
+        compose.runOnIdle { progress.floatValue = .5f }
+        val intermediate = strongestBorderChroma()
+        assertTrue(intermediate > .20f && intermediate < expanded)
+        compose.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(0)
+        compose.runOnIdle { progress.floatValue = 0f }
+        assertTrue("The mini artwork has the original untreated edge", strongestBorderChroma() < .15f)
+        compose.runOnIdle { progress.floatValue = .5f }
+        assertEquals(intermediate, strongestBorderChroma(), .03f)
+
+        compose.runOnIdle { progress.floatValue = 1f }
+        val middle = compose.runOnIdle { geometry!!.artwork.center.x.toInt() }
+        compose.runOnIdle {
+            carousel.state.startDrag()
+            carousel.state.dragBy(-carousel.state.artworkWidthPx / 2f)
+        }
+        val pages = compose.onNodeWithTag("morph-visibility-host").captureToImage().toPixelMap()
+        fun hasBorder(fromX: Int, toX: Int): Boolean = (0 until pages.height).any { y ->
+            (fromX until toX).any { x ->
+                val color = pages[x, y]
+                minOf(color.red, color.blue) - color.green > .25f
+            }
+        }
+        assertTrue("The outgoing artwork keeps the preset border", hasBorder(0, middle))
+        assertTrue("The incoming artwork uses the same preset border", hasBorder(middle, pages.width))
+        compose.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(0)
+        compose.runOnIdle {
+            carousel.state.resetForSongChange()
+            progress.floatValue = .5f
+        }
+
+        compose.runOnIdle { structure.value = hidden("artwork") }
+        awaitGeometry()
+        assertTrue("The source-only fade draws no expanded border", strongestBorderChroma() < .15f)
+        compose.runOnIdle { progress.floatValue = 1f }
+        assertTrue("An absent destination draws no border", strongestBorderChroma() < .15f)
+        compose.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(0)
+    }
+
     @Test fun clearingMeasurementsRefreshesUnmovedPlaceholdersWithoutReplacingTheHost() {
         content()
         awaitGeometry()
@@ -144,13 +209,14 @@ class DefaultPlayerMorphVisibilityTest {
                 morph = rememberPlayerMorphState()
                 val width = if (arrangement.value == DefaultPlayerArrangement.Vertical) 412.dp else 1200.dp
                 val height = if (arrangement.value == DefaultPlayerArrangement.Vertical) 850.dp else 720.dp
-                val appearance = ModernPlayerAppearance.Default
+                val appearance = fixtureAppearance.value
                 val layout = resolveDefaultPlayerLayout(width, height, appearance = appearance,
                     preferredLandscapeLayout = if (arrangement.value == DefaultPlayerArrangement.WideWaveform)
                         ModernLandscapeLayout.WIDE_WAVEFORM else ModernLandscapeLayout.BALANCED)
                 Box(Modifier.requiredSize(width, height)
                     .consumeWindowInsets(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout))) {
-                    PlayerMorphHost(morph, Modifier.fillMaxSize(), layoutBoundary = layout to structure.value) { bounds ->
+                    PlayerMorphHost(morph, Modifier.fillMaxSize().testTag("morph-visibility-host"),
+                        layoutBoundary = layout to structure.value) { bounds ->
                         endpoints = bounds
                         elements = remember(bounds) { DefaultPlayerMorphBounds { bounds.layoutFrame } }
                         elements.configure(structure.value)
@@ -168,7 +234,9 @@ class DefaultPlayerMorphVisibilityTest {
                         Box(Modifier.offset(width - 60.dp, height - 60.dp).size(48.dp).onGloballyPositioned {
                             elements.updateMiniPlayPause(it.boundsInRoot())
                         })
-                        carousel = rememberModernArtworkCarouselPresentation(song, null, null,
+                        val next = song.copy(id = 2L, title = "Neighbor", albumArtUri = null)
+                            .takeIf { appearance.artwork.borderThickness != ModernArtworkBorderThickness.OFF }
+                        carousel = rememberModernArtworkCarouselPresentation(song, null, next,
                             { calls += "previous" }, { calls += "next" })
                         geometry = resolveDefaultPlayerMorphGeometry(progress.floatValue, bounds, elements)
                         SideEffect {

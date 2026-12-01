@@ -859,7 +859,7 @@ private fun decodeMyPlayerAppearance(preferences: Preferences): ModernPlayerAppe
             )
         ),
         background = ModernBackgroundAppearance(
-            style = ModernBackgroundStyle.fromStorageValue(preferences[Keys.modernBackgroundStyle]),
+            style = ModernBackgroundStyle.fromStorageValue(preferences[Keys.modernBackgroundStyle]).legacyProjection,
             blurStrength = ModernBlurStrength.fromStorageValue(preferences[Keys.modernBlurStrength]),
             dimmingStrength = ModernDimmingStrength.fromStorageValue(
                 preferences[Keys.modernDimmingStrength]
@@ -916,7 +916,7 @@ internal fun MutablePreferences.writeModernPlayerAppearance(
     this[Keys.modernWaveformSize] = appearance.seekbar.waveformSize.storageValue
     this[Keys.modernWaveformDensity] = appearance.seekbar.waveformDensity.storageValue
     this[Keys.modernSeekbarColorMode] = appearance.seekbar.colorMode.storageValue
-    this[Keys.modernBackgroundStyle] = appearance.background.style.storageValue
+    this[Keys.modernBackgroundStyle] = appearance.background.style.legacyProjection.storageValue
     this[Keys.modernBlurStrength] = appearance.background.blurStrength.storageValue
     this[Keys.modernDimmingStrength] = appearance.background.dimmingStrength.storageValue
     this[Keys.modernSolidColorArgb] = sanitizeModernSolidColorArgb(

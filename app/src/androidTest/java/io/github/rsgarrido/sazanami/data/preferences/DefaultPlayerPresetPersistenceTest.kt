@@ -33,7 +33,12 @@ import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetError
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMode
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernCustomGradientAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAppearance
@@ -103,7 +108,13 @@ class DefaultPlayerPresetPersistenceTest {
         assertEquals(setOf(User("one"), User("two")), initial.customPresets.map { it.identity }.toSet())
         assertEquals(User("one"), initial.selectedIdentity)
         assertSuccess(presets.rename(User("two"), "Renamed"))
-        val updatedAppearance = ModernPlayerAppearance.Default.copy(showStatusBar = false, metadata = typography)
+        // Keep decorations and gradient inactive here to cover preservation during duplication.
+        val updatedAppearance = artworkAndGradient(ModernPlayerAppearance.Default).let {
+            it.copy(
+                background = it.background.copy(style = ModernBackgroundStyle.PURE_BLACK),
+                artwork = it.artwork.copy(borderThickness = ModernArtworkBorderThickness.OFF)
+            )
+        }
         assertSuccess(presets.update(User("two"), updatedAppearance, layout, selectAfterSave = true))
         assertEquals(initial.customPresets.map { it.identity }, readCatalog().state.customPresets.map { it.identity })
         assertEquals("Renamed", readCatalog().state.customPresets.single { it.identity == User("two") }.name)
@@ -202,12 +213,23 @@ class DefaultPlayerPresetPersistenceTest {
         launchAuthority().awaitWritable()
         val customId = User("custom")
         val savedConfiguration = DefaultPlayerConfigurationSnapshot(
-            minimal.copy(showStatusBar = false, metadata = typography), normalizeDefaultPlayerLayout(layout).configuration
+            artworkAndGradient(minimal), normalizeDefaultPlayerLayout(layout).configuration
         )
         assertSuccess(presets.commitEditor(editorCommit(default, Operation.SaveAsNew(customId, "夜")) {
             savedConfiguration
         }))
-        assertSuccess(presets.create("other", "Other", ModernPlayerAppearance.Default, DefaultPlayerLayoutRequest()))
+        val otherBase = ModernPlayerAppearance.Default
+        val inactiveAppearance = otherBase.copy(
+            background = otherBase.background.copy(
+                style = ModernBackgroundStyle.ALBUM_GRADIENT,
+                gradient = ModernCustomGradientAppearance(0xFF120D41L, 0xFFB48788L, ModernGradientDirection.DOWN_LEFT)
+            ),
+            artwork = otherBase.artwork.copy(
+                borderColorMode = ModernArtworkBorderColorMode.CUSTOM,
+                borderColorArgb = 0xFF28191BL
+            )
+        )
+        assertSuccess(presets.create("other", "Other", inactiveAppearance, DefaultPlayerLayoutRequest()))
         preferences.setModernLandscapeLayout(ModernLandscapeLayout.WIDE_WAVEFORM)
         val saved = readCatalog()
         job.cancelAndJoin()
@@ -229,11 +251,13 @@ class DefaultPlayerPresetPersistenceTest {
             assertFalse(readCatalog().state.selectedPreset.configuration.appearance.showStatusBar)
             assertEquals(typography, readCatalog().state.selectedPreset.configuration.appearance.metadata)
             val other = requireNotNull(readCatalog().state.resolve(User("other"))).configuration.appearance
+            assertEquals(inactiveAppearance, other)
             assertTrue(other.showStatusBar)
             assertEquals(ModernMetadataAppearance(), other.metadata)
             val projected = snapshotLegacyPreferences()
             // The legacy appearance keys provide the compatibility view for older consumers.
-            assertEquals(minimal, projected.modernPlayerAppearance)
+            assertEquals(minimal.copy(background = minimal.background.copy(style = ModernBackgroundStyle.ALBUM_GRADIENT)),
+                projected.modernPlayerAppearance)
             assertEquals(ModernLandscapeLayout.WIDE_WAVEFORM, projected.modernLandscapeLayout)
 
             val epoch = readWritable().replacementEpoch
@@ -260,6 +284,8 @@ class DefaultPlayerPresetPersistenceTest {
             assertEquals(User("custom"), edited.identity)
             assertEquals(saved.state.selectedPreset.configuration.layout, edited.configuration.layout)
             assertEquals(ModernBackgroundStyle.ALBUM_GRADIENT, edited.configuration.appearance.background.style)
+            assertEquals(savedConfiguration.appearance.background.gradient, edited.configuration.appearance.background.gradient)
+            assertEquals(savedConfiguration.appearance.artwork, edited.configuration.appearance.artwork)
             assertFalse(edited.configuration.appearance.showStatusBar)
             assertEquals(typography, edited.configuration.appearance.metadata)
             assertSuccess(presets.commitEditor(editorCommit(customId) {
@@ -401,6 +427,21 @@ class DefaultPlayerPresetPersistenceTest {
 
     private val typography = ModernMetadataAppearance(ModernMetadataSize.LARGE, ModernTitleWeight.MEDIUM,
         ModernSecondaryMetadataEmphasis.PROMINENT, ModernMetadataSpacing.SPACIOUS)
+
+    private fun artworkAndGradient(base: ModernPlayerAppearance) = base.copy(
+        showStatusBar = false,
+        metadata = typography,
+        background = base.background.copy(
+            style = ModernBackgroundStyle.CUSTOM_GRADIENT,
+            gradient = ModernCustomGradientAppearance(0xFF143258L, 0xFF401B38L, ModernGradientDirection.DOWN_RIGHT)
+        ),
+        artwork = base.artwork.copy(
+            cornerRounding = ModernArtworkCornerRounding.GENEROUS,
+            borderThickness = ModernArtworkBorderThickness.MEDIUM,
+            borderColorMode = ModernArtworkBorderColorMode.CUSTOM,
+            borderColorArgb = 0xFF9ABCEFL
+        )
+    )
 
     private fun openStore() {
         job = SupervisorJob()

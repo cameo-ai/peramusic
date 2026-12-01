@@ -64,6 +64,15 @@ internal fun BoxScope.ModernPlayerBackground(
             )
         }
 
+        ModernBackgroundStyle.CUSTOM_GRADIENT -> {
+            val gradient = remember(appearance.gradient) { resolveModernCustomGradient(appearance.gradient) }
+            Box(modifier = Modifier.matchParentSize().drawWithCache {
+                val (start, end) = appearance.gradient.direction.offsets(size.width, size.height)
+                val brush = Brush.linearGradient(listOf(gradient.start, gradient.end), start = start, end = end)
+                onDrawBehind { drawRect(brush) }
+            })
+        }
+
         ModernBackgroundStyle.SOLID_COLOR -> Box(
             modifier = Modifier
                 .matchParentSize()
@@ -153,8 +162,12 @@ internal fun BoxScope.ModernPlayerBackground(
 internal fun shouldDrawDefaultPlayerStatusBarScrim(appearance: ModernPlayerAppearance, statusBarInset: Dp): Boolean =
     appearance.showStatusBar && statusBarInset > 0.dp && appearance.background.style.supportsDimming
 
-/** Uniform backgrounds use their rendered color, including the existing solid-color scrim. */
+/** Use the effective solid or custom-gradient colors. Artwork backgrounds protect light icons. */
 internal fun defaultPlayerUsesDarkStatusBarIcons(background: ModernBackgroundAppearance): Boolean {
+    // The whole effective gradient is protected, including the complete top band in every direction.
+    if (background.style == ModernBackgroundStyle.CUSTOM_GRADIENT) {
+        return resolveModernCustomGradient(background.gradient).foreground == Color.Black
+    }
     if (background.style != ModernBackgroundStyle.SOLID_COLOR) return false
     val base = Color(sanitizeModernSolidColorArgb(background.solidColorArgb).toInt())
     val effective = Color.Black.copy(alpha = modernSolidColorReadabilityScrimAlpha(background.solidColorArgb))

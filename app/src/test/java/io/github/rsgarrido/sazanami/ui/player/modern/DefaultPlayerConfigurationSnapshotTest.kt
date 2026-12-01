@@ -29,6 +29,12 @@ class DefaultPlayerConfigurationSnapshotTest {
         choices.zip(DefaultPlayerBuiltInPreset.entries).forEach { (choice, preset) ->
             val snapshot = preset.configurationSnapshot()
             assertEquals(choice.effectiveAppearance(saved), snapshot.appearance)
+            assertEquals(ModernArtworkCornerRounding.STANDARD, snapshot.appearance.artwork.cornerRounding)
+            assertEquals(ModernArtworkBorderThickness.OFF, snapshot.appearance.artwork.borderThickness)
+            assertEquals(ModernArtworkBorderColorMode.ADAPTIVE, snapshot.appearance.artwork.borderColorMode)
+            assertEquals(DEFAULT_MODERN_ARTWORK_BORDER_COLOR_ARGB, snapshot.appearance.artwork.borderColorArgb)
+            assertEquals(ModernCustomGradientAppearance(), snapshot.appearance.background.gradient)
+            assertNotEquals(ModernBackgroundStyle.CUSTOM_GRADIENT, snapshot.appearance.background.style)
             assertEquals(DefaultPlayerLayoutConfiguration.legacyEquivalent(), snapshot.layout)
             assertEquals(DefaultPlayerPresetIdentity.BuiltIn(preset), choice.configurationIdentity())
         }

@@ -18,6 +18,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -32,6 +33,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMode
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShadow
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkSize
@@ -167,7 +172,9 @@ internal fun DefaultPlayerBackgroundControls(
     }
 
     if (appearance.background.style == ModernBackgroundStyle.SOLID_COLOR) {
-        SolidColorPicker(
+        AppearanceColorPicker(
+            field = "background",
+            label = stringResource(R.string.modern_solid_color),
             argb = appearance.background.solidColorArgb,
             onColorChanged = { transform ->
                 onAppearanceEdited { current ->
@@ -179,6 +186,33 @@ internal fun DefaultPlayerBackgroundControls(
                 }
             }
         )
+    }
+    if (appearance.background.style == ModernBackgroundStyle.CUSTOM_GRADIENT) {
+        val gradient = appearance.background.gradient
+        AppearanceColorPicker("gradient_start", stringResource(R.string.modern_gradient_start_color), gradient.startColorArgb) { edit ->
+            onAppearanceEdited { current ->
+                val value = current.background.gradient
+                current.copy(background = current.background.copy(gradient = value.copy(startColorArgb = edit(value.startColorArgb))))
+            }
+        }
+        AppearanceColorPicker("gradient_end", stringResource(R.string.modern_gradient_end_color), gradient.endColorArgb) { edit ->
+            onAppearanceEdited { current ->
+                val value = current.background.gradient
+                current.copy(background = current.background.copy(gradient = value.copy(endColorArgb = edit(value.endColorArgb))))
+            }
+        }
+        TextButton(
+            onClick = { onAppearanceEdited { it.copy(background = it.background.copy(gradient = it.background.gradient.swapColors())) } },
+            modifier = Modifier.testTag("default_player_appearance_gradient_swap")
+        ) {
+            Text(stringResource(R.string.modern_gradient_swap_colors))
+        }
+        ChoiceGroup(
+            "gradient_direction", stringResource(R.string.modern_gradient_direction), ModernGradientDirection.entries,
+            gradient.direction, { stringResource(it.labelRes) }
+        ) { direction ->
+            onAppearanceEdited { it.copy(background = it.background.copy(gradient = it.background.gradient.copy(direction = direction))) }
+        }
     }
 }
 
@@ -194,6 +228,12 @@ internal fun DefaultPlayerArtworkControls(
         onAppearanceEdited { current ->
             current.copy(artwork = current.artwork.copy(shape = value))
         }
+    }
+    if (appearance.artwork.shape.supportsCornerRounding) {
+        ChoiceGroup(
+            "corner_rounding", stringResource(R.string.modern_corner_rounding), ModernArtworkCornerRounding.entries,
+            appearance.artwork.cornerRounding, { stringResource(it.labelRes) }
+        ) { value -> onAppearanceEdited { it.copy(artwork = it.artwork.copy(cornerRounding = value)) } }
     }
     ChoiceGroup(
         "artwork_size", stringResource(R.string.modern_size), ModernArtworkSize.entries,
@@ -217,6 +257,24 @@ internal fun DefaultPlayerArtworkControls(
     ) { value ->
         onAppearanceEdited { current ->
             current.copy(artwork = current.artwork.copy(shadow = value))
+        }
+    }
+    ChoiceGroup(
+        "border_thickness", stringResource(R.string.modern_artwork_border_thickness), ModernArtworkBorderThickness.entries,
+        appearance.artwork.borderThickness, { stringResource(it.labelRes) }
+    ) { value -> onAppearanceEdited { it.copy(artwork = it.artwork.copy(borderThickness = value)) } }
+    if (appearance.artwork.borderThickness != ModernArtworkBorderThickness.OFF) {
+        ChoiceGroup(
+            "border_color_mode", stringResource(R.string.modern_artwork_border_color), ModernArtworkBorderColorMode.entries,
+            appearance.artwork.borderColorMode, { stringResource(it.labelRes) }
+        ) { value -> onAppearanceEdited { it.copy(artwork = it.artwork.copy(borderColorMode = value)) } }
+        if (appearance.artwork.borderColorMode == ModernArtworkBorderColorMode.CUSTOM) {
+            AppearanceColorPicker("artwork_border", stringResource(R.string.modern_artwork_custom_border_color),
+                appearance.artwork.borderColorArgb) { edit ->
+                onAppearanceEdited { current ->
+                    current.copy(artwork = current.artwork.copy(borderColorArgb = edit(current.artwork.borderColorArgb)))
+                }
+            }
         }
     }
 }
@@ -300,19 +358,22 @@ internal fun DefaultPlayerTrackDetailsControls(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SolidColorPicker(
+private fun AppearanceColorPicker(
+    field: String,
+    label: String,
     argb: Long,
     onColorChanged: ((Long) -> Long) -> Unit
 ) {
+    val tag = "default_player_appearance_$field"
     val sanitized = sanitizeModernSolidColorArgb(argb)
     val hsv = remember(sanitized) { modernArgbToHsv(sanitized) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("default_player_appearance_background_color")
+            .testTag("${tag}_color")
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        Text(stringResource(R.string.modern_solid_color), style = MaterialTheme.typography.labelLarge)
+        Text(label, style = MaterialTheme.typography.labelLarge)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(top = 10.dp)
@@ -345,8 +406,8 @@ private fun SolidColorPicker(
                     modifier = Modifier
                         .size(48.dp)
                         .selectable(selected = selected, role = Role.RadioButton) { onColorChanged { swatch } }
-                        .testTag("default_player_appearance_background_swatch_$hex")
-                        .semantics { contentDescription = "#$hex" },
+                        .testTag("${tag}_swatch_$hex")
+                        .semantics { contentDescription = if (field == "background") "#$hex" else "$label, #$hex" },
                     contentAlignment = Alignment.Center
                 ) {
                     val shape = RoundedCornerShape(10.dp)
@@ -366,17 +427,19 @@ private fun SolidColorPicker(
                 }
             }
         }
-        ColorSlider("hue", stringResource(R.string.modern_hue), hsv.hue, 0f..359f) { value ->
+        val channelContext = label.takeUnless { field == "background" }
+        ColorSlider(tag, channelContext, "hue", stringResource(R.string.modern_hue), hsv.hue, 0f..359f) { value ->
             onColorChanged { current ->
                 modernHsvToArgb(modernArgbToHsv(current).copy(hue = value))
             }
         }
-        ColorSlider("saturation", stringResource(R.string.modern_saturation), hsv.saturation, 0f..1f) { value ->
+        ColorSlider(tag, channelContext, "saturation", stringResource(R.string.modern_saturation), hsv.saturation, 0f..1f) { value ->
             onColorChanged { current ->
                 modernHsvToArgb(modernArgbToHsv(current).copy(saturation = value))
             }
         }
-        ColorSlider("brightness", stringResource(R.string.modern_brightness), hsv.value, 0.08f..1f) { value ->
+        val minimumBrightness = if (field == "background") 0.08f else 0f
+        ColorSlider(tag, channelContext, "brightness", stringResource(R.string.modern_brightness), hsv.value, minimumBrightness..1f) { value ->
             onColorChanged { current ->
                 modernHsvToArgb(modernArgbToHsv(current).copy(value = value))
             }
@@ -386,6 +449,8 @@ private fun SolidColorPicker(
 
 @Composable
 private fun ColorSlider(
+    tag: String,
+    pickerLabel: String?,
     channel: String,
     label: String,
     value: Float,
@@ -403,8 +468,8 @@ private fun ColorSlider(
             onValueChange = onValueChange,
             valueRange = valueRange,
             modifier = Modifier.fillMaxWidth()
-                .testTag("default_player_appearance_background_color_$channel")
-                .semantics { contentDescription = label }
+                .testTag("${tag}_color_$channel")
+                .semantics { contentDescription = if (pickerLabel == null) label else "$pickerLabel, $label" }
         )
     }
 }

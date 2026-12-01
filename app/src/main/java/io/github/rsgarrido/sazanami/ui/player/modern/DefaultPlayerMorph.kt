@@ -475,7 +475,7 @@ private fun DefaultMorphPlayPause(
                 tint = lerpColor(
                     MaterialTheme.colorScheme.onSurface,
                     if (appearance.style == ModernControlStyle.TONAL) {
-                        modernContrastingForeground(accentColor)
+                        style.contrastingControlIcon(accentColor)
                     } else {
                         accentColor
                     },

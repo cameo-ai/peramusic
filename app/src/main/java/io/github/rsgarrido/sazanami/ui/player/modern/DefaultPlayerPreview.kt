@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,10 +69,11 @@ internal fun DefaultPlayerPreview(
     runtimePlan: DefaultPlayerRuntimePlan? = null,
     statusBarInset: Dp = 0.dp
 ) {
+    val resolvedStyle = remember(style, appearance.background) { style.withBackground(appearance.background) }
     DefaultPlayerPreviewEnvironment {
         BoxWithConstraints(
             modifier = modifier.fillMaxSize()
-                .background(style.backgroundColor)
+                .background(resolvedStyle.backgroundColor)
                 .clearAndSetSemantics { }
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
@@ -83,8 +85,8 @@ internal fun DefaultPlayerPreview(
         ) {
             val artworkSize = layout?.artworkSize
                 ?: verticalDefaultArtworkSize(maxWidth, maxHeight, appearance)
-            val palette = data.artworkPalette ?: ModernArtworkPalette.fallback(style.accentColor)
-            ModernPlayerBackground(data.song, style, appearance, palette, statusBarInset)
+            val palette = data.artworkPalette ?: ModernArtworkPalette.fallback(resolvedStyle.accentColor)
+            ModernPlayerBackground(data.song, resolvedStyle, appearance, palette, statusBarInset)
             DefaultPlayerPresentation(
                 appearance = appearance,
                 layout = layout,
@@ -94,18 +96,18 @@ internal fun DefaultPlayerPreview(
                         song = data.song,
                         contentDescription = null,
                         artworkSize = artworkSize,
-                        style = style,
+                        style = resolvedStyle,
                         appearance = appearance.artwork,
                         elevation = appearance.artwork.shadow.elevationDp.dp,
                         modifier = Modifier.testTag("default_player_preview_artwork")
                     )
                 },
                 metadata = {
-                    ModernPlayerMetadataContent(data.song, data.audioQualityInfo, style, appearance.layout,
+                    ModernPlayerMetadataContent(data.song, data.audioQualityInfo, resolvedStyle, appearance.layout,
                         runtimePlan = runtimePlan, metadataAppearance = appearance.metadata)
                 },
                 utilityActions = {
-                    ModernPlayerUtilityActions(onOpenMoreClick = {}, onOpenQueueClick = {}, tint = style.contentColor)
+                    ModernPlayerUtilityActions(onOpenMoreClick = {}, onOpenQueueClick = {}, tint = resolvedStyle.contentColor)
                 },
                 progress = {
                     ModernPlayerSeekBarContent(
@@ -115,7 +117,7 @@ internal fun DefaultPlayerPreview(
                         waveformSeed = "${data.song.id}|${data.song.filePath}|${data.song.title}",
                         waveformData = data.waveformData,
                         artworkPalette = palette,
-                        style = style,
+                        style = resolvedStyle,
                         modifier = Modifier.testTag("default_player_preview_progress"),
                         showElapsedTime = runtimePlan?.isVisible(DefaultPlayerElement.ELAPSED_TIME) ?: true,
                         showTotalTime = runtimePlan?.isVisible(DefaultPlayerElement.TOTAL_TIME) ?: true
@@ -131,7 +133,7 @@ internal fun DefaultPlayerPreview(
                         onNextClick = {},
                         onShuffleClick = {},
                         onRepeatClick = {},
-                        style = style,
+                        style = resolvedStyle,
                         appearance = appearance.controls,
                         artworkPalette = palette
                     )

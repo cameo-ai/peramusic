@@ -91,6 +91,9 @@ import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetError
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetResult
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMode
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShadow
@@ -101,6 +104,7 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAccent
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLayoutDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAlignment
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAppearance
@@ -694,6 +698,87 @@ class DefaultPlayerEditorTest {
         compose.onNodeWithTag("default_player_editor_reset_appearance").performScrollTo().performClick()
         switch.performScrollTo().assertIsOn()
         sampleBar.assertIsDisplayed()
+    }
+
+    @Test fun artworkAndGradientControlsRenderAndRetainIndependentDraftValues() {
+        viewport.value = DpSize(1200.dp, 720.dp)
+        mount()
+        val arrangement = DefaultPlayerEditorPreviewArrangement.Vertical
+        chooseArrangement(arrangement)
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        fun swatch(field: String, hex: String) =
+            compose.onNodeWithTag("default_player_appearance_${field}_swatch_FF$hex")
+        fun selectSwatch(field: String, hex: String) {
+            swatch(field, hex).performScrollTo().performClick().assertIsSelected()
+        }
+        val artwork = compose.onNodeWithTag("default_player_preview_artwork", useUnmergedTree = true).assertIsDisplayed()
+        val artworkBounds = artwork.fetchSemanticsNode().boundsInRoot
+        openAppearanceGroup("artwork")
+        appearanceChoice("border_color_mode", ModernArtworkBorderColorMode.CUSTOM).assertDoesNotExist()
+        selectAppearance("artwork_shape", ModernArtworkShape.ROUNDED)
+        selectAppearance("corner_rounding", ModernArtworkCornerRounding.GENEROUS)
+        selectAppearance("artwork_shape", ModernArtworkShape.SQUARE)
+        appearanceChoice("corner_rounding", ModernArtworkCornerRounding.GENEROUS).assertDoesNotExist()
+        selectAppearance("artwork_shape", ModernArtworkShape.ROUNDED)
+        appearanceChoice("corner_rounding", ModernArtworkCornerRounding.GENEROUS).performScrollTo().assertIsSelected()
+        selectAppearance("border_thickness", ModernArtworkBorderThickness.THICK)
+        selectAppearance("border_color_mode", ModernArtworkBorderColorMode.CUSTOM)
+        selectSwatch("artwork_border", "49351F")
+        val images = artwork.captureToImage().toPixelMap()
+        assertEquals(artworkBounds.size, artwork.fetchSemanticsNode().boundsInRoot.size)
+        val borderPixel = images[images.width / 2, 0]
+        assertEquals(Color(0xFF49351F).red, borderPixel.red, .03f)
+        assertEquals(Color(0xFF49351F).green, borderPixel.green, .03f)
+        assertEquals(Color(0xFF49351F).blue, borderPixel.blue, .03f)
+        selectAppearance("border_thickness", ModernArtworkBorderThickness.OFF)
+        swatch("artwork_border", "49351F").assertDoesNotExist()
+        selectAppearance("border_thickness", ModernArtworkBorderThickness.THICK)
+        swatch("artwork_border", "49351F").performScrollTo().assertIsSelected()
+
+        openAppearanceGroup("background")
+        selectAppearance("background_style", ModernBackgroundStyle.CUSTOM_GRADIENT)
+        appearanceChoice("dimming", ModernDimmingStrength.HIGH).assertDoesNotExist()
+        selectAppearance("gradient_direction", ModernGradientDirection.HORIZONTAL)
+        selectSwatch("gradient_start", "49351F")
+        selectSwatch("gradient_end", "243B53")
+        val beforeSwap = Color(previewBackgroundColor(arrangement))
+        assertTrue(beforeSwap.red > beforeSwap.blue)
+        compose.onNodeWithTag("default_player_appearance_gradient_swap").performScrollTo().performClick()
+        val afterSwap = Color(previewBackgroundColor(arrangement))
+        assertTrue(afterSwap.blue > afterSwap.red)
+        swatch("gradient_start", "243B53").performScrollTo().assertIsSelected()
+        swatch("gradient_end", "49351F").performScrollTo().assertIsSelected()
+        selectAppearance("background_style", ModernBackgroundStyle.ALBUM_GRADIENT)
+        swatch("gradient_start", "243B53").assertDoesNotExist()
+        selectAppearance("background_style", ModernBackgroundStyle.CUSTOM_GRADIENT)
+        recreateEditor()
+        appearanceChoice("gradient_direction", ModernGradientDirection.HORIZONTAL).performScrollTo().assertIsSelected()
+        swatch("gradient_start", "243B53").performScrollTo().assertIsSelected()
+        swatch("gradient_end", "49351F").performScrollTo().assertIsSelected()
+        for (field in listOf("gradient_start", "gradient_end")) {
+            compose.onNodeWithTag("default_player_appearance_${field}_color_saturation").performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0f)) }
+            compose.onNodeWithTag("default_player_appearance_${field}_color_brightness").performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+        }
+        compose.runOnIdle {
+            val appearance = checkNotNull(session.draft).working.appearance
+            assertEquals(0xFFFFFFFFL, appearance.background.gradient.startColorArgb)
+            assertEquals(0xFFFFFFFFL, appearance.background.gradient.endColorArgb)
+            assertEquals(0xFF49351FL, appearance.artwork.borderColorArgb)
+        }
+        // The actual shared text uses the light-gradient foreground, including established alpha roles.
+        val title = compose.onNodeWithText(text(R.string.default_player_editor_sample_track), useUnmergedTree = true)
+        val album = compose.onNodeWithText(text(R.string.default_player_editor_sample_album), useUnmergedTree = true)
+        assertEquals(Color.Black, title.textColor())
+        assertEquals(Color.Black.copy(alpha = .68f), album.textColor())
+        val statusBand = compose.onNodeWithTag("default_player_editor_sample_status_bar", useUnmergedTree = true)
+        val bandCenterY = statusBand.assertIsDisplayed().fetchSemanticsNode().size.height / 2
+        val pixels = compose.onNodeWithTag("default_player_editor_preview_${arrangement.name}")
+            .assertIsDisplayed().captureToImage().toPixelMap()
+        // Between the status indicators, above the player content and its artwork shadow.
+        assertEquals(Color.White.toArgb(), pixels[pixels.width / 2, bandCenterY].toArgb())
+        assertTrue(submissions.isEmpty())
     }
 
     @Test fun albumGradientPreviewRemovesOnlyTheStatusBarProtectionWhenHidden() {

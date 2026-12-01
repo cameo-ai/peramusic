@@ -97,6 +97,7 @@ import io.github.rsgarrido.sazanami.ui.player.PlayerEndpointBounds
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerMorph
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerMorphBounds
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerDefaults
+import io.github.rsgarrido.sazanami.ui.player.modern.withBackground
 import io.github.rsgarrido.sazanami.ui.player.modern.resolveDefaultPlayerMorphGeometry
 import io.github.rsgarrido.sazanami.ui.player.modern.rememberModernArtworkCarouselPresentation
 import io.github.rsgarrido.sazanami.ui.player.modern.shouldRunDefaultExpandedWork
@@ -342,7 +343,10 @@ internal fun ExpandedPlayerThemeHost(
         when (selectedPlayerTheme) {
             PlayerTheme.DEFAULT -> {
                 if (currentSong != null) {
-                    val modernStyle = ModernPlayerDefaults.style()
+                    val baseStyle = ModernPlayerDefaults.style()
+                    val modernStyle = remember(baseStyle, appliedAppearance.background) {
+                        baseStyle.withBackground(appliedAppearance.background)
+                    }
                     val appliedLayout = liveDefault?.layout ?: defaultPlayerLayout
                     val runtimePlan = liveDefault?.plan
                     val usesVerticalScroll = liveDefault?.usesVerticalScroll == true

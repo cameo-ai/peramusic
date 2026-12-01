@@ -86,7 +86,7 @@ class DefaultPlayerPresetStateTest {
         assertSame(saved.customPresets.single(), saved.selectedPreset)
         assertEquals("Night Drive", saved.customPresets.single().name)
         val resolved = saved.selectedPreset.configuration
-        assertSame(draft.appearance, resolved.appearance)
+        assertEquals(draft.appearance, resolved.appearance)
         assertEquals(listOf(DefaultPlayerSection.PROGRESS, DefaultPlayerSection.ARTWORK,
             DefaultPlayerSection.METADATA, DefaultPlayerSection.UTILITY_ACTIONS,
             DefaultPlayerSection.PLAYBACK_CONTROLS), resolved.layout.sections.map { it.section })

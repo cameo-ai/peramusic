@@ -95,14 +95,14 @@ internal fun ModernPlayerSeekBarContent(
 
     Column(modifier = modifier.fillMaxWidth()) {
     val seekbarStyle = appearance.style
-    val activeColorTarget = when (appearance.colorMode) {
+    val activeColorTarget = style.readableGradientAccent(when (appearance.colorMode) {
         ModernSeekbarColorMode.WHITE -> style.contentColor
         ModernSeekbarColorMode.APP_ACCENT -> style.accentColor
         ModernSeekbarColorMode.ALBUM_DERIVED -> resolveModernAlbumAccent(
             palette = artworkPalette,
             fallbackAccent = style.accentColor
         )
-    }
+    })
     when (seekbarStyle) {
         ModernSeekbarStyle.CLASSIC_BAR -> ClassicSeekbar(
             safePosition = values.sliderPosition,

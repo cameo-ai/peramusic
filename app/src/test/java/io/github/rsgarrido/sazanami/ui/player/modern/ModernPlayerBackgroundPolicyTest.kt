@@ -47,7 +47,8 @@ class ModernPlayerBackgroundPolicyTest {
                 ModernBackgroundStyle.ALBUM_GRADIENT,
                 ModernBackgroundStyle.BLURRED_ARTWORK,
                 ModernBackgroundStyle.DETAILED_ARTWORK -> true
-                ModernBackgroundStyle.PURE_BLACK, ModernBackgroundStyle.SOLID_COLOR -> false
+                ModernBackgroundStyle.PURE_BLACK, ModernBackgroundStyle.SOLID_COLOR,
+                ModernBackgroundStyle.CUSTOM_GRADIENT -> false
             }
             assertEquals(style.name, usesTopProtection, shouldDrawDefaultPlayerStatusBarScrim(appearance, 24.dp))
             assertFalse(shouldDrawDefaultPlayerStatusBarScrim(appearance.copy(showStatusBar = false), 24.dp))
@@ -100,7 +101,8 @@ class ModernPlayerBackgroundPolicyTest {
         listOf(
             ModernBackgroundStyle.ALBUM_GRADIENT,
             ModernBackgroundStyle.SOLID_COLOR,
-            ModernBackgroundStyle.PURE_BLACK
+            ModernBackgroundStyle.PURE_BLACK,
+            ModernBackgroundStyle.CUSTOM_GRADIENT
         ).forEach { style ->
             val policy = modernBackgroundPolicy(29, style, ModernBlurStrength.HIGH)
 

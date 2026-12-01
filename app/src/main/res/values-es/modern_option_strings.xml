@@ -78,4 +78,26 @@
     <string name="modern_option_metadata_subtle">Sutil</string>
     <string name="modern_option_metadata_prominent">Destacado</string>
     <string name="modern_option_metadata_spacious">Amplio</string>
+    <string name="modern_corner_rounding">Redondeo de esquinas</string>
+    <string name="modern_option_corner_slight">Ligero</string>
+    <string name="modern_option_corner_generous">Amplio</string>
+    <string name="modern_artwork_border_thickness">Grosor del borde</string>
+    <string name="modern_option_border_off">Desactivado</string>
+    <string name="modern_option_border_thin">Fino</string>
+    <string name="modern_option_border_medium">Medio</string>
+    <string name="modern_option_border_thick">Grueso</string>
+    <string name="modern_artwork_border_color">Color del borde</string>
+    <string name="modern_option_border_adaptive">Adaptativo</string>
+    <string name="modern_option_border_accent">Acento</string>
+    <string name="modern_option_border_custom">Personalizado</string>
+    <string name="modern_artwork_custom_border_color">Color del borde personalizado</string>
+    <string name="modern_option_background_style_custom_gradient">Degradado personalizado</string>
+    <string name="modern_gradient_start_color">Color inicial</string>
+    <string name="modern_gradient_end_color">Color final</string>
+    <string name="modern_gradient_swap_colors">Intercambiar colores</string>
+    <string name="modern_gradient_direction">Dirección del degradado</string>
+    <string name="modern_option_gradient_vertical">Vertical</string>
+    <string name="modern_option_gradient_horizontal">Horizontal</string>
+    <string name="modern_option_gradient_down_right">Diagonal hacia abajo y a la derecha</string>
+    <string name="modern_option_gradient_down_left">Diagonal hacia abajo y a la izquierda</string>
 </resources>

@@ -195,7 +195,11 @@ import io.github.rsgarrido.sazanami.ui.player.modern.LiveDefaultPlayerConfigurat
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.rememberLiveDefaultPlayerConfiguration
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerInsets
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMode
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlSize
@@ -4713,6 +4717,7 @@ class MusicPlayerPresentationTest {
         awaitWindowBars(statusVisible = false, darkNavigationIcons = false)
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test fun settingsEditorSaveAsNewAndApplyReachTheLiveDefaultPlayer() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "settings_editor_live_${System.nanoTime()}.preferences_pb"
@@ -4745,8 +4750,20 @@ class MusicPlayerPresentationTest {
                 ModernSecondaryMetadataEmphasis.PROMINENT, ModernMetadataSpacing.SPACIOUS)
             val appliedTypography = ModernMetadataAppearance(ModernMetadataSize.COMPACT, ModernTitleWeight.MEDIUM,
                 ModernSecondaryMetadataEmphasis.SUBTLE, ModernMetadataSpacing.COMPACT)
+            val borderColor = 0xFF49351FL
+            val gradientStart = 0xFF243B53L
             val savedAppearance = original.appearance.copy(
-                background = original.appearance.background.copy(style = ModernBackgroundStyle.PURE_BLACK),
+                background = original.appearance.background.let {
+                    it.copy(style = ModernBackgroundStyle.CUSTOM_GRADIENT, gradient = it.gradient.copy(
+                        startColorArgb = gradientStart, direction = ModernGradientDirection.HORIZONTAL
+                    ))
+                },
+                artwork = original.appearance.artwork.copy(
+                    cornerRounding = ModernArtworkCornerRounding.GENEROUS,
+                    borderThickness = ModernArtworkBorderThickness.THICK,
+                    borderColorMode = ModernArtworkBorderColorMode.CUSTOM,
+                    borderColorArgb = borderColor
+                ),
                 showStatusBar = false,
                 metadata = savedTypography
             )
@@ -4770,6 +4787,13 @@ class MusicPlayerPresentationTest {
                     composeRule.onNodeWithTag("default_player_appearance_${field}_${option.name}")
                         .performScrollTo().performClick().assertIsSelected()
                 }
+            }
+            fun chooseAppearance(tag: String) = composeRule
+                .onNodeWithTag("default_player_appearance_$tag").performScrollTo().performClick().assertIsSelected()
+            fun assertRenderedColor(expected: Color, observed: Color) {
+                assertEquals(expected.red, observed.red, .03f)
+                assertEquals(expected.green, observed.green, .03f)
+                assertEquals(expected.blue, observed.blue, .03f)
             }
             composeRule.setContent {
                 val storage = authority.storage.collectAsStateWithLifecycle().value
@@ -4818,8 +4842,14 @@ class MusicPlayerPresentationTest {
             composeRule.onNodeWithTag("default_player_editor_visibility_artist").performScrollTo().performClick()
             selectEditorCategory(DefaultPlayerEditorCategory.Appearance)
             composeRule.onNodeWithTag("default_player_editor_appearance_group_background").performScrollTo().performClick()
-            val pureBlack = composeRule.onNodeWithTag("default_player_appearance_background_style_PURE_BLACK")
-            pureBlack.performScrollTo().performClick().assertIsSelected()
+            val customGradient = chooseAppearance("background_style_CUSTOM_GRADIENT")
+            chooseAppearance("gradient_start_swatch_FF243B53")
+            chooseAppearance("gradient_direction_HORIZONTAL")
+            composeRule.onNodeWithTag("default_player_editor_appearance_group_artwork").performScrollTo().performClick()
+            chooseAppearance("corner_rounding_GENEROUS")
+            chooseAppearance("border_thickness_THICK")
+            chooseAppearance("border_color_mode_CUSTOM")
+            chooseAppearance("artwork_border_swatch_FF49351F")
             editTypography(savedTypography)
             composeRule.onNodeWithTag("default_player_editor_appearance_group_screen").performScrollTo().performClick()
             composeRule.onNodeWithTag("default_player_editor_show_status_bar")
@@ -4831,7 +4861,7 @@ class MusicPlayerPresentationTest {
             val save = composeRule.onNodeWithTag("default_player_editor_save_as_new")
             save.performClick()
             composeRule.onNodeWithText(text(R.string.settings_cancel)).performClick()
-            pureBlack.performScrollTo().assertIsSelected()
+            customGradient.performScrollTo().assertIsSelected()
             assertEquals(initial, catalog())
             save.performClick()
             composeRule.onNodeWithTag("defaultPlayerPresetName").performTextReplacement("Panel test")
@@ -4851,6 +4881,13 @@ class MusicPlayerPresentationTest {
             assertEquals(DefaultPlayerArrangement.Balanced, balanced.arrangement)
             assertTrue(balanced.expanded.artwork.left > balanced.expanded.text.right)
             assertTrue(placedProgressBounds().bottom <= balanced.expanded.text.top)
+            val background = composeRule.onNodeWithTag("player-host").captureToImage().toPixelMap()
+            val gradient = savedAppearance.background.gradient
+            // Both mid-height edge pixels are outside the live foreground's horizontal padding.
+            assertRenderedColor(Color(gradient.startColorArgb.toInt()), background[1, background.height / 2])
+            assertRenderedColor(Color(gradient.endColorArgb.toInt()), background[background.width - 2, background.height / 2])
+            val artwork = composeRule.onNodeWithTag(ArtworkViewerEntryTag).assertIsDisplayed().captureToImage().toPixelMap()
+            assertRenderedColor(Color(borderColor.toInt()), artwork[artwork.width / 2, 0])
             composeRule.onNodeWithText(song.title).assertIsDisplayed()
             val savedTitleStyle = renderedDefaultMetadataLayout(song.title).layoutInput.style
             assertEquals(28.8f, savedTitleStyle.fontSize.value, 0.01f)

@@ -13,7 +13,7 @@ import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationS
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreset
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
-import io.github.rsgarrido.sazanami.ui.player.modern.sanitizeModernSolidColorArgb
+import io.github.rsgarrido.sazanami.ui.player.modern.normalizedColors
 
 /** Detached from storage and playback. The repository rechecks the epoch and baseline at commit. */
 internal class DefaultPlayerEditorDraft private constructor(
@@ -30,11 +30,7 @@ internal class DefaultPlayerEditorDraft private constructor(
         DefaultPlayerPresetEditorCommit(sourceId, original, replacementEpoch, working, operation)
 
     fun editAppearance(transform: (ModernPlayerAppearance) -> ModernPlayerAppearance): DefaultPlayerEditorDraft {
-        val appearance = transform(working.appearance)
-        val color = sanitizeModernSolidColorArgb(appearance.background.solidColorArgb)
-        val normalized = if (appearance.background.solidColorArgb == color) appearance else
-            appearance.copy(background = appearance.background.copy(solidColorArgb = color))
-        return withWorking(working.copy(appearance = normalized))
+        return withWorking(working.copy(appearance = transform(working.appearance).normalizedColors()))
     }
 
     /** An unsupported schema leaves the draft intact. Supported requests reuse protected-element normalization. */

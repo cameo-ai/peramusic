@@ -86,6 +86,7 @@ internal val ModernBackgroundStyle.labelRes: Int
         ModernBackgroundStyle.ALBUM_GRADIENT -> R.string.modern_option_background_style_album_gradient
         ModernBackgroundStyle.SOLID_COLOR -> R.string.modern_option_background_style_solid_color
         ModernBackgroundStyle.PURE_BLACK -> R.string.modern_option_background_style_pure_black
+        ModernBackgroundStyle.CUSTOM_GRADIENT -> R.string.modern_option_background_style_custom_gradient
     }
 
 @Composable

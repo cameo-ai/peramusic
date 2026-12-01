@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -20,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -186,11 +189,13 @@ private fun ModernPlayerArtworkCard(
     elevation: Dp,
     modifier: Modifier = Modifier
 ) {
+    val shape = RoundedCornerShape(modernArtworkMorphCornerRadiusDp(appearance, fitFrameProgress, artworkSize.value).dp)
     Card(
         modifier = Modifier
             .size(artworkSize)
-            .then(modifier),
-        shape = RoundedCornerShape(appearance.shape.cornerRadiusDp.dp),
+            .then(modifier)
+            .artworkBorder(appearance, style.contentColor, style.accentColor, shape, fitFrameProgress),
+        shape = shape,
         elevation = CardDefaults.cardElevation(defaultElevation = elevation),
         colors = CardDefaults.cardColors(
             containerColor = style.artworkContainerColor
@@ -223,7 +228,7 @@ internal fun ModernPlayerArtworkSurface(
 ) {
     val clippingPolicy = modernArtworkTransitionClippingPolicy()
     val pageShape = RoundedCornerShape(
-        modernArtworkMorphCornerRadiusDp(appearance, fitFrameProgress).dp
+        modernArtworkMorphCornerRadiusDp(appearance, fitFrameProgress, artworkSize.value).dp
     )
     Box(
         modifier = modifier
@@ -234,6 +239,7 @@ internal fun ModernPlayerArtworkSurface(
                 shape = pageShape
                 clip = clippingPolicy.clipArtworkCardToShape
             }
+            .artworkBorder(appearance, style.contentColor, style.accentColor, pageShape, fitFrameProgress)
     ) {
         ModernPlayerFramedAlbumImage(
             currentSong = song,
@@ -267,12 +273,45 @@ internal fun modernArtworkTranslationPx(
 
 internal fun modernArtworkMorphCornerRadiusDp(
     appearance: ModernArtworkAppearance,
-    transitionProgress: Float
+    transitionProgress: Float,
+    artworkSizeDp: Float = Float.POSITIVE_INFINITY
 ): Float = interpolateMorphCornerRadius(
     collapsedRadius = 10f,
-    expandedRadius = appearance.shape.cornerRadiusDp.toFloat(),
+    expandedRadius = modernArtworkExpandedCornerRadiusDp(appearance, artworkSizeDp),
     progress = transitionProgress
 )
+
+internal fun modernArtworkExpandedCornerRadiusDp(appearance: ModernArtworkAppearance, artworkSizeDp: Float): Float {
+    val baseline = appearance.shape.cornerRadiusDp.toFloat()
+    val size = artworkSizeDp.coerceAtLeast(0f)
+    return when (appearance.cornerRounding) {
+        ModernArtworkCornerRounding.STANDARD -> baseline // Preserve the existing RoundedCornerShape behavior.
+        ModernArtworkCornerRounding.SLIGHT -> minOf(baseline * 0.60f, size * 0.40f)
+        ModernArtworkCornerRounding.GENEROUS ->
+            minOf(baseline * 1.40f, maxOf(size * 0.40f, minOf(baseline, size * 0.50f)))
+    }
+}
+
+internal fun modernArtworkBorderColor(
+    appearance: ModernArtworkAppearance, foreground: Color, accent: Color, progress: Float
+): Color? {
+    if (appearance.borderThickness == ModernArtworkBorderThickness.OFF || progress <= 0f) return null
+    val color = when (appearance.borderColorMode) {
+        ModernArtworkBorderColorMode.ADAPTIVE -> foreground.copy(alpha = .70f)
+        ModernArtworkBorderColorMode.ACCENT -> accent
+        ModernArtworkBorderColorMode.CUSTOM -> Color(
+            normalizeModernOpaqueColor(appearance.borderColorArgb, DEFAULT_MODERN_ARTWORK_BORDER_COLOR_ARGB).toInt()
+        )
+    }
+    return color.copy(alpha = color.alpha * progress.coerceIn(0f, 1f))
+}
+
+private fun Modifier.artworkBorder(
+    appearance: ModernArtworkAppearance, foreground: Color, accent: Color, shape: Shape, progress: Float
+): Modifier {
+    val color = modernArtworkBorderColor(appearance, foreground, accent, progress) ?: return this
+    return border(appearance.borderThickness.widthDp.dp, color, shape)
+}
 
 internal fun modernArtworkFitLayout(fit: ModernArtworkFit): ModernArtworkFitLayout =
     when (fit) {
@@ -342,7 +381,8 @@ internal fun ModernPlayerFramedAlbumImage(
     ).dp
     val outerRadius = modernArtworkMorphCornerRadiusDp(
         appearance = appearance,
-        transitionProgress = fitFrameProgress
+        transitionProgress = fitFrameProgress,
+        artworkSizeDp = artworkSize.value
     )
     val innerRadius = (outerRadius - inset.value).coerceAtLeast(0f).dp
     Box(

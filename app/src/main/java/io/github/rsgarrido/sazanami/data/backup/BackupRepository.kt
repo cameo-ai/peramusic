@@ -572,7 +572,7 @@ internal fun BackupPreferences.withMyPlayerAppearance(state: AppPreferencesState
         modernWaveformSize = myPlayer.seekbar.waveformSize.storageValue,
         modernWaveformDensity = myPlayer.seekbar.waveformDensity.storageValue,
         modernSeekbarColorMode = myPlayer.seekbar.colorMode.storageValue,
-        modernBackgroundStyle = myPlayer.background.style.storageValue,
+        modernBackgroundStyle = myPlayer.background.style.legacyProjection.storageValue,
         modernBlurStrength = myPlayer.background.blurStrength.storageValue,
         modernDimmingStrength = myPlayer.background.dimmingStrength.storageValue,
         modernSolidColorArgb = sanitizeModernSolidColorArgb(myPlayer.background.solidColorArgb),
@@ -597,7 +597,7 @@ internal fun BackupPreferences.toMyPlayerAppearance(): ModernPlayerAppearance = 
         colorMode = ModernSeekbarColorMode.fromStorageValue(modernSeekbarColorMode)
     ),
     background = ModernBackgroundAppearance(
-        style = ModernBackgroundStyle.fromStorageValue(modernBackgroundStyle),
+        style = ModernBackgroundStyle.fromStorageValue(modernBackgroundStyle).legacyProjection,
         blurStrength = ModernBlurStrength.fromStorageValue(modernBlurStrength),
         dimmingStrength = ModernDimmingStrength.fromStorageValue(modernDimmingStrength),
         solidColorArgb = sanitizeModernSolidColorArgb(modernSolidColorArgb)

@@ -13,6 +13,12 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSectionReq
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetResult
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernCustomGradientAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.theme.SazanamiTheme
 
 @Preview(name = "Editor compact • Layout", widthDp = 412, heightDp = 870, showBackground = true)
@@ -61,16 +67,40 @@ private fun LightDefaultPlayerEditorPreview() =
         darkTheme = false, expandedGroup = DefaultPlayerAppearanceGroup.SCREEN)
 
 @Composable
+@Preview(name = "Editor expanded • Custom Gradient", widthDp = 1200, heightDp = 720)
+private fun CustomGradientDefaultPlayerEditorPreview() {
+    val base = ModernAppearancePreset.COLORFUL.appearance()
+    EditorStudioFixture(
+        DefaultPlayerEditorCategory.Appearance,
+        DefaultPlayerEditorPreviewArrangement.Balanced,
+        expandedGroup = DefaultPlayerAppearanceGroup.BACKGROUND,
+        appearance = base.copy(
+            artwork = base.artwork.copy(
+                cornerRounding = ModernArtworkCornerRounding.GENEROUS,
+                borderThickness = ModernArtworkBorderThickness.MEDIUM
+            ),
+            background = base.background.copy(
+                style = ModernBackgroundStyle.CUSTOM_GRADIENT,
+                gradient = ModernCustomGradientAppearance(0xFFF5FAE0L, 0xFFDFECFFL, ModernGradientDirection.DOWN_RIGHT)
+            )
+        )
+    )
+}
+
+@Composable
 private fun EditorStudioFixture(
     category: DefaultPlayerEditorCategory,
     arrangement: DefaultPlayerEditorPreviewArrangement,
     darkTheme: Boolean = true,
     previewScale: Float = DEFAULT_COMPACT_EDITOR_PREVIEW_SCALE,
     expandedGroup: DefaultPlayerAppearanceGroup? = null,
-    showStatusBar: Boolean = true
+    showStatusBar: Boolean = true,
+    appearance: ModernPlayerAppearance = ModernAppearancePreset.COLORFUL.appearance()
 ) {
     val sampleName = stringResource(R.string.default_player_editor_fixture_name)
-    val sample = remember(sampleName, showStatusBar) { DefaultPlayerEditorStudioFixture(sampleName, showStatusBar) }
+    val sample = remember(sampleName, showStatusBar, appearance) {
+        DefaultPlayerEditorStudioFixture(sampleName, showStatusBar, appearance)
+    }
     val session = remember(sample, previewScale, expandedGroup) {
         DefaultPlayerEditorSession(sample.draft).apply {
             this.category = category
@@ -85,9 +115,13 @@ private fun EditorStudioFixture(
 }
 
 /** In-memory preset for the Studio previews. */
-internal class DefaultPlayerEditorStudioFixture(sampleName: String, showStatusBar: Boolean = true) {
+internal class DefaultPlayerEditorStudioFixture(
+    sampleName: String,
+    showStatusBar: Boolean = true,
+    appearance: ModernPlayerAppearance = ModernAppearancePreset.COLORFUL.appearance()
+) {
     private val catalog = (DefaultPlayerPresetState.empty().create(
-        "editor-studio", sampleName, ModernAppearancePreset.COLORFUL.appearance().copy(showStatusBar = showStatusBar),
+        "editor-studio", sampleName, appearance.copy(showStatusBar = showStatusBar),
         DefaultPlayerLayoutRequest(
             sections = listOf(
                 DefaultPlayerSectionRequest("artwork", "artwork_trailing"),
