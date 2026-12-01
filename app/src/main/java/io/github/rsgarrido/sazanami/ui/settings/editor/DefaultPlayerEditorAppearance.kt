@@ -2,6 +2,8 @@ package io.github.rsgarrido.sazanami.ui.settings.editor
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +15,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,7 +44,8 @@ internal enum class DefaultPlayerAppearanceGroup(val id: String, @get:StringRes 
     SEEK_BAR("seekbar", R.string.modern_seekbar),
     PLAYBACK("playback", R.string.modern_playback_controls),
     TRACK_DETAILS("track_details", R.string.default_player_editor_section_metadata),
-    SPACING("spacing", R.string.default_player_editor_appearance_spacing)
+    SPACING("spacing", R.string.default_player_editor_appearance_spacing),
+    SCREEN("screen", R.string.default_player_editor_appearance_screen)
 }
 
 @Composable
@@ -74,6 +78,27 @@ internal fun DefaultPlayerEditorAppearance(
                     DefaultPlayerAppearanceGroup.PLAYBACK -> DefaultPlayerPlaybackControls(appearance, session::editAppearance)
                     DefaultPlayerAppearanceGroup.TRACK_DETAILS -> DefaultPlayerTrackDetailsControls(appearance, session::editAppearance)
                     DefaultPlayerAppearanceGroup.SPACING -> DefaultPlayerSpacingControls(appearance, session::editAppearance)
+                    DefaultPlayerAppearanceGroup.SCREEN -> {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(appearance.showStatusBar, role = Role.Switch) { show ->
+                                    session.editAppearance { it.copy(showStatusBar = show) }
+                                }
+                                .testTag("default_player_editor_show_status_bar")
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.default_player_editor_show_status_bar),
+                                    style = MaterialTheme.typography.bodyMedium)
+                                Text(stringResource(R.string.default_player_editor_show_status_bar_description),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = appearance.showStatusBar, onCheckedChange = null)
+                        }
+                    }
                 }
             }
             HorizontalDivider()

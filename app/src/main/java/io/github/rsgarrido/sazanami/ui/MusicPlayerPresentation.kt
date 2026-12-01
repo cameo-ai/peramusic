@@ -174,6 +174,7 @@ internal fun prepareMusicPlayerPresentation(
     songSortState: LibrarySortState = LibrarySortState(LibrarySortOption.TITLE, LibrarySortDirection.ASCENDING),
     pocketHorizonNavigationState: PocketHorizonNavigationState = rememberPocketHorizonNavigationState(),
     liveDefault: LiveDefaultPlayerConfiguration? = null,
+    defaultWindowAllowed: Boolean = true,
 ): @Composable BoxScope.(PlayerEndpointBounds) -> Unit {
     PocketAdvanceNavigationLifecycleEffect(pocketAdvanceNavigationState, playerMorphState, playerPresentation.identity)
     PocketHorizonNavigationLifecycleEffect(pocketHorizonNavigationState, playerMorphState,
@@ -570,6 +571,7 @@ internal fun prepareMusicPlayerPresentation(
                 defaultMorphBounds = defaultMorphBounds,
                 defaultPlayerLayout = defaultPlayerLayout,
                 liveDefault = liveDefault,
+                defaultWindowAllowed = defaultWindowAllowed,
                 classicMorphBounds = classicMorphBounds,
                 classicWheelMenuState = classicWheelMenuState,
                 pocketAdvanceNavigationState = pocketAdvanceNavigationState,

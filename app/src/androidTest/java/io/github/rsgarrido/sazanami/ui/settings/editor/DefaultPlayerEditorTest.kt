@@ -81,6 +81,7 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSectionRequest
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerVisibilityRule
 import io.github.rsgarrido.sazanami.ui.formatDuration
+import io.github.rsgarrido.sazanami.ui.player.readSystemBarPresentation
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreset
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit.Operation
@@ -466,7 +467,7 @@ class DefaultPlayerEditorTest {
         mount()
         selectCategory(DefaultPlayerEditorCategory.Appearance)
         val original = custom.configuration
-        val groups = listOf("artwork", "background", "seekbar", "playback", "track_details", "spacing")
+        val groups = listOf("artwork", "background", "seekbar", "playback", "track_details", "spacing", "screen")
         for (group in groups) appearanceGroup(group).performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("default_player_appearance_artwork_shape").assertDoesNotExist()
 
@@ -591,6 +592,47 @@ class DefaultPlayerEditorTest {
             assertEquals(0, closed)
             assertTrue(submissions.isEmpty())
         }
+    }
+
+    @Test fun screenSwitchSimulatesTheBarAcrossArrangementsWithoutChangingTheEditorWindow() {
+        viewport.value = DpSize(1200.dp, 720.dp)
+        mount()
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        openAppearanceGroup("screen")
+        val switch = compose.onNodeWithTag("default_player_editor_show_status_bar")
+        val sampleBar = compose.onNodeWithTag("default_player_editor_sample_status_bar", useUnmergedTree = true)
+        val progress = compose.onNodeWithTag("default_player_preview_progress", useUnmergedTree = true)
+        val window = compose.activity.window
+        val initialBars = compose.runOnIdle { requireNotNull(readSystemBarPresentation(window)) }
+        switch.performScrollTo().assertIsOn().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch) and
+                hasText(text(R.string.default_player_editor_show_status_bar))
+        )
+
+        for (arrangement in DefaultPlayerEditorPreviewArrangement.entries) {
+            chooseArrangement(arrangement)
+            sampleBar.assertIsDisplayed().assert(!hasClickAction())
+            compose.onNodeWithText("9:41").assertDoesNotExist()
+            val shownBounds = progress.fetchSemanticsNode().boundsInRoot
+            switch.performScrollTo().performClick().assertIsOff()
+            sampleBar.assertDoesNotExist()
+            assertEquals(shownBounds, progress.fetchSemanticsNode().boundsInRoot)
+            compose.runOnIdle {
+                assertTrue(requireNotNull(session.draft).isDirty)
+                assertEquals(initialBars, readSystemBarPresentation(window))
+                assertEquals(custom.configuration, storage.value.catalog.state.resolve(custom.identity)?.configuration)
+                assertTrue(submissions.isEmpty())
+            }
+            switch.performClick().assertIsOn()
+        }
+
+        switch.performScrollTo().performClick().assertIsOff()
+        recreateEditor()
+        switch.performScrollTo().assertIsOff()
+        sampleBar.assertDoesNotExist()
+        compose.onNodeWithTag("default_player_editor_reset_appearance").performScrollTo().performClick()
+        switch.performScrollTo().assertIsOn()
+        sampleBar.assertIsDisplayed()
     }
 
     @Test fun combinedStructureAndAppearanceReachEveryPreviewAndResetOnlyVisualFields() {

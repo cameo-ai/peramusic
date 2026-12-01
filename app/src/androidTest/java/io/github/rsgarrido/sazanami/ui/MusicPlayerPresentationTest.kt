@@ -14,6 +14,7 @@ import io.github.rsgarrido.sazanami.ui.lyrics.LyricsBackTag
 import io.github.rsgarrido.sazanami.ui.lyrics.LyricsScreenTag
 import io.github.rsgarrido.sazanami.ui.player.PlayerSurfaceState
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,6 +62,8 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertCountEquals
@@ -154,6 +157,8 @@ import io.github.rsgarrido.sazanami.ui.player.PlayerPresentation
 import io.github.rsgarrido.sazanami.ui.player.PlayerDeviceKind
 import io.github.rsgarrido.sazanami.ui.player.PlayerPresentationIdentity
 import io.github.rsgarrido.sazanami.ui.player.ResolvedPlayerPresentation
+import io.github.rsgarrido.sazanami.ui.player.SystemBarPresentation
+import io.github.rsgarrido.sazanami.ui.player.readSystemBarPresentation
 import io.github.rsgarrido.sazanami.ui.player.TabletLandscapePlayerCandidate
 import io.github.rsgarrido.sazanami.ui.player.TabletLandscapePlayerContext
 import io.github.rsgarrido.sazanami.ui.player.resolvePlayerPresentation
@@ -4619,6 +4624,89 @@ class MusicPlayerPresentationTest {
             shellLayout.value = MusicShellLayout(MusicNavigationMode.Rail)
         }
 
+    @Test fun liveDefaultStatusBarFollowsSettledAndResolvedWindowOwners() {
+        val fixture = liveDefaultFixture().apply {
+            deviceKind.value = PlayerDeviceKind.TABLET
+            playerInsets.value = DefaultPlayerInsets(top = 24.dp)
+            provideLyricsForCurrentSong = true
+        }
+        val visible = DefaultPlayerConfigurationSnapshot.fromLegacy(ModernPlayerAppearance.Default.let {
+            it.copy(background = it.background.copy(style = ModernBackgroundStyle.SOLID_COLOR, solidColorArgb = 0xFFFFFFFFL))
+        })
+        val hidden = visible.copy(appearance = visible.appearance.copy(showStatusBar = false))
+        composeRule.activityRule.scenario.onActivity { it.enableEdgeToEdge() }
+        val window = composeRule.activity.window
+        fixture.committedDefault.value = visible
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSystemBarSurfaceSetter provides
+                rememberSystemBarSurfaceSetter(window, shellIsDark = false)) {
+                fixture.Content()
+            }
+        }
+        for ((arrangement, viewport, preference) in listOf(
+            Triple(DefaultPlayerArrangement.Balanced, DpSize(1280.dp, 800.dp), ModernLandscapeLayout.BALANCED),
+            Triple(DefaultPlayerArrangement.WideWaveform, DpSize(1280.dp, 800.dp), ModernLandscapeLayout.WIDE_WAVEFORM),
+            Triple(DefaultPlayerArrangement.Vertical, DpSize(412.dp, 900.dp), ModernLandscapeLayout.BALANCED)
+        )) {
+            composeRule.runOnIdle {
+                fixture.viewport.value = viewport
+                fixture.landscapeLayout.value = preference
+                fixture.committedDefault.value = visible
+            }
+            awaitLiveApplied(fixture, visible)
+            val shown = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+            assertEquals(arrangement, shown.arrangement)
+            val shownBars = awaitWindowBars(statusVisible = true, darkStatusIcons = true, darkNavigationIcons = false)
+            val shownLayout = composeRule.runOnIdle { fixture.resolvedPlayerLayout }
+            composeRule.runOnIdle { fixture.committedDefault.value = hidden }
+            awaitLiveApplied(fixture, hidden)
+            val hiddenBars = awaitWindowBars(statusVisible = false, darkNavigationIcons = false)
+            assertEquals(shownBars.behavior, hiddenBars.behavior)
+            val hiddenGeometry = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+            assertEquals(shown.frame.generation, hiddenGeometry.frame.generation)
+            assertEquals(shown.expanded, hiddenGeometry.expanded)
+            assertEquals(shownLayout, composeRule.runOnIdle { fixture.resolvedPlayerLayout })
+        }
+
+        composeRule.runOnIdle {
+            fixture.morph.beginDragWithRange(100f)
+            fixture.morph.dragBy(45f)
+        }
+        composeRule.waitUntil(5_000) { fixture.morph.progress in 0.1f..0.9f }
+        awaitWindowBars(statusVisible = false)
+        composeRule.runOnIdle { fixture.morph.cancelDrag() }
+        awaitExpandedSnapshot(fixture)
+        awaitWindowBars(statusVisible = false)
+
+        composeRule.runOnIdle { fixture.lyrics.openLyrics() }
+        composeRule.waitUntil(5_000) { fixture.lyrics.lyricsInteractive }
+        awaitWindowBars(statusVisible = true, darkStatusIcons = false)
+        composeRule.runOnIdle { fixture.lyrics.returnToExpanded() }
+        awaitWindowBars(statusVisible = false)
+
+        for ((tablet, identity) in listOf(
+            TabletLandscapeTheme.POCKET_ADVANCE to PlayerPresentationIdentity.PocketAdvance,
+            TabletLandscapeTheme.POCKET_HORIZON to PlayerPresentationIdentity.PocketHorizon
+        )) {
+            composeRule.runOnIdle {
+                fixture.viewport.value = DpSize(1280.dp, 800.dp)
+                fixture.tabletLandscapeTheme.value = tablet
+            }
+            composeRule.waitUntil(5_000) { fixture.resolvedIdentity == identity }
+            awaitWindowBars(statusVisible = false, navigationVisible = false)
+            composeRule.runOnIdle { fixture.tabletLandscapeTheme.value = TabletLandscapeTheme.NORMAL_PLAYER }
+            awaitLiveApplied(fixture, hidden)
+            awaitWindowBars(statusVisible = false)
+        }
+
+        composeRule.runOnIdle { fixture.morph.collapse() }
+        composeRule.waitUntil(5_000) { fixture.morph.isCollapsedAndIdle }
+        awaitWindowBars(statusVisible = true, darkStatusIcons = true, darkNavigationIcons = true)
+        mini(fixture).performClick()
+        awaitExpandedSnapshot(fixture)
+        awaitWindowBars(statusVisible = false, darkNavigationIcons = false)
+    }
+
     @Test fun settingsEditorSaveAsNewAndApplyReachTheLiveDefaultPlayer() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "settings_editor_live_${System.nanoTime()}.preferences_pb"
@@ -4648,7 +4736,8 @@ class MusicPlayerPresentationTest {
                 .map { if (it.sectionId == "artwork") it.copy(regionId = "artwork_trailing") else it }
             val intendedLayout = sourceLayout.copy(sections = sections, hiddenElementIds = listOf("artist"))
             val savedAppearance = original.appearance.copy(
-                background = original.appearance.background.copy(style = ModernBackgroundStyle.PURE_BLACK)
+                background = original.appearance.background.copy(style = ModernBackgroundStyle.PURE_BLACK),
+                showStatusBar = false
             )
             val intended = DefaultPlayerConfigurationSnapshot(
                 savedAppearance, normalizeDefaultPlayerLayout(intendedLayout).configuration
@@ -4673,6 +4762,7 @@ class MusicPlayerPresentationTest {
                     fixture.Content(storage, settingsContent)
                 }
             }
+            awaitWindowBars(statusVisible = true)
             val initial = catalog()
             assertEquals(builtIn, initial.selectedIdentity)
             assertTrue(initial.customPresets.isEmpty())
@@ -4705,6 +4795,10 @@ class MusicPlayerPresentationTest {
             composeRule.onNodeWithTag("default_player_editor_appearance_group_background").performScrollTo().performClick()
             val pureBlack = composeRule.onNodeWithTag("default_player_appearance_background_style_PURE_BLACK")
             pureBlack.performScrollTo().performClick().assertIsSelected()
+            composeRule.onNodeWithTag("default_player_editor_appearance_group_screen").performScrollTo().performClick()
+            composeRule.onNodeWithTag("default_player_editor_show_status_bar")
+                .performScrollTo().assertIsOn().performClick().assertIsOff()
+            awaitWindowBars(statusVisible = true)
             assertEquals(initial, catalog())
             awaitLiveApplied(fixture, original)
 
@@ -4727,6 +4821,7 @@ class MusicPlayerPresentationTest {
             leavePresetSettings()
             mini(fixture).assertIsDisplayed().performClick()
             val balanced = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+            awaitWindowBars(statusVisible = false)
             assertEquals(DefaultPlayerArrangement.Balanced, balanced.arrangement)
             assertTrue(balanced.expanded.artwork.left > balanced.expanded.text.right)
             assertTrue(placedProgressBounds().bottom <= balanced.expanded.text.top)
@@ -4765,6 +4860,10 @@ class MusicPlayerPresentationTest {
             openProductionEditor(customRow, R.string.default_player_presets_customize)
             selectEditorCategory(DefaultPlayerEditorCategory.Visibility)
             composeRule.onNodeWithTag("default_player_editor_visibility_artist").performScrollTo().performClick()
+            selectEditorCategory(DefaultPlayerEditorCategory.Appearance)
+            composeRule.onNodeWithTag("default_player_editor_appearance_group_screen").performScrollTo().performClick()
+            composeRule.onNodeWithTag("default_player_editor_show_status_bar")
+                .performScrollTo().assertIsOn().performClick().assertIsOff()
             composeRule.onNodeWithTag("default_player_editor_close").performClick()
             composeRule.onNode(hasClickAction() and hasText(text(R.string.default_player_editor_discard)) and
                 hasAnyAncestor(isDialog())).performClick()
@@ -4781,6 +4880,7 @@ class MusicPlayerPresentationTest {
             leavePresetSettings()
             mini(fixture).assertIsDisplayed().performClick()
             val withoutArtwork = awaitExpandedSnapshot(fixture)
+            awaitWindowBars(statusVisible = true)
             assertEquals(DefaultPlayerArrangement.Balanced, withoutArtwork.arrangement)
             composeRule.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(0)
             composeRule.onNodeWithText(song.artist).assertDoesNotExist()
@@ -4809,6 +4909,32 @@ class MusicPlayerPresentationTest {
             runBlocking { job.cancelAndJoin() }
             check(!file.exists() || file.delete())
         }
+    }
+
+    private fun awaitWindowBars(
+        statusVisible: Boolean,
+        navigationVisible: Boolean = true,
+        darkStatusIcons: Boolean? = null,
+        darkNavigationIcons: Boolean? = null
+    ): SystemBarPresentation {
+        val window = composeRule.activity.window
+        var observed: SystemBarPresentation? = null
+        try {
+            composeRule.waitUntil(5_000) {
+                composeRule.runOnUiThread {
+                    observed = readSystemBarPresentation(window).takeIf { window.decorView.hasWindowFocus() }
+                }
+                observed?.let {
+                    it.statusBarsVisible == statusVisible && it.navigationBarsVisible == navigationVisible &&
+                        (darkStatusIcons == null || it.lightStatusBars == darkStatusIcons) &&
+                        (darkNavigationIcons == null || it.lightNavigationBars == darkNavigationIcons)
+                } == true
+            }
+        } catch (error: ComposeTimeoutException) {
+            throw AssertionError("Expected focused Activity window status=$statusVisible navigation=$navigationVisible " +
+                "darkStatusIcons=$darkStatusIcons darkNavigationIcons=$darkNavigationIcons, observed $observed", error)
+        }
+        return requireNotNull(observed)
     }
 
     @Test fun persistedPresetSelectionReachesLiveDefaultThroughTheProductionAdapter() {
@@ -5972,6 +6098,7 @@ class MusicPlayerPresentationTest {
                         shellLayout = shellLayout.value,
                         defaultPlayerLayout = playerLayout,
                         liveDefault = live,
+                        defaultWindowAllowed = settingsContent == null,
                         pocketAdvanceNavigationState = advanceNavigation,
                         pocketHorizonNavigationState = horizonNavigation,
                         isLibraryReady = libraryReady.value,

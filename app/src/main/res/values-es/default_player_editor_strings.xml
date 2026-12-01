@@ -5,6 +5,9 @@
     <string name="default_player_editor_visibility">Visibilidad</string>
     <string name="default_player_editor_appearance">Apariencia</string>
     <string name="default_player_editor_appearance_spacing">Espaciado</string>
+    <string name="default_player_editor_appearance_screen">Pantalla</string>
+    <string name="default_player_editor_show_status_bar">Mostrar barra de estado</string>
+    <string name="default_player_editor_show_status_bar_description">Muestra la barra de estado de Android al expandir el reproductor predeterminado.</string>
     <string name="default_player_editor_appearance_artwork_hidden">Muestra la portada en Visibilidad para ver estos ajustes.</string>
     <string name="default_player_editor_group_expanded">Expandido</string>
     <string name="default_player_editor_group_collapsed">Contraído</string>

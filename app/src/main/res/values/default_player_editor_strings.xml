@@ -5,6 +5,9 @@
     <string name="default_player_editor_visibility">Visibility</string>
     <string name="default_player_editor_appearance">Appearance</string>
     <string name="default_player_editor_appearance_spacing">Spacing</string>
+    <string name="default_player_editor_appearance_screen">Screen</string>
+    <string name="default_player_editor_show_status_bar">Show status bar</string>
+    <string name="default_player_editor_show_status_bar_description">Display the Android status bar while the Default Player is expanded.</string>
     <string name="default_player_editor_appearance_artwork_hidden">Show artwork in Visibility to preview these cover settings.</string>
     <string name="default_player_editor_group_expanded">Expanded</string>
     <string name="default_player_editor_group_collapsed">Collapsed</string>

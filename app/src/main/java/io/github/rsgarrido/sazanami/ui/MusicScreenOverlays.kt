@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
@@ -28,6 +29,7 @@ import io.github.rsgarrido.sazanami.ui.player.ExpandedPlayerThemeHost
 import io.github.rsgarrido.sazanami.ui.player.PlayerLyricsTransitionState
 import io.github.rsgarrido.sazanami.ui.player.PlayerLyricsGestureRegion
 import io.github.rsgarrido.sazanami.ui.player.PlayerMorphState
+import io.github.rsgarrido.sazanami.ui.player.PlayerPresentation
 import io.github.rsgarrido.sazanami.ui.player.isDedicatedLandscape
 import io.github.rsgarrido.sazanami.ui.player.PlayerEndpointBounds
 import io.github.rsgarrido.sazanami.ui.player.PlayerPresentationIdentity
@@ -49,7 +51,7 @@ import io.github.rsgarrido.sazanami.ui.player.pocketdisc.PocketDiscMorphBounds
 import io.github.rsgarrido.sazanami.ui.player.pocketadvance.PocketAdvancePlayerMorphBounds
 import io.github.rsgarrido.sazanami.ui.player.lyricsVisualAlpha
 import io.github.rsgarrido.sazanami.ui.player.playerVisualAlpha
-import io.github.rsgarrido.sazanami.ui.player.ImmersiveSystemBarsEffect
+import io.github.rsgarrido.sazanami.ui.player.PlayerSystemBarVisibilityEffect
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.LiveDefaultPlayerConfiguration
@@ -126,18 +128,24 @@ internal fun MusicScreenOverlays(
     isLibraryReady: Boolean = true,
     artistSortState: LibrarySortState = LibrarySortState(LibrarySortOption.NAME, LibrarySortDirection.ASCENDING),
     albumSortState: LibrarySortState = LibrarySortState(LibrarySortOption.TITLE, LibrarySortDirection.ASCENDING),
-    liveDefault: LiveDefaultPlayerConfiguration? = null
+    liveDefault: LiveDefaultPlayerConfiguration? = null,
+    defaultWindowAllowed: Boolean = true
 ) {
     val isPlayerExpanded = playerMorphState.shouldComposeExpanded
     val setSystemBarSurface = LocalSystemBarSurfaceSetter.current
-    val systemBarSurface = playerSystemBarSurface(
+    val barPolicy = playerSystemBarPolicy(
         presentation = playerPresentation.identity,
         isExpanded = isPlayerExpanded,
+        settledExpanded = playerMorphState.settledPresentation == PlayerPresentation.Expanded,
         hasSong = currentSong != null,
-        lyricsVisible = isLyricsVisible || lyricsTransitionState.lyricsComposed
+        isLyricsVisible = isLyricsVisible,
+        lyricsComposed = lyricsTransitionState.lyricsComposed,
+        appliedDefaultAppearance = liveDefault?.applied?.appearance,
+        defaultWindowAllowed = defaultWindowAllowed,
+        playerDrawsBehindStatusBar = (liveDefault?.layout?.safePadding?.calculateTopPadding() ?: 0.dp) > 0.dp
     )
-    DisposableEffect(setSystemBarSurface, systemBarSurface) {
-        setSystemBarSurface(systemBarSurface)
+    SideEffect { setSystemBarSurface(barPolicy.surface) }
+    DisposableEffect(setSystemBarSurface) {
         onDispose { setSystemBarSurface(SystemBarSurface.SHELL) }
     }
     val lyricsGestureRegion = remember(playerPresentation.identity) {
@@ -152,13 +160,7 @@ internal fun MusicScreenOverlays(
         shouldWarm = shouldWarmCurrentWaveform
     )
 
-    ImmersiveSystemBarsEffect(
-        isImmersive = shouldUseImmersivePlayerSystemBars(
-            playerPresentation.identity,
-            isPlayerExpanded,
-            isLyricsVisible
-        )
-    )
+    PlayerSystemBarVisibilityEffect(barPolicy.visibility)
 
     val premeasureDedicatedPlayer = playerPresentation.identity.isDedicatedLandscape
     if ((isPlayerExpanded || premeasureDedicatedPlayer) && currentSong != null) {

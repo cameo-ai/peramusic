@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -359,6 +361,8 @@ internal fun MusicScreen(
         val direct by io.github.rsgarrido.sazanami.player.IntegratedDirectPlaybackBridge.state.collectAsState()
         direct.enabled
     } else false
+    val diagnosticTopInsets = WindowInsets.statusBarsIgnoringVisibility
+        .union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
     // Resolve against the very same viewport that hosts both endpoints, including the USB banner.
     CompositionLocalProvider(
         LocalAppShellAccent provides appShellAccent,
@@ -368,12 +372,12 @@ internal fun MusicScreen(
     Column(modifier = modifier.fillMaxSize().appShellBackground()) {
         if (directStatusVisible) {
             io.github.rsgarrido.sazanami.ui.settings.IntegratedDirectPlaybackBanner(
-                modifier = Modifier.statusBarsPadding()
+                modifier = Modifier.windowInsetsPadding(diagnosticTopInsets)
             )
         }
         BoxWithConstraints(
             modifier = Modifier.weight(1f).fillMaxWidth().then(
-                if (directStatusVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                if (directStatusVisible) Modifier.consumeWindowInsets(diagnosticTopInsets)
                 else Modifier
             )
         ) {
@@ -477,7 +481,7 @@ internal fun MusicScreen(
     val playerDensity = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val persistentInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).let {
-        if (directStatusVisible) it.exclude(WindowInsets.statusBars) else it
+        if (directStatusVisible) it.exclude(diagnosticTopInsets) else it
     }
     val insetLeft = persistentInsets.getLeft(playerDensity, layoutDirection)
     val insetRight = persistentInsets.getRight(playerDensity, layoutDirection)
@@ -529,7 +533,7 @@ internal fun MusicScreen(
     NowPlayingTrackInfoOverlay(overlayState, canPresentNowPlayingMore)
     val canPresentArtworkViewer = canPresentNowPlayingMore && supportsNowPlayingArtworkViewer(resolvedPlayerPresentation.identity)
     val onViewArtwork = rememberNowPlayingArtworkViewerOpener(currentSong, overlayState, lyricsTransitionState, canPresentArtworkViewer)
-    NowPlayingArtworkViewerOverlay(overlayState, canPresentArtworkViewer)
+    NowPlayingArtworkViewerOverlay(overlayState, canPresentArtworkViewer, resolvedPlayerPresentation.identity)
     val nowPlayingMoreTarget = overlayState.currentNowPlayingMoreTarget(currentSong)
         ?.takeIf { canPresentNowPlayingMore }
     LaunchedEffect(
@@ -1521,6 +1525,8 @@ internal fun MusicScreen(
                     onViewArtwork = onViewArtwork,
                     shellLayout = shellLayout,
                     liveDefault = liveDefault,
+                    // Full-screen shell destinations already suppress the normal mini-player.
+                    defaultWindowAllowed = shouldShowBottomMiniPlayer,
                 )
                 val editorArrangement = if (isSettingsScreenVisible) {
                     liveDefault?.layout?.arrangement ?: resolveDefaultPlayerLayout(

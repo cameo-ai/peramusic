@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -12,9 +13,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +43,7 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
  * [afterUtilityActions] preserves the existing caller-provided extension; production leaves it empty.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun DefaultPlayerPresentation(
     appearance: ModernPlayerAppearance,
     layout: DefaultPlayerLayout?,
@@ -73,11 +78,10 @@ internal fun DefaultPlayerPresentation(
         modifier = Modifier
             .fillMaxSize()
             .then(modifier)
-            .then(if (customFlow && layout != null ||
-                arrangement != DefaultPlayerArrangement.Vertical || layout?.scrollVertical == true) {
-                Modifier.padding(requireNotNull(layout).safePadding)
+            .then(if (layout != null) {
+                Modifier.padding(layout.safePadding)
             } else {
-                Modifier.statusBarsPadding().navigationBarsPadding()
+                Modifier.windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout))
             })
             .padding(
                 horizontal = ModernPlayerDefaults.ContentHorizontalPadding,

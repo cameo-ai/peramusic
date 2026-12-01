@@ -2,6 +2,7 @@ package io.github.rsgarrido.sazanami.ui.settings.editor
 
 import android.net.Uri
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -15,10 +16,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -59,6 +64,8 @@ import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerArrangement
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreview
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreviewData
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.defaultPlayerUsesDarkStatusBarIcons
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPalette
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.localizedLabel
@@ -238,8 +245,32 @@ internal fun EditorPreviewCanvas(
                     appearance = working.appearance,
                     layout = profile.layout,
                     modifier = Modifier.fillMaxSize(),
-                    runtimePlan = profile.plan
+                    runtimePlan = profile.plan,
+                    statusBarInset = editorPreviewStatusBarHeight
                 )
+                if (working.appearance.showStatusBar) {
+                    EditorSampleStatusBar(working.appearance.background)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorSampleStatusBar(background: ModernBackgroundAppearance) {
+    val foreground = if (defaultPlayerUsesDarkStatusBarIcons(background)) Color.Black else Color.White
+    Row(
+        Modifier.fillMaxWidth().height(editorPreviewStatusBarHeight)
+            .testTag("default_player_editor_sample_status_bar")
+            .clearAndSetSemantics {}
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("9:41", color = foreground, style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (icon in listOf(Icons.Filled.SignalCellularAlt, Icons.Filled.Wifi, Icons.Filled.BatteryFull)) {
+                Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(14.dp))
             }
         }
     }

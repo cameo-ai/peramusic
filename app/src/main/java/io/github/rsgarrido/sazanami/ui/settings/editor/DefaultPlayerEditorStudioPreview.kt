@@ -41,7 +41,8 @@ private fun ExpandedDefaultPlayerEditorPreview() =
     EditorStudioFixture(
         DefaultPlayerEditorCategory.Appearance,
         DefaultPlayerEditorPreviewArrangement.WideWaveform,
-        expandedGroup = DefaultPlayerAppearanceGroup.BACKGROUND
+        expandedGroup = DefaultPlayerAppearanceGroup.SCREEN,
+        showStatusBar = false
     )
 
 @Preview(name = "Editor short • Large text (ES)", locale = "es", widthDp = 360, heightDp = 520, fontScale = 1.8f)
@@ -56,7 +57,8 @@ private fun ConstrainedDefaultPlayerEditorPreview() =
 @Preview(name = "Editor compact • Appearance overview", widthDp = 412, heightDp = 870, uiMode = Configuration.UI_MODE_NIGHT_NO)
 @Composable
 private fun LightDefaultPlayerEditorPreview() =
-    EditorStudioFixture(DefaultPlayerEditorCategory.Appearance, DefaultPlayerEditorPreviewArrangement.Vertical, darkTheme = false)
+    EditorStudioFixture(DefaultPlayerEditorCategory.Appearance, DefaultPlayerEditorPreviewArrangement.Vertical,
+        darkTheme = false, expandedGroup = DefaultPlayerAppearanceGroup.SCREEN)
 
 @Composable
 private fun EditorStudioFixture(
@@ -64,10 +66,11 @@ private fun EditorStudioFixture(
     arrangement: DefaultPlayerEditorPreviewArrangement,
     darkTheme: Boolean = true,
     previewScale: Float = DEFAULT_COMPACT_EDITOR_PREVIEW_SCALE,
-    expandedGroup: DefaultPlayerAppearanceGroup? = null
+    expandedGroup: DefaultPlayerAppearanceGroup? = null,
+    showStatusBar: Boolean = true
 ) {
     val sampleName = stringResource(R.string.default_player_editor_fixture_name)
-    val sample = remember(sampleName) { DefaultPlayerEditorStudioFixture(sampleName) }
+    val sample = remember(sampleName, showStatusBar) { DefaultPlayerEditorStudioFixture(sampleName, showStatusBar) }
     val session = remember(sample, previewScale, expandedGroup) {
         DefaultPlayerEditorSession(sample.draft).apply {
             this.category = category
@@ -82,9 +85,9 @@ private fun EditorStudioFixture(
 }
 
 /** In-memory preset for the Studio previews. */
-internal class DefaultPlayerEditorStudioFixture(sampleName: String) {
+internal class DefaultPlayerEditorStudioFixture(sampleName: String, showStatusBar: Boolean = true) {
     private val catalog = (DefaultPlayerPresetState.empty().create(
-        "editor-studio", sampleName, ModernAppearancePreset.COLORFUL.appearance(),
+        "editor-studio", sampleName, ModernAppearancePreset.COLORFUL.appearance().copy(showStatusBar = showStatusBar),
         DefaultPlayerLayoutRequest(
             sections = listOf(
                 DefaultPlayerSectionRequest("artwork", "artwork_trailing"),

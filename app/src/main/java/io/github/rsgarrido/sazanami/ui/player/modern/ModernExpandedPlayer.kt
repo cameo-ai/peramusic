@@ -194,7 +194,8 @@ internal fun ModernExpandedPlayer(
                         currentSong = currentSong,
                         style = style,
                         appearance = appearance.background,
-                        artworkPalette = resolvedArtworkPalette
+                        artworkPalette = resolvedArtworkPalette,
+                        statusBarInset = defaultPlayerLayout?.safePadding?.calculateTopPadding() ?: 0.dp
                     )
                 }
             }

@@ -408,7 +408,8 @@ data class ModernPlayerAppearance(
     val background: ModernBackgroundAppearance = ModernBackgroundAppearance(),
     val artwork: ModernArtworkAppearance = ModernArtworkAppearance(),
     val controls: ModernControlAppearance = ModernControlAppearance(),
-    val layout: ModernLayoutAppearance = ModernLayoutAppearance()
+    val layout: ModernLayoutAppearance = ModernLayoutAppearance(),
+    val showStatusBar: Boolean = true
 ) {
     companion object {
         val Default = ModernPlayerAppearance()

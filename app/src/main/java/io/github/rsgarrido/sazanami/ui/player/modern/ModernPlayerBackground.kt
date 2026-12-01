@@ -11,9 +11,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.data.Song
 
@@ -22,7 +26,8 @@ internal fun BoxScope.ModernPlayerBackground(
     currentSong: Song,
     style: ModernPlayerStyle,
     appearance: ModernBackgroundAppearance,
-    artworkPalette: ModernArtworkPalette
+    artworkPalette: ModernArtworkPalette,
+    statusBarInset: Dp = 0.dp
 ) {
     val policy = modernBackgroundPolicy(
         sdkInt = Build.VERSION.SDK_INT,
@@ -118,6 +123,51 @@ internal fun BoxScope.ModernPlayerBackground(
                 )
         )
     }
+
+    if (statusBarInset > 0.dp && appearance.style.supportsDimming) {
+        Box(Modifier.matchParentSize().drawWithCache {
+            val bandEnd = statusBarInset.toPx().coerceAtMost(size.height)
+            val artworkShade = if (appearance.style == ModernBackgroundStyle.ALBUM_GRADIENT || size.height == 0f) {
+                0f
+            } else {
+                // The artwork's black gradient fades to transparent at the center of the player.
+                style.gradientTopColor.alpha * (1f - 2f * bandEnd / size.height).coerceIn(0f, 1f)
+            }
+            val extraAlpha = defaultPlayerStatusBarScrimAlpha(appearance, artworkShade)
+            if (extraAlpha == 0f || bandEnd == 0f) {
+                onDrawBehind {}
+            } else {
+                val shade = Color.Black.copy(alpha = extraAlpha)
+                val fadeEnd = bandEnd + 8.dp.toPx()
+                val brush = Brush.verticalGradient(
+                    0f to shade, bandEnd / fadeEnd to shade, 1f to Color.Transparent,
+                    endY = fadeEnd
+                )
+                onDrawBehind { drawRect(brush, size = Size(size.width, fadeEnd.coerceAtMost(size.height))) }
+            }
+        })
+    }
+}
+
+/** Uniform backgrounds use their rendered color, including the existing solid-color scrim. */
+internal fun defaultPlayerUsesDarkStatusBarIcons(background: ModernBackgroundAppearance): Boolean {
+    if (background.style != ModernBackgroundStyle.SOLID_COLOR) return false
+    val base = Color(sanitizeModernSolidColorArgb(background.solidColorArgb).toInt())
+    val effective = Color.Black.copy(alpha = modernSolidColorReadabilityScrimAlpha(background.solidColorArgb))
+        .compositeOver(base)
+    // WCAG luminance where black and white have equal contrast.
+    return effective.luminance() > 0.179f
+}
+
+/** Protect white icons over complex backgrounds, even if the entire upper band is white. */
+internal fun defaultPlayerStatusBarScrimAlpha(
+    background: ModernBackgroundAppearance,
+    artworkGradientMinimumAlpha: Float
+): Float {
+    if (!background.style.supportsDimming) return 0f
+    val remainingLight = (1f - background.dimmingStrength.overlayAlpha) * (1f - artworkGradientMinimumAlpha)
+    // At most 45% of white in sRGB yields better than 4.5:1 contrast with white icons.
+    return if (remainingLight <= 0.45f) 0f else 1f - 0.45f / remainingLight
 }
 
 @Composable

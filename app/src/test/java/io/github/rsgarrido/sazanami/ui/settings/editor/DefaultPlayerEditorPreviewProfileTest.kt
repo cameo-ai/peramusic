@@ -9,6 +9,7 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSectionRequest
 import io.github.rsgarrido.sazanami.player.customization.normalizeDefaultPlayerLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerMorphStructure
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,6 +77,20 @@ class DefaultPlayerEditorPreviewProfileTest {
         assertFalse(wide.isVisible(DefaultPlayerElement.ARTIST))
         assertFalse(wide.isVisible(DefaultPlayerElement.ELAPSED_TIME))
         assertEquals(captured, snapshot.layout.toRequest())
+    }
+
+    @Test fun statusBarVisibilityKeepsTheSameInsetAndMorphGeometryInEveryArrangement() {
+        for (recipe in ModernAppearancePreset.entries) {
+            val visible = DefaultPlayerConfigurationSnapshot.fromLegacy(recipe.appearance())
+            val hidden = visible.copy(appearance = visible.appearance.copy(showStatusBar = false))
+            for (arrangement in DefaultPlayerEditorPreviewArrangement.entries) {
+                val shownProfile = arrangement.resolve(visible)
+                assertEquals(arrangement.arrangement, shownProfile.layout.arrangement)
+                assertEquals(editorPreviewStatusBarHeight, shownProfile.layout.safePadding.calculateTopPadding())
+                assertEquals(shownProfile, arrangement.resolve(hidden))
+            }
+            assertEquals(DefaultPlayerMorphStructure.from(visible), DefaultPlayerMorphStructure.from(hidden))
+        }
     }
 
     @Test fun shellReservesControlSpaceUsingActualWidthHeightAndFontScale() {

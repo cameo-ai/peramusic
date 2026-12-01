@@ -101,6 +101,21 @@ class DefaultPlayerPresetCodecTest {
         assertEquals(85, future.formatVersion)
     }
 
+    @Test fun missingStatusBarFieldDefaultsToShownAndExplicitValuesRoundTrip() {
+        val historical = writable(catalogJson())
+        assertTrue(historical.catalog.state.selectedPreset.configuration.appearance.showStatusBar)
+        for (shown in listOf(true, false)) {
+            val raw = catalogJson(presetRecord(appearance.dropLast(1) + ""","showStatusBar":$shown}"""))
+            val decoded = writable(raw).catalog
+            assertEquals(shown, decoded.state.selectedPreset.configuration.appearance.showStatusBar)
+            assertEquals(decoded, writable(DefaultPlayerPresetCodec.encode(decoded).toString()).catalog)
+        }
+        for (unsupported in listOf("null", "0", "\"false\"", "{}")) {
+            val raw = catalogJson(presetRecord(appearance.dropLast(1) + ""","showStatusBar":$unsupported}"""))
+            assertEquals(DefaultPlayerPresetStorage.Reason.LOSSY_RECOVERY, readOnly(raw).reason)
+        }
+    }
+
     @Test fun lossyRecoveryRetainsAnInterpretationButRejectsCanonicalRewrite() {
         val duplicateName = record.replace("\"default\"", "\"another\"")
         val inputs = listOf(

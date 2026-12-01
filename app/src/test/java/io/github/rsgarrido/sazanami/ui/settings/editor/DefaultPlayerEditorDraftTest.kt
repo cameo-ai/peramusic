@@ -126,6 +126,24 @@ class DefaultPlayerEditorDraftTest {
         assertSame(saved, catalog.resolve(id))
     }
 
+    @Test fun statusBarIsAnAppearanceEditWithScopedResetAndCopyBehavior() {
+        for (recipe in ModernAppearancePreset.entries) assertTrue(recipe.appearance().showStatusBar)
+        val original = open()
+        val hidden = original.editAppearance {
+            it.copy(showStatusBar = false,
+                background = it.background.copy(solidColorArgb = it.background.solidColorArgb and 0x00FFFFFFL))
+        }
+        assertTrue(hidden.isDirty)
+        assertFalse(hidden.working.appearance.showStatusBar)
+        assertEquals(original.working.appearance.copy(showStatusBar = false), hidden.working.appearance)
+        assertTrue(hidden.original.appearance.showStatusBar)
+        assertSame(original.working.layout, hidden.working.layout)
+        assertFalse(hidden.resetLayout().working.appearance.showStatusBar)
+        assertFalse(hidden.resetVisibility().working.appearance.showStatusBar)
+        assertTrue(hidden.resetAppearance().working.appearance.showStatusBar)
+        assertFalse(hidden.editAppearance { it.copy(showStatusBar = true) }.isDirty)
+    }
+
     @Test fun switchingBackgroundAndSeekbarStylesKeepsTheirInactiveValues() {
         val configured = open()
             .editAppearance { it.copy(background = it.background.copy(style = ModernBackgroundStyle.SOLID_COLOR)) }

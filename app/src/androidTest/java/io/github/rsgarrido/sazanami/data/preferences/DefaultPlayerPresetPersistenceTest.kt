@@ -98,11 +98,13 @@ class DefaultPlayerPresetPersistenceTest {
         assertEquals(setOf(User("one"), User("two")), initial.customPresets.map { it.identity }.toSet())
         assertEquals(User("one"), initial.selectedIdentity)
         assertSuccess(presets.rename(User("two"), "Renamed"))
-        assertSuccess(presets.update(User("two"), ModernPlayerAppearance.Default, layout, selectAfterSave = true))
+        val hiddenBar = ModernPlayerAppearance.Default.copy(showStatusBar = false)
+        assertSuccess(presets.update(User("two"), hiddenBar, layout, selectAfterSave = true))
         assertEquals(initial.customPresets.map { it.identity }, readCatalog().state.customPresets.map { it.identity })
         assertEquals("Renamed", readCatalog().state.customPresets.single { it.identity == User("two") }.name)
         assertSuccess(presets.duplicate(User("two"), "copy", "Copy"))
         assertSuccess(presets.select(User("copy")))
+        assertEquals(hiddenBar, readCatalog().state.selectedPreset.configuration.appearance)
         assertSuccess(presets.delete(User("copy")))
         val saved = readCatalog()
         assertEquals(default, saved.state.selectedIdentity)
@@ -195,7 +197,7 @@ class DefaultPlayerPresetPersistenceTest {
         launchAuthority().awaitWritable()
         val customId = User("custom")
         val savedConfiguration = DefaultPlayerConfigurationSnapshot(
-            minimal, normalizeDefaultPlayerLayout(layout).configuration
+            minimal.copy(showStatusBar = false), normalizeDefaultPlayerLayout(layout).configuration
         )
         assertSuccess(presets.commitEditor(editorCommit(default, Operation.SaveAsNew(customId, "夜")) {
             savedConfiguration
@@ -219,7 +221,10 @@ class DefaultPlayerPresetPersistenceTest {
             assertSuccess(presets.delete(User("other")))
             backups.restoreBackup(archive)
             assertEquals(saved, readCatalog())
+            assertFalse(readCatalog().state.selectedPreset.configuration.appearance.showStatusBar)
+            assertTrue(requireNotNull(readCatalog().state.resolve(User("other"))).configuration.appearance.showStatusBar)
             val projected = snapshotLegacyPreferences()
+            // The old appearance projection has no status-bar field and is only a compatibility view.
             assertEquals(minimal, projected.modernPlayerAppearance)
             assertEquals(ModernLandscapeLayout.WIDE_WAVEFORM, projected.modernLandscapeLayout)
 
@@ -247,6 +252,7 @@ class DefaultPlayerPresetPersistenceTest {
             assertEquals(User("custom"), edited.identity)
             assertEquals(saved.state.selectedPreset.configuration.layout, edited.configuration.layout)
             assertEquals(ModernBackgroundStyle.ALBUM_GRADIENT, edited.configuration.appearance.background.style)
+            assertFalse(edited.configuration.appearance.showStatusBar)
             assertSuccess(presets.commitEditor(editorCommit(customId) {
                 it.copy(appearance = ModernPlayerAppearance.Default)
             }))
@@ -261,6 +267,7 @@ class DefaultPlayerPresetPersistenceTest {
             assertEquals(colorful, replaced.selectedIdentity)
             assertEquals(migrated, replaced.customPresets.single().identity)
             assertEquals(minimal.background.style, replaced.customPresets.single().configuration.appearance.background.style)
+            assertTrue(replaced.customPresets.single().configuration.appearance.showStatusBar)
             val observedLegacy = authority.awaitWritable { it.replacementEpoch == epoch + 1 }
             assertEquals(replaced.selectedPreset.configuration,
                 observedLegacy.committedDefaultPlayerConfiguration(ModernPlayerAppearance.Default))

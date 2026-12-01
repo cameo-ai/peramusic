@@ -10,6 +10,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.player.RepeatMode
@@ -64,7 +65,8 @@ internal fun DefaultPlayerPreview(
     layout: DefaultPlayerLayout? = null,
     modifier: Modifier = Modifier,
     style: ModernPlayerStyle = ModernPlayerDefaults.style(),
-    runtimePlan: DefaultPlayerRuntimePlan? = null
+    runtimePlan: DefaultPlayerRuntimePlan? = null,
+    statusBarInset: Dp = 0.dp
 ) {
     DefaultPlayerPreviewEnvironment {
         BoxWithConstraints(
@@ -82,7 +84,7 @@ internal fun DefaultPlayerPreview(
             val artworkSize = layout?.artworkSize
                 ?: verticalDefaultArtworkSize(maxWidth, maxHeight, appearance)
             val palette = data.artworkPalette ?: ModernArtworkPalette.fallback(style.accentColor)
-            ModernPlayerBackground(data.song, style, appearance.background, palette)
+            ModernPlayerBackground(data.song, style, appearance.background, palette, statusBarInset)
             DefaultPlayerPresentation(
                 appearance = appearance,
                 layout = layout,

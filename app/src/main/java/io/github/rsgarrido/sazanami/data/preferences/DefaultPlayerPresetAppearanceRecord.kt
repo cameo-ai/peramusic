@@ -45,7 +45,8 @@ internal data class PresetAppearanceRecord(
     val controlAccent: String? = null,
     val layoutDensity: String? = null,
     val metadataAlignment: String? = null,
-    val showAudioQualityBadge: Boolean? = null
+    val showAudioQualityBadge: Boolean? = null,
+    val showStatusBar: Boolean = ModernPlayerAppearance.Default.showStatusBar
 ) {
     fun toAppearance() = ModernPlayerAppearance(
         seekbar = ModernSeekbarAppearance(
@@ -68,7 +69,8 @@ internal data class PresetAppearanceRecord(
             ModernLayoutDensity.fromStorageValue(layoutDensity),
             ModernMetadataAlignment.fromStorageValue(metadataAlignment),
             showAudioQualityBadge ?: ModernPlayerAppearance.Default.layout.showAudioQualityBadge
-        )
+        ),
+        showStatusBar = showStatusBar
     )
 
     companion object {
@@ -90,7 +92,8 @@ internal data class PresetAppearanceRecord(
             controlAccent = appearance.controls.accent.storageValue,
             layoutDensity = appearance.layout.density.storageValue,
             metadataAlignment = appearance.layout.metadataAlignment.storageValue,
-            showAudioQualityBadge = appearance.layout.showAudioQualityBadge
+            showAudioQualityBadge = appearance.layout.showAudioQualityBadge,
+            showStatusBar = appearance.showStatusBar
         )
     }
 }

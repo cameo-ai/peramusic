@@ -5,12 +5,14 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerArrangement
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerInsets
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerRuntimePlan
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.resolveDefaultPlayerLayout
 
 internal val editorPreviewCanvasInset = 16.dp
+internal val editorPreviewStatusBarHeight = 24.dp
 internal const val MIN_COMPACT_EDITOR_PREVIEW_SCALE = .18f
 internal const val DEFAULT_COMPACT_EDITOR_PREVIEW_SCALE = .28f
 
@@ -44,6 +46,7 @@ internal enum class DefaultPlayerEditorPreviewArrangement(
         val layout = resolveDefaultPlayerLayout(
             width = viewport.width,
             height = viewport.height,
+            insets = DefaultPlayerInsets(top = editorPreviewStatusBarHeight),
             appearance = working.appearance,
             preferredLandscapeLayout = preference,
             layoutConfiguration = working.layout
