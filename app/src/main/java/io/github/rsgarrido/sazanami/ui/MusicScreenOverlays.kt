@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -35,6 +36,8 @@ import io.github.rsgarrido.sazanami.ui.player.WarmCurrentSongWaveform
 import io.github.rsgarrido.sazanami.ui.player.shouldLoadExpandedPlayerWaveform
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerMorphBounds
+import io.github.rsgarrido.sazanami.ui.player.modern.defaultMorphTravelDistance
+import io.github.rsgarrido.sazanami.ui.player.modern.rememberDefaultPlayerScrollBoundaryDrag
 import io.github.rsgarrido.sazanami.ui.player.classicwheel.ClassicWheelMorphBounds
 import io.github.rsgarrido.sazanami.ui.player.pocketadvance.PocketAdvanceNavigationState
 import io.github.rsgarrido.sazanami.ui.player.pocketadvance.rememberPocketAdvanceNavigationState
@@ -172,17 +175,26 @@ internal fun MusicScreenOverlays(
             ?.takeIf { count -> count > 0 }
             ?: fallbackActiveQueueCount
 
-        val expandedInputBlocked = shouldBlockExpandedPlayerInput(
-            lyricsOwnsInput = lyricsTransitionState.lyricsOwnsInput,
+        val playerInputBlocked = shouldBlockExpandedPlayerInput(
+            lyricsOwnsInput = false,
             isNowPlayingMorePresented = isNowPlayingMorePresented,
             isArtworkViewerVisible = isArtworkViewerVisible
         ) || (isPlayerExpanded && !playerPresentationInputEnabled)
+        val expandedInputBlocked = playerInputBlocked || lyricsTransitionState.lyricsOwnsInput
+        val defaultScrollState = if (liveDefault != null) rememberScrollState() else null
+        val scrollBoundaryDrag = if (liveDefault?.hasCustomVerticalFlow == true && defaultScrollState != null) {
+            rememberDefaultPlayerScrollBoundaryDrag(
+                defaultScrollState, playerMorphState, lyricsTransitionState,
+                inputEnabled = !playerInputBlocked
+            ) { defaultMorphTravelDistance(playerEndpointBounds, defaultMorphBounds) }
+        } else Modifier
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 // Alpha/disabled clickable nodes alone still participate in pointer hit testing.
                 // Keep the warm, measured endpoint behind the real app and mini while collapsed.
                 .zIndex(if (premeasureDedicatedPlayer && !isPlayerExpanded) -1f else 0f)
+                .then(scrollBoundaryDrag)
                 .graphicsLayer {
                     val progress = lyricsTransitionState.progress
                     translationY = -56.dp.toPx() * progress
@@ -206,6 +218,7 @@ internal fun MusicScreenOverlays(
                     modernPlayerAppearance = selectedModernPlayerAppearance,
                     defaultPlayerLayout = defaultPlayerLayout,
                     liveDefault = liveDefault,
+                    defaultPlayerScrollState = defaultScrollState,
                     isVisualizerWorkAllowed = shouldAllowExpandedPlayerVisualizerWork(
                         isLyricsVisible = isLyricsVisible,
                         isExpandedUpNextSheetVisible = isExpandedUpNextSheetVisible,

@@ -1,5 +1,8 @@
 package io.github.rsgarrido.sazanami.ui.player
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.rememberScrollState
+
 import io.github.rsgarrido.sazanami.ui.player.pockethorizon.*
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -41,9 +44,7 @@ import io.github.rsgarrido.sazanami.ui.player.classicwheel.resolveClassicWheelSh
 import io.github.rsgarrido.sazanami.ui.player.classicwheel.resolveClassicWheelMiniChromeGeometry
 import io.github.rsgarrido.sazanami.ui.player.classicwheel.classicWheelMorphTravelDistance
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerLayout
-import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerArrangement
 import io.github.rsgarrido.sazanami.ui.player.modern.LiveDefaultPlayerConfiguration
-import io.github.rsgarrido.sazanami.ui.player.modern.isCustomFlow
 import io.github.rsgarrido.sazanami.ui.player.modern.shouldShowExpandedWhileMeasuring
 import io.github.rsgarrido.sazanami.ui.player.modern.usesDefaultPlayerVerticalScroll
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernExpandedPlayer
@@ -172,7 +173,8 @@ internal fun ExpandedPlayerThemeHost(
     songsRepeatAllowed: Boolean = true,
     artistSortState: LibrarySortState = LibrarySortState(LibrarySortOption.NAME, LibrarySortDirection.ASCENDING),
     albumSortState: LibrarySortState = LibrarySortState(LibrarySortOption.TITLE, LibrarySortDirection.ASCENDING),
-    liveDefault: LiveDefaultPlayerConfiguration? = null
+    liveDefault: LiveDefaultPlayerConfiguration? = null,
+    defaultPlayerScrollState: ScrollState? = null
 ) {
     val selectedPlayerTheme = when (val identity = playerPresentation.identity) {
         is PlayerPresentationIdentity.Existing -> identity.theme
@@ -343,6 +345,8 @@ internal fun ExpandedPlayerThemeHost(
                     val modernStyle = ModernPlayerDefaults.style()
                     val appliedLayout = liveDefault?.layout ?: defaultPlayerLayout
                     val runtimePlan = liveDefault?.plan
+                    val customVerticalFlow = liveDefault?.hasCustomVerticalFlow == true
+                    val hostOwnsVerticalDrag = customVerticalFlow && defaultPlayerScrollState != null
                     val geometry = resolveDefaultPlayerMorphGeometry(
                         progress = playerMorphState.progress,
                         endpointBounds = endpointBounds,
@@ -421,8 +425,7 @@ internal fun ExpandedPlayerThemeHost(
                             usesDefaultPlayerVerticalScroll(appliedAppearance, it, runtimePlan)
                         }?.foregroundPadding,
                         showExpandedWhileMeasuring = shouldShowExpandedWhileMeasuring(liveDefault, playerMorphState),
-                        keepExpandedScrollEndpoint = runtimePlan?.arrangement == DefaultPlayerArrangement.Vertical &&
-                            runtimePlan.isCustomFlow(appliedAppearance),
+                        keepExpandedScrollEndpoint = customVerticalFlow,
                         onViewArtwork = modernArtworkClickCallback(
                             onViewArtwork, carouselPresentation.songs.current, currentSong,
                             playerMorphState, lyricsTransitionState, carouselPresentation.state,
@@ -432,10 +435,12 @@ internal fun ExpandedPlayerThemeHost(
                             rememberModernArtworkHorizontalDragModifier(
                                 carouselPresentation.state, carouselPresentation.songs.current.id,
                                 enabled = !lyricsTransitionState.lyricsInteractive
-                            ).then(rememberModernPlayerVerticalDragModifier(
-                                playerMorphState, lyricsTransitionState, hostHeightPx,
-                                defaultMorphTravelDistance(endpointBounds, defaultMorphBounds)
-                            ))
+                            ).then(
+                                if (hostOwnsVerticalDrag) Modifier else rememberModernPlayerVerticalDragModifier(
+                                    playerMorphState, lyricsTransitionState, hostHeightPx,
+                                    defaultMorphTravelDistance(endpointBounds, defaultMorphBounds)
+                                )
+                            )
                         } else Modifier,
                         onOpenArtistClick = modernArtistClickCallback(
                             onClick = onOpenArtistClick,
@@ -446,10 +451,12 @@ internal fun ExpandedPlayerThemeHost(
                             isCurrentTrackDisplayed = carouselPresentation.songs.current.membershipKey() ==
                                     currentSong.membershipKey()
                         ),
-                        metadataGestureModifier = rememberModernPlayerVerticalDragModifier(
-                            playerMorphState, lyricsTransitionState, hostHeightPx,
-                            defaultMorphTravelDistance(endpointBounds, defaultMorphBounds)
-                        )
+                        metadataGestureModifier = if (hostOwnsVerticalDrag) Modifier else {
+                            rememberModernPlayerVerticalDragModifier(
+                                playerMorphState, lyricsTransitionState, hostHeightPx,
+                                defaultMorphTravelDistance(endpointBounds, defaultMorphBounds)
+                            )
+                        }
                     ) { visualState ->
                         ModernExpandedPlayer(
                             currentSong = currentSong,
@@ -497,10 +504,11 @@ internal fun ExpandedPlayerThemeHost(
                             expandedMeasurements = defaultMorphBounds.expandedMeasurements(),
                             defaultMorphVisualState = visualState,
                             carouselPresentation = carouselPresentation,
-                            defaultMorphDragRangePx = defaultMorphTravelDistance(
-                                endpointBounds = endpointBounds,
-                                elementBounds = defaultMorphBounds
-                            )
+                            verticalScrollState = defaultPlayerScrollState ?: rememberScrollState(),
+                            hostOwnsVerticalDrag = hostOwnsVerticalDrag,
+                            defaultMorphDragRangePx = if (hostOwnsVerticalDrag) null else {
+                                defaultMorphTravelDistance(endpointBounds, defaultMorphBounds)
+                            }
                         )
                     }
                 }

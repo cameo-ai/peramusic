@@ -6,9 +6,13 @@ import io.github.rsgarrido.sazanami.data.PocketHorizonConsoleFinish
 import io.github.rsgarrido.sazanami.data.PocketHorizonLcdPalette
 import io.github.rsgarrido.sazanami.data.PocketHorizonWaveTreatment
 import android.net.Uri
+import android.util.Log
 import android.view.KeyEvent
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rsgarrido.sazanami.ui.state.LocalDirectSeekPreview
+import io.github.rsgarrido.sazanami.ui.lyrics.LyricsBackTag
+import io.github.rsgarrido.sazanami.ui.lyrics.LyricsScreenTag
+import io.github.rsgarrido.sazanami.ui.player.PlayerSurfaceState
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -73,6 +77,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -131,6 +136,7 @@ import io.github.rsgarrido.sazanami.ui.library.LibrarySortOption
 import io.github.rsgarrido.sazanami.ui.library.LibrarySortState
 import io.github.rsgarrido.sazanami.ui.library.sortedLibraryArtistGroups
 import io.github.rsgarrido.sazanami.lyrics.LyricsPlaybackUiState
+import io.github.rsgarrido.sazanami.lyrics.LyricsUnavailableReason
 import io.github.rsgarrido.sazanami.player.RepeatMode
 import io.github.rsgarrido.sazanami.player.audio.AudioOffloadPreference
 import io.github.rsgarrido.sazanami.player.replaygain.ReplayGainMode
@@ -5219,6 +5225,286 @@ class MusicPlayerPresentationTest {
         assertRectNear(snapshot.expanded.artwork, artwork)
     }
 
+    @Test fun liveDefaultFittingVerticalSupportsRealCollapseAndLyricsGestures() {
+        val fixture = liveDefaultFixture().apply {
+            viewport.value = DpSize(412.dp, 940.dp)
+            provideLyricsForCurrentSong = true
+        }
+        composeRule.setContent { fixture.Content() }
+        val legacy = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        assertEquals(DefaultPlayerArrangement.Vertical, legacy.arrangement)
+        val root = composeRule.onRoot()
+        val origin = root.fetchSemanticsNode().positionInRoot
+        val host = legacy.frame.boundsInRoot
+        val center = host.center - origin
+        root.performTouchInput {
+            swipe(center - Offset(0f, host.height * .20f), center + Offset(0f, host.height * .25f))
+        }
+        awaitDragCollapseAndReopen(fixture, host.height, requireArtwork = true)
+
+        val reordered = liveRequest(fixture, emptyList(), reorder = true)
+        val artworkHidden = liveRequest(fixture, listOf("artwork"))
+        for ((intent, hasArtwork) in listOf(reordered to true, artworkHidden to false)) {
+            composeRule.runOnIdle { fixture.committedDefault.value = intent }
+            awaitLiveApplied(fixture, intent)
+            awaitExpandedSnapshot(fixture, requireLiveArtwork = hasArtwork)
+            val scroll = defaultVerticalScrollNode()
+            val (value, maximum) = defaultVerticalScrollRange(scroll)
+            assertEquals(0f, value, 0f)
+            assertEquals("The measured content must fit for this case", 0f, maximum, 0f)
+            val start = scroll.fetchSemanticsNode().boundsInRoot.center - origin
+
+            root.performTouchInput {
+                down(start)
+                moveBy(Offset(0f, host.height * .21f))
+            }
+            composeRule.runOnIdle {
+                assertTrue(fixture.morph.isDragging)
+                assertTrue(fixture.morph.progress > 0f && fixture.morph.progress < 1f)
+            }
+            root.performTouchInput { cancel() }
+            awaitExpandedSnapshot(fixture, requireLiveArtwork = hasArtwork)
+            composeRule.runOnIdle { assertFalse(fixture.morph.isDragging) }
+
+            if (hasArtwork) {
+                root.performTouchInput {
+                    down(start)
+                    moveBy(Offset(0f, host.height * .26f))
+                }
+                val intermediate = composeRule.runOnIdle { fixture.morph.progress }
+                root.performTouchInput { moveBy(Offset(0f, -host.height * .22f)) }
+                composeRule.runOnIdle {
+                    assertTrue(fixture.morph.isDragging && fixture.morph.progress > intermediate)
+                    assertEquals(0f, fixture.lyrics.progress, 0f)
+                }
+                root.performTouchInput { advanceEventTime(150); up() }
+                awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+            }
+
+            fun beginLyricsDrag() {
+                root.performTouchInput {
+                    down(start)
+                    moveBy(Offset(0f, -host.height * .20f))
+                }
+                composeRule.runOnIdle {
+                    assertTrue(fixture.lyrics.isDragging)
+                    assertTrue(fixture.lyrics.progress > 0f && fixture.lyrics.progress < 1f)
+                    assertEquals(1f, fixture.morph.progress, 0f)
+                }
+            }
+            if (!hasArtwork) {
+                beginLyricsDrag()
+                root.performTouchInput { cancel() }
+                awaitExpandedSnapshot(fixture)
+                composeRule.runOnIdle {
+                    assertFalse(fixture.lyrics.isDragging)
+                    assertEquals(PlayerSurfaceState.EXPANDED, fixture.lyrics.settledSurface)
+                }
+            }
+            beginLyricsDrag()
+            // The next event arrives after the lyrics input fence is composed.
+            root.performTouchInput {
+                moveBy(Offset(0f, -host.height * .20f))
+                up()
+            }
+            awaitGestureLyricsAndReturn(fixture, requireArtwork = hasArtwork)
+            composeRule.runOnIdle { assertEquals(intent, fixture.liveDefault?.applied) }
+
+            root.performTouchInput {
+                down(start - Offset(0f, host.height * .15f))
+                moveBy(Offset(0f, host.height * .24f))
+            }
+            composeRule.runOnIdle {
+                assertTrue(fixture.morph.isDragging)
+                assertTrue(fixture.morph.progress > 0f && fixture.morph.progress < 1f)
+            }
+            root.performTouchInput {
+                moveBy(Offset(0f, host.height * .23f))
+                up()
+            }
+            awaitDragCollapseAndReopen(fixture, host.height, requireArtwork = hasArtwork)
+        }
+        composeRule.runOnIdle { assertTrue(fixture.calls.isEmpty() && fixture.seeks.isEmpty()) }
+    }
+
+    @Test fun liveDefaultOverflowScrollKeepsOwnershipAndBothBoundaryGesturesWork() {
+        val fixture = liveDefaultFixture().apply {
+            viewport.value = DpSize(412.dp, 308.dp)
+            fontScale.value = 1.6f
+            appearance.value = tallerPlayerAppearance()
+            provideLyricsForCurrentSong = true
+        }
+        val request = DefaultPlayerLayoutRequest(hiddenElementIds = listOf("artist", "total_time"))
+        val order = listOf("artwork", "utility_actions", "metadata", "progress", "playback_controls")
+        fixture.committedDefault.value = DefaultPlayerConfigurationSnapshot(
+            fixture.appearance.value, normalizeDefaultPlayerLayout(request.copy(
+                sections = order.map { id -> request.sections.single { it.sectionId == id } }
+            )).configuration
+        )
+        fun stage(message: String) {
+            Log.i("DefaultPlayerGesture", "overflow: $message")
+        }
+        stage("mounting and waiting for expanded geometry")
+        composeRule.setContent { fixture.Content() }
+        val snapshot = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        assertEquals(DefaultPlayerArrangement.Vertical, snapshot.arrangement)
+        stage("reading measured overflow and checking offscreen play/pause")
+        val scroll = defaultVerticalScrollNode()
+        val scrollSemantics = scroll.fetchSemanticsNode()
+        val range = scrollSemantics.config[SemanticsProperties.VerticalScrollAxisRange]
+        val (top, maximum) = composeRule.runOnIdle { range.value() to range.maxValue() }
+        assertEquals(0f, top, 0f)
+        assertTrue("Expected enough measured overflow to start one pixel from the bottom", maximum > 1f)
+        val root = composeRule.onRoot()
+        val bounds = scrollSemantics.boundsInRoot
+        val scrollCenter = bounds.center - root.fetchSemanticsNode().positionInRoot
+        val travel = Offset(0f, bounds.height * .39f)
+        val play = composeRule.onNodeWithContentDescription(text(R.string.player_play))
+        play.assert(hasAnyAncestor(hasScrollAction())).assertIsNotDisplayed()
+
+        fun assertStillExpanded(previousLyricsRequests: Int) {
+            composeRule.runOnIdle {
+                assertFalse(fixture.morph.isDragging)
+                assertFalse(fixture.lyrics.isDragging)
+                assertEquals(1f, fixture.morph.progress, 0f)
+                assertEquals(PlayerPresentation.Expanded, fixture.morph.targetPresentation)
+                assertEquals(0f, fixture.lyrics.progress, 0f)
+                assertEquals(PlayerSurfaceState.EXPANDED, fixture.lyrics.settledSurface)
+                assertEquals(previousLyricsRequests, fixture.lyricsOpeningRequests)
+            }
+        }
+
+        fun dragTowardEdge(towardBottom: Boolean) {
+            val previousLyricsRequests = composeRule.runOnIdle { fixture.lyricsOpeningRequests }
+            val delta = if (towardBottom) -travel else travel
+            root.performTouchInput {
+                down(scrollCenter - delta)
+                moveBy(delta, delayMillis = 120)
+                moveBy(delta, delayMillis = 120)
+                advanceEventTime(150)
+                up()
+            }
+            assertStillExpanded(previousLyricsRequests)
+        }
+
+        fun accessibilityScrollTo(offset: Float) {
+            val previousLyricsRequests = composeRule.runOnIdle { fixture.lyricsOpeningRequests }
+            val delta = offset - range.value()
+            stage("accessibility scroll to $offset of $maximum (delta $delta)")
+            if (delta != 0f) {
+                scroll.performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(0f, delta)) }
+            }
+            // performScrollTo retries until geometry aligns. ScrollBy requests the known offset
+            // once, and polling the captured state never nests a semantics lookup or idle wait.
+            composeRule.waitUntil("scroll offset $offset of $maximum", 5_000) { range.value() == offset }
+            assertStillExpanded(previousLyricsRequests)
+        }
+
+        stage("ordinary touch scroll from top")
+        dragTowardEdge(towardBottom = true)
+        assertTrue(range.value() > top)
+
+        accessibilityScrollTo(maximum)
+        stage("checking offscreen play/pause after accessibility scroll")
+        play.assertIsDisplayed()
+        accessibilityScrollTo(maximum - 1f)
+        // This drag starts with content left to scroll. Reaching the bottom during that
+        // same drag must not turn the rest of its movement into opening lyrics.
+        stage("touch scroll across bottom edge")
+        dragTowardEdge(towardBottom = true)
+        assertEquals(maximum, range.value(), 0f)
+
+        stage("fresh upward drag at bottom")
+        root.performTouchInput { swipe(scrollCenter + travel, scrollCenter - travel) }
+        awaitGestureLyricsAndReturn(fixture, requireArtwork = false, onStage = ::stage)
+        assertEquals(maximum, range.value(), 0f)
+
+        stage("ordinary touch scroll from bottom")
+        dragTowardEdge(towardBottom = false)
+        assertTrue(range.value() < maximum)
+        accessibilityScrollTo(0f)
+
+        stage("fresh downward drag at top")
+        root.performTouchInput { swipe(scrollCenter - travel, scrollCenter + travel) }
+        composeRule.waitUntil("player collapsed after fresh top-edge drag", 5_000) {
+            fixture.morph.isCollapsedAndIdle
+        }
+        composeRule.runOnIdle { assertTrue(fixture.calls.isEmpty() && fixture.seeks.isEmpty()) }
+        stage("completed")
+    }
+
+    @Test fun liveDefaultCustomVerticalPreservesDirectSeekAndArtworkSwipe() {
+        val fixture = liveDefaultFixture().apply { viewport.value = DpSize(412.dp, 940.dp) }
+        fixture.committedDefault.value = liveRequest(fixture, emptyList(), reorder = true)
+        val environment = DirectSeekGestureEnvironment({ DirectScrubAuthority(true, 1, 0, true) }) {}
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDirectSeekGestureEnvironment provides environment) { fixture.Content() }
+        }
+        val snapshot = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        assertEquals(0f, defaultVerticalScrollRange(defaultVerticalScrollNode()).second, 0f)
+        val seek = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress), useUnmergedTree = true)
+        seek.performTouchInput {
+            down(Offset(width * .25f, centerY))
+            moveBy(Offset(width * .25f, snapshot.frame.boundsInRoot.height * .25f))
+        }
+        composeRule.runOnIdle {
+            assertTrue(environment.hasActiveDirectSeek)
+            assertTrue(fixture.seeks.isEmpty())
+            assertFalse(fixture.morph.isDragging)
+            assertFalse(fixture.lyrics.isDragging)
+        }
+        seek.performTouchInput { up() }
+        composeRule.runOnIdle {
+            assertEquals(1, fixture.seeks.size)
+            assertFalse(environment.hasActiveDirectSeek)
+        }
+        composeRule.onNodeWithTag(ArtworkViewerEntryTag).performTouchInput {
+            swipe(Offset(width * .88f, centerY), Offset(width * .12f, centerY))
+        }
+        composeRule.runOnIdle {
+            assertEquals(listOf("next"), fixture.calls)
+            assertEquals(1, fixture.seeks.size)
+            assertEquals(1f, fixture.morph.progress, 0f)
+            assertEquals(0f, fixture.lyrics.progress, 0f)
+        }
+    }
+
+    private fun defaultVerticalScrollNode() = composeRule.onNode(
+        SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true
+    )
+
+    private fun defaultVerticalScrollRange(node: SemanticsNodeInteraction): Pair<Float, Float> {
+        val range = node.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        return composeRule.runOnIdle { range.value() to range.maxValue() }
+    }
+
+    private fun awaitDragCollapseAndReopen(fixture: Fixture, height: Float, requireArtwork: Boolean) {
+        composeRule.waitUntil(5_000) { composeRule.runOnIdle { fixture.morph.isCollapsedAndIdle } }
+        mini(fixture).assertIsDisplayed().performTouchInput {
+            swipe(center, center - Offset(0f, height * .52f))
+        }
+        awaitExpandedSnapshot(fixture, requireLiveArtwork = requireArtwork)
+    }
+
+    private fun awaitGestureLyricsAndReturn(
+        fixture: Fixture, requireArtwork: Boolean, onStage: (String) -> Unit = {}
+    ) {
+        onStage("waiting for lyrics to settle")
+        composeRule.waitUntil("lyrics settled after upward drag", 5_000) {
+            fixture.lyrics.settledSurface == PlayerSurfaceState.LYRICS && fixture.lyrics.progress == 1f
+        }
+        onStage("checking visible lyrics and pressing its Back button")
+        composeRule.onNodeWithTag(LyricsScreenTag).assertIsDisplayed()
+        composeRule.onNodeWithTag(LyricsBackTag).assertIsDisplayed().assertIsEnabled().performClick()
+        onStage("waiting for expanded player after lyrics Back")
+        composeRule.waitUntil("expanded player after lyrics Back", 5_000) {
+            fixture.lyrics.settledSurface == PlayerSurfaceState.EXPANDED && fixture.lyrics.progress == 0f
+        }
+        composeRule.onNodeWithTag(LyricsScreenTag).assertDoesNotExist()
+        onStage("waiting for expanded geometry after lyrics Back")
+        awaitExpandedSnapshot(fixture, requireLiveArtwork = requireArtwork)
+    }
+
     @Test fun liveDefaultScrollableVerticalKeepsTheRealActionsInTheReorderedScrollFlow() {
         val fixture = liveDefaultFixture { song ->
             song.copy(title = "${song.title} with a long title to exercise wrapping in the player")
@@ -5442,6 +5728,9 @@ class MusicPlayerPresentationTest {
         val queueVisible = mutableStateOf(false)
         val timerActive = mutableStateOf(false)
         val lyricsVisible = mutableStateOf(false)
+        var provideLyricsForCurrentSong = false
+        var lyricsOpeningRequests = 0
+            private set
         val padding = mutableStateOf(37.dp)
         val hostStartInset = mutableStateOf(0.dp)
         val hostTopInset = mutableStateOf(0.dp)
@@ -5515,7 +5804,10 @@ class MusicPlayerPresentationTest {
             advanceNavigation = rememberPocketAdvanceNavigationState()
             horizonNavigation = rememberPocketHorizonNavigationState()
             morph = rememberPlayerMorphState(initial)
-            lyrics = rememberPlayerLyricsTransitionState(lyricsVisible.value) { lyricsVisible.value = it }
+            lyrics = rememberPlayerLyricsTransitionState(lyricsVisible.value) { visible ->
+                if (provideLyricsForCurrentSong && visible && !lyricsVisible.value) lyricsOpeningRequests++
+                lyricsVisible.value = visible
+            }
             SazanamiTheme {
                 BoxWithConstraints(
                     (viewport.value?.let { Modifier.requiredSize(it.width, it.height) }
@@ -5591,7 +5883,10 @@ class MusicPlayerPresentationTest {
                         isShuffleEnabled = shuffle.value,
                         repeatMode = repeat.value,
                         playbackProgressUiState = progress,
-                        lyricsPlaybackUiState = LyricsPlaybackUiState.Hidden,
+                        lyricsPlaybackUiState = current.value?.takeIf {
+                            provideLyricsForCurrentSong && lyricsVisible.value
+                        }?.let { LyricsPlaybackUiState.Unavailable(it, LyricsUnavailableReason.NotFound) }
+                            ?: LyricsPlaybackUiState.Hidden,
                         onSongClick = { selected, context -> songSelections += selected to context.toList() },
                         onPlayPauseClick = { calls += "play-pause" },
                         onPreviousClick = { calls += "previous" },

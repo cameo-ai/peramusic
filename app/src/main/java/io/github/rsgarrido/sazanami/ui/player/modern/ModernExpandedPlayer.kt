@@ -1,6 +1,7 @@
 package io.github.rsgarrido.sazanami.ui.player.modern
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -82,7 +83,9 @@ internal fun ModernExpandedPlayer(
     carouselPresentation: ModernArtworkCarouselPresentation? = null,
     lyricsContent: @Composable () -> Unit = {},
     runtimePlan: DefaultPlayerRuntimePlan? = null,
-    expandedArtworkRequestSizePx: Int? = null
+    expandedArtworkRequestSizePx: Int? = null,
+    verticalScrollState: ScrollState = rememberScrollState(),
+    hostOwnsVerticalDrag: Boolean = false
 ) {
     if (currentSong == null) {
         return
@@ -113,7 +116,6 @@ internal fun ModernExpandedPlayer(
     val carouselState = activeCarouselPresentation.state
     val displayedCarouselSongs = activeCarouselPresentation.songs
 
-    val verticalScrollState = rememberScrollState()
     var containerHeightPx by remember { mutableFloatStateOf(1f) }
     val dragProgress = 1f - playerMorphState.progress
     val expandedOwnsPersistentContent = defaultMorphVisualState == null ||
@@ -172,7 +174,7 @@ internal fun ModernExpandedPlayer(
                     }
                 )
                 .then(
-                    rememberModernPlayerVerticalDragModifier(
+                    if (hostOwnsVerticalDrag) Modifier else rememberModernPlayerVerticalDragModifier(
                         playerMorphState, lyricsTransitionState,
                         containerHeightPx, defaultMorphDragRangePx
                     )
