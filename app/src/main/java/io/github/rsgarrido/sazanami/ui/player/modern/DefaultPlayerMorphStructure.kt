@@ -12,7 +12,7 @@ data class DefaultMorphMetadataVisibility(val title: Boolean = true, val artist:
  * Value identity for user-requested structure. Host size, arrangement, insets and font scale stay
  * in PlayerMorphLayoutFrame, whose existing generation protocol handles responsive remeasurement.
  * No song, palette, preset name, playback state or animation progress belongs in this identity.
- * Production keeps Legacy until Session 5 connects normalized layout intent to composition.
+ * The live host derives this identity from the applied preset.
  */
 data class DefaultPlayerMorphStructure(
     val layout: DefaultPlayerLayoutConfiguration = DefaultPlayerLayoutConfiguration.legacyEquivalent(),
@@ -70,4 +70,3 @@ sealed interface DefaultMorphDestination {
 /** Source-only visuals stay at their measured mini rectangle and fade reversibly with progress. */
 internal fun defaultMorphSourceAlpha(hasDestination: Boolean, progress: Float): Float =
     if (hasDestination) 1f else 1f - progress.coerceIn(0f, 1f)
-

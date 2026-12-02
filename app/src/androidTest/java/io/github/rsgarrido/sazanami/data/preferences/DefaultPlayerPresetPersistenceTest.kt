@@ -61,6 +61,8 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernTitleWeight
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
 import io.github.rsgarrido.sazanami.ui.state.committedDefaultPlayerConfiguration
 import io.github.rsgarrido.sazanami.viewmodel.DefaultPlayerPresetAuthority
+import io.github.rsgarrido.sazanami.widget.WidgetAppearanceMode
+import io.github.rsgarrido.sazanami.widget.resolveWidgetAppearance
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -171,6 +173,40 @@ class DefaultPlayerPresetPersistenceTest {
         openStore()
         assertEquals(empty, launchAuthority().awaitWritable().catalog)
         assertEquals(default, empty.state.selectedIdentity)
+    }
+
+    @Test fun immersiveBuiltInProjectsWidgetAppearanceWithoutOverwritingMyPlayer() = runBlocking {
+        val immersive = BuiltIn(DefaultPlayerBuiltInPreset.IMMERSIVE)
+        val factoryProjection = ModernAppearancePreset.DEFAULT.appearance()
+        preferences.editModernPlayerAppearance { minimal }
+        assertSuccess(presets.initialize())
+        assertEquals(minimal, snapshotLegacyPreferences().modernPlayerAppearance)
+
+        assertSuccess(presets.select(immersive))
+        val selected = readCatalog()
+        val projected = snapshotLegacyPreferences()
+        assertEquals(immersive, selected.state.selectedIdentity)
+        assertEquals(minimal, selected.state.resolve(migrated)?.configuration?.appearance)
+        assertEquals(factoryProjection, projected.modernPlayerAppearance)
+        assertEquals(minimal, projected.myPlayerAppearance)
+        assertEquals(
+            resolveWidgetAppearance(
+                WidgetAppearanceMode.SAZANAMI_DEFAULT,
+                projected.copy(modernPlayerAppearance = selected.state.selectedPreset.configuration.appearance)
+            ),
+            resolveWidgetAppearance(WidgetAppearanceMode.SAZANAMI_DEFAULT, projected)
+        )
+
+        // Reproduce the earlier projection on an already initialized catalog, then reopen it.
+        store.edit { it.selectModernAppearanceChoice(ModernAppearanceChoice.MY_PLAYER) }
+        assertEquals(minimal, snapshotLegacyPreferences().modernPlayerAppearance)
+        val originalPayload = requireNotNull(raw())
+        job.cancelAndJoin()
+        openStore()
+        assertEquals(selected, launchAuthority().awaitWritable().catalog)
+        assertEquals(factoryProjection, snapshotLegacyPreferences().modernPlayerAppearance)
+        assertEquals(minimal, snapshotLegacyPreferences().myPlayerAppearance)
+        assertEquals(originalPayload, raw())
     }
 
     @Test fun rejectionsNoOpsAndFailedTransactionsKeepTheOriginalBytes() = runBlocking {

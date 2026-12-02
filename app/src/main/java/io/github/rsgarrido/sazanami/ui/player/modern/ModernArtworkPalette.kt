@@ -16,7 +16,10 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import io.github.rsgarrido.sazanami.data.Song
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
@@ -91,6 +94,25 @@ internal class BoundedArtworkPaletteCache(
 
     @Synchronized
     internal fun cachedKeys(): Set<String> = values.keys.toSet()
+
+    suspend fun loadMissing(
+        key: String,
+        fallback: () -> ModernArtworkPalette,
+        load: suspend () -> ModernArtworkPalette
+    ): ModernArtworkPalette {
+        get(key)?.let { return it }
+        if (hasFailed(key)) return fallback()
+        val palette = runCatching { load() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
+        currentCoroutineContext().ensureActive()
+        if (palette != null) {
+            put(key, palette)
+            return palette
+        }
+        markFailure(key)
+        return fallback()
+    }
 }
 
 internal class ModernArtworkPaletteRepository private constructor(
@@ -114,8 +136,7 @@ internal class ModernArtworkPaletteRepository private constructor(
         if (cache.hasFailed(key)) return ModernArtworkPalette.fallback(fallbackAccent)
 
         return withContext(Dispatchers.IO) {
-            cache.get(key)?.let { return@withContext it }
-            val palette = runCatching {
+            cache.loadMissing(key, { ModernArtworkPalette.fallback(fallbackAccent) }) {
                 val request = ImageRequest.Builder(context)
                     .data(song.albumArtUri)
                     .size(PALETTE_BITMAP_SIZE)
@@ -133,14 +154,6 @@ internal class ModernArtworkPaletteRepository private constructor(
                     drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight
                 } else null
                 extractModernArtworkPalette(bitmap, fallbackAccent).copy(artworkAspect = aspect)
-            }.getOrNull()
-
-            if (palette == null) {
-                cache.markFailure(key)
-                ModernArtworkPalette.fallback(fallbackAccent)
-            } else {
-                cache.put(key, palette)
-                palette
             }
         }
     }

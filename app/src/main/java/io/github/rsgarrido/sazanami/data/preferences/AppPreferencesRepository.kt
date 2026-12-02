@@ -982,10 +982,12 @@ internal fun MutablePreferences.projectDefaultPlayerPresets(
     val selection = catalog.state.selectedIdentity
     val slotAppearance = catalog.legacySlot?.let { catalog.state.resolve(it)?.configuration?.appearance }
     if (slotAppearance != null) writeModernPlayerAppearance(slotAppearance) else clearModernPlayerAppearance()
-    val legacyChoice = ModernAppearanceChoice.entries.firstOrNull { it.configurationIdentity() == selection }
-        ?: ModernAppearanceChoice.MY_PLAYER
+    val legacyChoice = selection.legacyAppearanceChoice()
     selectModernAppearanceChoice(
-        if (preserveDefaultMyPlayerChoice && slotAppearance == null && legacyChoice == ModernAppearanceChoice.DEFAULT) {
+        if (
+            preserveDefaultMyPlayerChoice && slotAppearance == null &&
+            selection == ModernAppearanceChoice.DEFAULT.configurationIdentity()
+        ) {
             ModernAppearanceChoice.MY_PLAYER
         } else legacyChoice
     )

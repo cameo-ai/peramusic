@@ -8,9 +8,8 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIden
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSectionPlacement
 
 /**
- * Value-only bridge to existing appearance types, deliberately outside the pure layout package.
- * Not installed in preferences, ViewModel, editor, or player rendering. Snapshot identity/selection
- * lives separately; constructing or copying a snapshot cannot select a preset or overwrite My Player.
+ * Appearance and layout value shared by the preset catalog, editor, and live player.
+ * Preset identity and selection stay in the catalog.
  * Landscape choice and artwork-transition style remain independent existing preferences.
  */
 data class DefaultPlayerConfigurationSnapshot(
@@ -30,7 +29,7 @@ data class DefaultPlayerConfigurationSnapshot(
     }
 }
 
-/** Read-only mapping, not a replacement for production selection or its edit/reset semantics. */
+/** Maps pre-catalog appearance choices for legacy migration and projection. */
 fun ModernAppearanceChoice.configurationIdentity(): DefaultPlayerPresetIdentity = when (this) {
     ModernAppearanceChoice.MY_PLAYER -> DefaultPlayerPresetIdentity.MyPlayer
     ModernAppearanceChoice.DEFAULT -> DefaultPlayerPresetIdentity.BuiltIn(DefaultPlayerBuiltInPreset.DEFAULT)
@@ -39,7 +38,7 @@ fun ModernAppearanceChoice.configurationIdentity(): DefaultPlayerPresetIdentity 
     ModernAppearanceChoice.COLORFUL -> DefaultPlayerPresetIdentity.BuiltIn(DefaultPlayerBuiltInPreset.COLORFUL)
 }
 
-/** A built-in recipe remains owned by the established appearance implementation. */
+/** Resolves a built-in recipe as a complete player configuration. */
 fun DefaultPlayerBuiltInPreset.configurationSnapshot(): DefaultPlayerConfigurationSnapshot =
     DefaultPlayerConfigurationSnapshot.fromLegacy(when (this) {
         DefaultPlayerBuiltInPreset.DEFAULT -> ModernAppearancePreset.DEFAULT.appearance()

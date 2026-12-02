@@ -30,6 +30,7 @@ internal val defaultPlayerPresetPayloadKey = stringPreferencesKey("default_playe
 /** Local invalidation token for open editors and dialogs across a full preferences restore. */
 internal val defaultPlayerPresetReplacementEpochKey = longPreferencesKey("default_player_preset_replacement_epoch")
 private val defaultIdentity = BuiltIn(DefaultPlayerBuiltInPreset.DEFAULT)
+private val immersiveIdentity = BuiltIn(DefaultPlayerBuiltInPreset.IMMERSIVE)
 private const val MIGRATED_ID = "legacy-my-player"
 private const val MIGRATED_NAME = "My Player"
 
@@ -58,7 +59,15 @@ internal class DefaultPlayerPresetRepository(private val dataStore: DataStore<Pr
                 preferences.writeDefaultPlayerPresets(catalog)
                 DefaultPlayerPresetWriteResult.Success(catalog.state)
             }
-            is DefaultPlayerPresetStorage.Writable -> DefaultPlayerPresetWriteResult.Success(storage.catalog.state)
+            is DefaultPlayerPresetStorage.Writable -> {
+                // Earlier builds projected Immersive as My Player, exposing the old custom
+                // slot to the widget. Repair only the legacy selection, keeping the catalog bytes.
+                if (storage.catalog.state.selectedIdentity == immersiveIdentity &&
+                    preferences.legacyDefaultPlayerChoice() == ModernAppearanceChoice.MY_PLAYER) {
+                    preferences.selectModernAppearanceChoice(ModernAppearanceChoice.DEFAULT)
+                }
+                DefaultPlayerPresetWriteResult.Success(storage.catalog.state)
+            }
             else -> DefaultPlayerPresetWriteResult.Blocked(storage)
         }
     }
@@ -134,6 +143,13 @@ internal class DefaultPlayerPresetRepository(private val dataStore: DataStore<Pr
         }
     }
 }
+
+internal fun DefaultPlayerPresetIdentity.legacyAppearanceChoice(): ModernAppearanceChoice =
+    if (this == immersiveIdentity) {
+        // The widget's supported background, artwork shape and accent match Default.
+        ModernAppearanceChoice.DEFAULT
+    } else ModernAppearanceChoice.entries.firstOrNull { it.configurationIdentity() == this }
+        ?: ModernAppearanceChoice.MY_PLAYER
 
 internal fun Preferences.readDefaultPlayerPresetStorage(): DefaultPlayerPresetStorage =
     when (val value = asMap()[defaultPlayerPresetPayloadKey]) {

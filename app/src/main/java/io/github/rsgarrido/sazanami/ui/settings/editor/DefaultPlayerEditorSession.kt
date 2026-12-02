@@ -3,6 +3,7 @@ package io.github.rsgarrido.sazanami.ui.settings.editor
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -64,7 +65,7 @@ internal class DefaultPlayerEditorSession(
     private var expandedAppearanceGroups by mutableStateOf(emptySet<DefaultPlayerAppearanceGroup>())
     var isSamplePlaying by mutableStateOf(true)
         private set
-    var samplePositionMs by mutableStateOf(74_000)
+    var samplePositionMs by mutableIntStateOf(74_000)
         private set
 
     val categoryBarScroll = ScrollState(0)
