@@ -9,12 +9,16 @@ class LyricsDocumentEditorTest {
 
     @Test fun untouchedBytesAndUnrelatedRowsSurviveOneLineEdit() {
         val bytes = byteArrayOf(0xff.toByte(), 0xfe.toByte()) +
-            "[unknown:Keep  this]\r\n[00:01.20][00:03.456] First  line\n\r\nUntimed\r[00:05.000]<00:05.000>Word <00:05.500>spans".toByteArray(Charsets.UTF_16LE)
+            ("[unknown:Keep  this]\r\n \t[00:01.20][00:03.456]v1: First  line\n\r\nUntimed\r" +
+                "[bg:<00:04.000>Echo<00:05.000>]\r\n[00:05.000]v3:<00:05.000>Word <00:05.500>spans")
+                .toByteArray(Charsets.UTF_16LE)
         val source = parser.parseSource(bytes)
         assertArrayEquals(bytes, source.serializeUnchanged())
         val row = source.lines[1]
         val changed = editor.changeRow(source, row.id, " Changed  line", "00:01.200, 00:03.456")
-        assertEquals("[00:01.20][00:03.456] Changed  line", changed.lines[1].rawText)
+        assertEquals(" \t[00:01.20][00:03.456]v1: Changed  line", changed.lines[1].rawText)
+        assertEquals(" Changed  line", changed.lines[1].displayedText)
+        assertEquals(source.lines.map { it.vocal }, changed.lines.map { it.vocal })
         assertEquals(source.lines.map { it.id }, changed.lines.map { it.id })
         source.lines.indices.filter { it != 1 }.forEach { index ->
             assertEquals(source.lines[index].rawText, changed.lines[index].rawText)
@@ -26,25 +30,43 @@ class LyricsDocumentEditorTest {
     }
 
     @Test fun enhancedTextRequiresChoiceAndOnlyAffectedMarkersAreRemoved() {
-        val source = parser.parseSource("[00:01]<00:01>One <00:01.5>word\n[00:02]<00:02>Other")
+        val source = parser.parseSource("[00:01]v2:<00:01>One <00:01.5>word\n[00:02]v3:<00:02>Other")
         val row = source.lines.first()
         expect(LyricsEditError.WORD_TIMING_CHOICE) { editor.changeRow(source, row.id, "New words", "00:01.000") }
         val changed = editor.changeRow(source, row.id, "New words", "00:01.000", removeWordTimings = true)
         assertTrue(changed.lines.first().segments.isEmpty())
+        assertEquals("[00:01]v2:New words", changed.lines.first().rawText)
+        assertEquals(row.vocal, changed.lines.first().vocal)
         assertEquals(source.lines.last().rawText, changed.lines.last().rawText)
         assertEquals(source.lines.last().segments, changed.lines.last().segments)
     }
 
     @Test fun changingOnlyLineTimeRetainsInlineSyntaxAndRepeatedTimesAreExplicit() {
-        val source = parser.parseSource("[00:01]<00:01>One <00:02>two")
+        val source = parser.parseSource("[00:01]v12:<00:01>One <00:02>two")
         val changed = editor.changeRow(source, source.lines.first().id, "One two", "00:00.500")
-        assertEquals("[00:00.500]<00:01>One <00:02>two", changed.originalText)
+        assertEquals("[00:00.500]v12:<00:01>One <00:02>two", changed.originalText)
+        assertEquals(source.lines.first().id, changed.lines.first().id)
+        assertEquals(source.lines.first().segments, changed.lines.first().segments)
         val repeated = parser.parseSource("[00:01.2][00:02.30]Repeat")
         expect(LyricsEditError.RAW_REQUIRED) { editor.stamp(repeated, repeated.lines.first().id, 3000) }
         assertArrayEquals(repeated.serializeUnchanged(), editor.changeRow(repeated, repeated.lines.first().id,
             "Repeat", "00:01.200, 00:02.300").serializeUnchanged())
         assertEquals("[00:03.000][00:02.30]Repeat", editor.changeRow(repeated, repeated.lines.first().id,
             "Repeat", "00:03.000, 00:02.300").originalText)
+    }
+
+    @Test fun structuredEditsRequireRawToChangeBetweenLiteralAndVocalSyntax() {
+        val source = parser.parseSource("v1: Say it aloud\n[00:02]v2:Reply\n[00:03]Ordinary")
+        val (literal, marked, ordinary) = source.lines
+        expect(LyricsEditError.RAW_REQUIRED) { editor.stamp(source, literal.id, 1000) }
+        expect(LyricsEditError.RAW_REQUIRED) { editor.changeRow(source, marked.id, "Reply", "") }
+        expect(LyricsEditError.RAW_REQUIRED) {
+            editor.changeRow(source, ordinary.id, "v3: Say it aloud", "00:03.000")
+        }
+        val edited = editor.raw(source, source.originalText.replace("v2:Reply", "v3:Response"))
+        assertEquals("Response", edited.lines[1].displayedText)
+        assertEquals(LyricVocalToken("v3:", "3"), edited.lines[1].vocal)
+        assertEquals(literal.rawText, edited.lines.first().rawText)
     }
 
     @Test fun insertRemoveAndReorderPreserveIdentitiesAndNeverConcatenateRows() {

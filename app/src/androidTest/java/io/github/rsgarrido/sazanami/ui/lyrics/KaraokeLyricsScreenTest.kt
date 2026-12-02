@@ -98,7 +98,7 @@ class KaraokeLyricsScreenTest {
         spanStyles.last { it.start == start && it.end == end }.item
 
     @Test fun enhancedWordsStepWithoutChangingTextAccessibilityOrLinePosition() {
-        mount("[00:01]<00:01>Stay <00:01.4>with <00:01.75>me\n[00:05]Next")
+        mount("[00:01]v2:<00:01>Stay <00:01.4>with <00:01.75>me\n[00:05]Next")
         val text = "Stay with me"
         val first = rendered(text)
         assertEquals(TextDecoration.Underline, first.style(0, 5).textDecoration)
@@ -123,6 +123,7 @@ class KaraokeLyricsScreenTest {
         assertEquals(listOf(AnnotatedString(text)), node.config[SemanticsProperties.Text])
         assertFalse(node.config.contains(SemanticsProperties.LiveRegion))
         compose.onAllNodesWithText(text).assertCountEquals(1)
+        compose.onNodeWithText("v2:", substring = true).assertDoesNotExist()
         assertFalse(rendered(text).text.contains('<'))
         advance(5000)
         compose.onNodeWithText("Next").assertIsSelected()

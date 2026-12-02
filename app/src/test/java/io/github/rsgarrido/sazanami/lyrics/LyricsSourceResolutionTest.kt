@@ -24,7 +24,7 @@ class LyricsSourceResolutionTest {
     }
     @Test fun approvedPrecedenceUsesSynchronizationBeforePlainTextAndKeepsExternalTimedFirst() = runBlocking {
         val cases = listOf(
-            Triple("[00:01]External", "[00:01]<00:01>Embedded", "external"),
+            Triple("[00:01]v2:<00:01>External", "[00:01]<00:01>Embedded", "external"),
             Triple("External plain", "[00:01]Embedded", "embedded"),
             Triple("External plain", "Embedded plain", "external")
         )
@@ -33,7 +33,12 @@ class LyricsSourceResolutionTest {
             val found = fixture.repository.findLyrics(song()) as LyricsLookupResult.Found
             assertEquals(expected == "external", found.lyrics.source is LyricsSource.LocalSidecar)
             assertNotNull(found.lyrics.sourceDocument)
-            if (external.startsWith("[")) assertEquals(0, fixture.embeddedReads)
+            if (external.startsWith("[")) {
+                assertEquals(0, fixture.embeddedReads)
+                val cue = (found.lyrics.document as LyricsDocument.Synced).cues.single()
+                assertEquals(LyricCueContent.Text("External"), cue.content)
+                assertEquals(0, cue.segments.single().startChar)
+            }
         }
     }
 
@@ -97,13 +102,14 @@ class LyricsSourceResolutionTest {
     }
 
     @Test fun changesInDecodedPayloadStayAmbiguousAtTheSameRank() = runBlocking {
-        val text = "[ti:Station Lights]\n[offset:0]\n[00:01]<00:01>Signal <00:02>clear\n[bg:Hold]\n"
+        val text = "[ti:Station Lights]\n[offset:0]\n[00:01]v1:<00:01>Signal <00:02>clear\n[bg:Hold]\n"
         val variants = mapOf(
             "lyric text" to text.replace("clear", "ready"),
             "line timing" to text.replace("[00:01]", "[00:00.50]"),
             "inline timing" to text.replace("<00:02>", "<00:02.50>"),
             "metadata" to text.replace("Station Lights", "Yard Lights"),
             "offset" to text.replace("offset:0", "offset:50"),
+            "vocal assignment" to text.replace("v1:", "v2:"),
             "background markup" to text.replace("[bg:Hold]", "[bg:Echo]"),
             "whitespace" to text.replace("clear", "clear "),
             "line endings" to text.replace("\n", "\r\n"),
@@ -216,14 +222,18 @@ class LyricsSourceResolutionTest {
     }
 
     @Test fun sourceSpecificInvalidationReloadsAnEquivalentAlternative() = runBlocking {
-        val primary = vorbis("[00:01]Signal clear")
+        val primary = vorbis("[00:01]v1:Signal clear")
         val alias = vorbis(primary.text, field = "UNSYNCEDLYRICS")
+        val single = fixture(candidates = listOf(primary)).repository.findLyrics(song()) as LyricsLookupResult.Found
         val fixture = fixture(candidates = listOf(alias, primary))
         val found = fixture.repository.findLyrics(song()) as LyricsLookupResult.Found
         assertEquals(primary.source, found.lyrics.source)
         assertEquals(listOf(alias.source), found.lyrics.alternatives)
+        assertEquals(LyricCueContent.Text("Signal clear"), (found.lyrics.document as LyricsDocument.Synced).cues.single().content)
+        assertEquals(primary.text, found.lyrics.sourceDocument?.originalText)
+        assertEquals(single.lyrics.revision, found.lyrics.revision)
 
-        fixture.embeddedAction = { EmbeddedLyricsReadResult(listOf(primary, alias.copy(text = "[00:02]Signal clear"))) }
+        fixture.embeddedAction = { EmbeddedLyricsReadResult(listOf(primary, alias.copy(text = "[00:01]v2:Signal clear"))) }
         fixture.repository.invalidate(LyricsInvalidation(sourceId = "unrelated-source"))
         assertSame(found, fixture.repository.findLyrics(song()))
         assertEquals(1, fixture.embeddedReads)

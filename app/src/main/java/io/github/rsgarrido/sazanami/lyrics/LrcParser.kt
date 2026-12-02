@@ -155,7 +155,8 @@ class LrcParser {
             if (kind == LyricsSourceLineKind.UNSUPPORTED) diagnostic(LyricsDiagnosticCode.UNSUPPORTED_LINE, id)
             return LyricsSourceLine(id, raw, newline, kind)
         }
-        val body = candidate.substring(cursor)
+        val vocal = matchLyricVocalPrefix(candidate, cursor)
+        val body = candidate.substring(cursor + (vocal?.raw?.length ?: 0))
         val text = StringBuilder()
         val markers = mutableListOf<Pair<LyricTimestampToken, Int>>()
         var reliable = true
@@ -192,7 +193,8 @@ class LrcParser {
             SourceLyricSegment(timestamp, position, markers.getOrNull(index + 1)?.second ?: text.length)
         }
         return LyricsSourceLine(id, raw, newline, LyricsSourceLineKind.TIMED, times.toList(),
-            displayedText = text.toString(), segments = segments, wordTimingReliable = reliable && markers.isNotEmpty())
+            displayedText = text.toString(), segments = segments, wordTimingReliable = reliable && markers.isNotEmpty(),
+            vocal = vocal)
     }
 
     private fun timestampMs(minutesText: String, secondsText: String, fraction: String): Long? {
@@ -217,3 +219,9 @@ class LrcParser {
         val INLINE = Regex("""<[^<>\r\n]*>""")
     }
 }
+
+private val numberedVocalPrefix = Regex("""v([1-9][0-9]*):""")
+
+/** Match once, directly after the final leading line timestamp. Spacing after the token belongs to the lyric. */
+internal fun matchLyricVocalPrefix(text: String, bodyStart: Int = 0): LyricVocalToken? =
+    numberedVocalPrefix.matchAt(text, bodyStart)?.let { LyricVocalToken(it.value, it.groupValues[1]) }

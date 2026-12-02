@@ -28,6 +28,7 @@ enum class LyricsDiagnosticCode {
 
 data class LyricsDiagnostic(val code: LyricsDiagnosticCode, val lineId: String? = null)
 data class LyricTimestampToken(val raw: String, val timestampMs: Long)
+data class LyricVocalToken(val raw: String, val number: String)
 data class LyricsMetadataToken(val key: String, val value: String)
 
 /** Ranges use Kotlin/Compose UTF-16 indices; no whitespace-based tokenization. */
@@ -44,7 +45,8 @@ data class LyricsSourceLine(
     val metadata: LyricsMetadataToken? = null,
     val displayedText: String = rawText,
     val segments: List<SourceLyricSegment> = emptyList(),
-    val wordTimingReliable: Boolean = false
+    val wordTimingReliable: Boolean = false,
+    val vocal: LyricVocalToken? = null
 )
 
 /** Authoritative source snapshot, separate from sorted, offset-adjusted playback cues. */

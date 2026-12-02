@@ -365,6 +365,35 @@ class LyricsEditorIntegrationTest {
         compose.waitUntil(5_000) { lyricsPlayback.uiState.value is LyricsPlaybackUiState.Unavailable }
     }
 
+    @Test fun rawEditorAndLocalOverrideRetainVocalMarkupWhilePlaybackHidesIt() {
+        mount()
+        openEditor(create = true)
+        val raw = "[00:01.00]v1:<00:01.000>Paper <00:01.600>stars<00:02.000>\n[bg:<00:01.500>Echo<00:02.000>]"
+        compose.onNodeWithTag("lyrics_editor_mode_RAW").performClick()
+        val rawEditor = compose.onNodeWithTag("lyrics_editor_text")
+        rawEditor.performTextReplacement(raw)
+        compose.waitUntil(5_000) { !model.editor.state.value.parsing }
+        rawEditor.assertTextContains(raw)
+        compose.onNodeWithTag("lyrics_editor_save").performClick()
+        compose.waitUntil(5_000) { model.editor.state.value.saved && !model.editor.state.value.busy }
+
+        val stored = runBlocking { database.lyricsDao().overrides().single() }
+        assertArrayEquals(raw.toByteArray(), stored.sourceBytes)
+        compose.runOnUiThread { model.editor.requestClose() }
+        compose.waitUntil(5_000) { !model.editor.state.value.visible }
+        compose.waitUntil(5_000) {
+            (lyricsPlayback.uiState.value as? LyricsPlaybackUiState.Synced)?.sourcedLyrics?.source is LyricsSource.LocalOverride
+        }
+        compose.onNodeWithText("Paper stars").assertIsDisplayed()
+        compose.onNodeWithText("v1:", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Echo", substring = true).assertDoesNotExist()
+
+        openEditor(create = false)
+        compose.onNodeWithTag("lyrics_editor_mode_RAW").performClick()
+        rawEditor.assertTextContains(raw)
+        assertEquals(LyricVocalToken("v1:", "1"), model.editor.state.value.source?.lines?.first()?.vocal)
+    }
+
     @Test fun embeddedEditingRequiresWordTimingChoiceAndNeverWritesAudio() {
         mount(embedded = true)
         val bytes = audio.readBytes()

@@ -171,16 +171,19 @@ class LyricsEditorControllerTest {
         val f = Fixture()
         f.controller.open(f.song)
         f.controller.setText("Existing draft")
-        f.controller.importBytes("[00:01]<00:01>Imported".toByteArray())
+        val imported = "[00:01]v2:<00:01>Imported\r\n[bg:<00:01.5>Echo<00:02>]"
+        f.controller.importBytes(imported.toByteArray())
         assertEquals(LyricsEditorConfirmation.IMPORT, f.controller.state.value.confirmation)
         assertEquals("Existing draft", f.controller.state.value.text)
         f.controller.dismissConfirmation()
         assertEquals("Existing draft", f.controller.state.value.text)
-        f.controller.importBytes("[00:01]<00:01>Imported".toByteArray())
+        f.controller.importBytes(imported.toByteArray())
         f.controller.confirmImport()
         assertTrue(f.controller.state.value.dirty)
+        assertEquals(LyricsEditorMode.STRUCTURED, f.controller.state.value.mode)
+        assertEquals("Imported", f.controller.state.value.source!!.lines.first().displayedText)
         val bytes = f.controller.exportBytes()
-        assertEquals("[00:01]<00:01>Imported", bytes.toString(Charsets.UTF_8))
+        assertArrayEquals(imported.toByteArray(), bytes)
         f.controller.exported()
         assertTrue(f.controller.state.value.dirty)
         assertNull(f.storage.row)
@@ -391,6 +394,17 @@ class LyricsEditorControllerTest {
         f.controller.editRow(source.lines.last().id)
         assertNotNull(f.controller.state.value.rowId)
         assertNull(f.controller.state.value.error)
+    }
+
+    @Test fun stampingLiteralVocalLikeTextExplainsThatRawEditingIsRequired() = runBlocking {
+        val f = Fixture("v1: Say it aloud")
+        f.controller.open(f.song)
+        f.controller.setMode(LyricsEditorMode.STRUCTURED)
+        val source = f.controller.state.value.source
+        f.controller.stamp()
+        assertEquals(LyricsEditError.RAW_REQUIRED, f.controller.state.value.error)
+        assertEquals(LyricsEditingRestriction.SOURCE_ROW, f.controller.state.value.restriction)
+        assertSame(source, f.controller.state.value.source)
     }
 
     @Test fun backendPresentationDoesNotMoveSelectionOrChangeCapturedPositionRules() = runBlocking {

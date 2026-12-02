@@ -296,7 +296,7 @@ class LyricsEditorController(
             // Capture before launching/parsing so coroutine scheduling cannot move the timestamp.
             val captured = position.capture(target).positionFor(target.trackKey)
             val row = snapshot.source?.lines?.getOrNull(snapshot.selectedLine) ?: return
-            val restriction = if (editor.editable(row)) LyricsEditingRestriction.REPEATED_TIMES else LyricsEditingRestriction.SOURCE_ROW
+            val restriction = if (row.timestamps.size > 1) LyricsEditingRestriction.REPEATED_TIMES else LyricsEditingRestriction.SOURCE_ROW
             mutate(advanceLine = true, restriction = restriction) { source -> editor.stamp(source, row.id, captured) }
         } catch (failure: LyricsEditException) { report(failure.reason) }
           catch (_: Exception) { report(LyricsEditError.POSITION_UNAVAILABLE) }
