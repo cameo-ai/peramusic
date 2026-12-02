@@ -1,7 +1,10 @@
 package io.github.rsgarrido.sazanami.lyrics
 
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.id3.ID3v24Frame
 import org.jaudiotagger.tag.id3.ID3v24Tag
@@ -33,6 +36,83 @@ class EmbeddedLyricsReaderTest {
             assertEquals(2, projection.cues.first().segments.size)
             assertArrayEquals(before, file.readBytes())
         }
+    }
+
+    @Test fun equivalentFlacCommentsRemainDistinctSourcesAndResolveWithoutFolders() = runBlocking {
+        val file = fixture("equivalent-dual.flac")
+        val before = file.readBytes()
+        val song = SongLyricsIdentity(
+            audioFileName = file.name, relativeDirectory = "", fallbackDirectory = "",
+            volumeId = "primary", trackKey = "dual-comment-track"
+        )
+        val roots = MutableRootStore(emptyList())
+        val index = MemoryIndexStore()
+        val parser = LrcParser()
+        lateinit var extracted: EmbeddedLyricsReadResult
+        val repository = DefaultLocalLyricsRepository(
+            roots, index, LyricsIndexer(roots, FakeTreeDataSource(), index, Dispatchers.Unconfined),
+            FakeDocumentReader(), parser, Dispatchers.Unconfined,
+            embeddedReader = EmbeddedLyricsReader { identity ->
+                reader.read(file, identity.trackKey).also { extracted = it }
+            }
+        )
+
+        val result = repository.findLyrics(song)
+        assertTrue(extracted.selectionComplete)
+        assertTrue(extracted.issues.isEmpty())
+        assertEquals(listOf("LYRICS", "UNSYNCEDLYRICS"), extracted.candidates.map { it.source.field })
+        val (primary, alias) = extracted.candidates
+        assertNotEquals(primary.source.stableId, alias.source.stableId)
+        assertEquals(primary.text, alias.text)
+        extracted.candidates.forEach { candidate ->
+            assertEquals(EmbeddedLyricsRepresentation.VORBIS_COMMENT, candidate.source.representation)
+            assertNull(candidate.source.language)
+            assertNull(candidate.source.description)
+            val document = parser.parse(candidate.text) as LyricsDocument.Synced
+            assertEquals(listOf(1250L, 3050L), document.cues.map(LyricCue::timestampMs))
+            val wordCue = document.cues.first()
+            assertEquals(LyricCueContent.Text("Signal clear"), wordCue.content)
+            assertEquals(listOf(1250L, 1250L, 1550L, 2050L), wordCue.segments.map(TimedLyricSegment::timestampMs))
+            val endMarker = wordCue.segments.last()
+            assertEquals(endMarker.startChar, endMarker.endCharExclusive)
+            assertTrue(document.cues.last().segments.isEmpty())
+        }
+
+        assertTrue("Expected synchronized embedded lyrics from equivalent comments: $result", result is LyricsLookupResult.Found)
+        val lyrics = (result as LyricsLookupResult.Found).lyrics
+        assertEquals(LyricsTiming.WORD, lyrics.timing)
+        assertSame(primary.source, lyrics.source)
+        assertEquals(listOf(alias.source), lyrics.alternatives)
+        assertEquals(primary.text, lyrics.sourceDocument?.originalText)
+        assertEquals(listOf(LyricsSourceIssue.Kind.NO_ROOTS), lyrics.issues.map(LyricsSourceIssue::kind))
+        assertArrayEquals(before, file.readBytes())
+    }
+
+    @Test fun singlePhysicalFlacCommentProducesOneCandidate() {
+        val result = reader.read(fixture("equivalent-single.flac"), "single-comment-track")
+        assertTrue(result.selectionComplete)
+        assertTrue(result.issues.isEmpty())
+        val candidate = result.candidates.single()
+        assertEquals("LYRICS", candidate.source.field)
+        assertEquals(0, candidate.source.ordinal)
+        assertTrue(LrcParser().parse(candidate.text) is LyricsDocument.Synced)
+    }
+
+    @Test fun repeatedAndMixedCasePhysicalVorbisCommentsKeepSeparateOrdinals() {
+        val file = fixture("equivalent-repeated.flac")
+        val originalLocale = Locale.getDefault()
+        val result = try {
+            Locale.setDefault(Locale.US)
+            reader.read(file, "repeated-comment-track")
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
+        assertTrue(result.selectionComplete)
+        assertTrue(result.issues.isEmpty())
+        assertEquals(listOf("LYRICS", "LYRICS", "LYRICS"), result.candidates.map { it.source.field })
+        assertEquals(listOf(0, 1, 2), result.candidates.map { it.source.ordinal })
+        assertEquals(3, result.candidates.map { it.source.stableId }.toSet().size)
+        assertEquals(1, result.candidates.map { it.text }.toSet().size)
     }
 
     @Test fun realMp3RetainsDistinctFrameLanguagesAndDescriptions() {

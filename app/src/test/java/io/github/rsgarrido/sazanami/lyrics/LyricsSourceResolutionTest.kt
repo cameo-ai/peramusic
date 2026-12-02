@@ -48,6 +48,104 @@ class LyricsSourceResolutionTest {
         }
     }
 
+    @Test fun equivalentPlainVorbisCommentsPreferLyricsInEitherOrder() = runBlocking {
+        val primary = vorbis("Signal clear", ordinal = 1)
+        val alias = vorbis(primary.text, field = "UNSYNCEDLYRICS")
+        for (candidates in listOf(listOf(primary, alias), listOf(alias, primary))) {
+            val found = fixture(candidates = candidates).repository.findLyrics(song()) as LyricsLookupResult.Found
+            assertEquals(LyricsTiming.PLAIN, found.lyrics.timing)
+            assertEquals(primary.source, found.lyrics.source)
+            assertEquals(listOf(alias.source), found.lyrics.alternatives)
+        }
+    }
+
+    @Test fun equivalentSameKeyCommentsPreferLowestOrdinalInEitherOrder() = runBlocking {
+        val first = vorbis("[00:01]Signal clear")
+        val later = vorbis(first.text, ordinal = 2)
+        for (candidates in listOf(listOf(first, later), listOf(later, first))) {
+            val found = fixture(candidates = candidates).repository.findLyrics(song()) as LyricsLookupResult.Found
+            assertEquals(first.source, found.lyrics.source)
+            assertEquals(listOf(later.source), found.lyrics.alternatives)
+        }
+    }
+
+    @Test fun duplicateDeliveryOfTheSameEmbeddedCandidateResolves() = runBlocking {
+        val embedded = vorbis("[00:01]Signal clear")
+        val result = fixture(candidates = listOf(embedded, embedded.copy())).repository.findLyrics(song())
+        val found = result as LyricsLookupResult.Found
+        assertEquals(embedded.source, found.lyrics.source)
+        assertTrue(found.lyrics.alternatives.isEmpty())
+        assertTrue(found.lyrics.issues.none { it.kind == LyricsSourceIssue.Kind.AMBIGUOUS })
+    }
+
+    @Test fun equivalentId3FramesPreserveRevisionAndWinOverADescribedVersion() = runBlocking {
+        val text = "[ti:Station Lights]\r\n[offset:+50]\r\n[00:01]<00:01.00>Signal clear<00:02.000>\r\n"
+        val primary = id3(text, encoding = 3)
+        val repeat = id3(text, ordinal = 2, encoding = 1)
+        val described = id3("[00:01]Studio version", description = "studio")
+        val target = song().copy(reference = SongReference(fileSizeBytes = 321, dateModifiedEpochSeconds = 17))
+        val result = fixture(candidates = listOf(described, repeat, primary)).repository.findLyrics(target)
+        val lyrics = (result as LyricsLookupResult.Found).lyrics
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        assertSame(primary.source, lyrics.source)
+        assertEquals(primary.source.stableId, lyrics.source.stableId)
+        assertEquals(listOf(described.source, repeat.source), lyrics.alternatives)
+        val source = requireNotNull(lyrics.sourceDocument)
+        assertEquals(text, source.originalText)
+        assertArrayEquals(bytes, source.serializeUnchanged())
+        assertEquals(lyricsIdentity(lyricsDigest(bytes), "3", "17", "321"), lyrics.revision)
+    }
+
+    @Test fun changesInDecodedPayloadStayAmbiguousAtTheSameRank() = runBlocking {
+        val text = "[ti:Station Lights]\n[offset:0]\n[00:01]<00:01>Signal <00:02>clear\n[bg:Hold]\n"
+        val variants = mapOf(
+            "lyric text" to text.replace("clear", "ready"),
+            "line timing" to text.replace("[00:01]", "[00:00.50]"),
+            "inline timing" to text.replace("<00:02>", "<00:02.50>"),
+            "metadata" to text.replace("Station Lights", "Yard Lights"),
+            "offset" to text.replace("offset:0", "offset:50"),
+            "background markup" to text.replace("[bg:Hold]", "[bg:Echo]"),
+            "whitespace" to text.replace("clear", "clear "),
+            "line endings" to text.replace("\n", "\r\n"),
+            "leading BOM" to "\uFEFF$text"
+        )
+        val primary = vorbis(text)
+        variants.forEach { (difference, variant) ->
+            val alias = vorbis(variant, field = "UNSYNCEDLYRICS")
+            val result = fixture(candidates = listOf(primary, alias)).repository.findLyrics(song())
+            assertTrue("$difference must remain ambiguous: $result", result is LyricsLookupResult.Unavailable)
+            val issue = (result as LyricsLookupResult.Unavailable).issues.single { it.kind == LyricsSourceIssue.Kind.AMBIGUOUS }
+            assertEquals(difference, listOf(primary.source, alias.source), issue.candidates)
+        }
+    }
+
+    @Test fun identicalId3PayloadsWithDifferentLanguagesOrDescriptionsStayAmbiguous() = runBlocking {
+        val text = "[00:01]Signal clear"
+        val versions = listOf(
+            listOf(id3(text, language = "eng"), id3(text, language = "spa")),
+            listOf(id3(text, description = "draft"), id3(text, description = "studio"))
+        )
+        for (candidates in versions) {
+            val result = fixture(candidates = candidates).repository.findLyrics(song()) as LyricsLookupResult.Unavailable
+            val issue = result.issues.single { it.kind == LyricsSourceIssue.Kind.AMBIGUOUS }
+            assertEquals(candidates.map(EmbeddedLyricsCandidate::source), issue.candidates)
+        }
+    }
+
+    @Test fun equivalentCandidatesDoNotHideAnotherTopRankVersion() = runBlocking {
+        val primary = vorbis("[00:01]Signal clear")
+        val alias = vorbis(primary.text, field = "UNSYNCEDLYRICS")
+        val different = vorbis("[00:02]Signal ready", ordinal = 1)
+        val candidates = listOf(alias, different, primary)
+        val result = fixture(candidates = candidates).repository.findLyrics(song()) as LyricsLookupResult.Unavailable
+        val issue = result.issues.single { it.kind == LyricsSourceIssue.Kind.AMBIGUOUS }
+        assertEquals(candidates.map(EmbeddedLyricsCandidate::source), issue.candidates)
+
+        val fallback = fixture("External plain", candidates).repository.findLyrics(song()) as LyricsLookupResult.Found
+        assertTrue(fallback.lyrics.source is LyricsSource.LocalSidecar)
+        assertEquals(issue, fallback.lyrics.issues.single { it.kind == LyricsSourceIssue.Kind.AMBIGUOUS })
+    }
+
     @Test fun invalidAndUnreadableSidecarsDoNotMaskEmbeddedLyrics() = runBlocking {
         for (external in listOf("[offset:0]\n[broken]", "External")) {
             val fixture = fixture(external, candidates = listOf(candidate("[00:01]Embedded")))
@@ -62,10 +160,13 @@ class LyricsSourceResolutionTest {
         val missing = fixture(candidates = listOf(candidate("Embedded")), roots = true)
         val result = missing.repository.findLyrics(song()) as LyricsLookupResult.Found
         assertTrue(result.lyrics.issues.any { it.kind == LyricsSourceIssue.Kind.NOT_FOUND })
-        val ambiguous = fixture("External", candidates = listOf(candidate("Embedded")))
+        val primary = vorbis("Embedded")
+        val ambiguous = fixture("External", candidates = listOf(
+            vorbis(primary.text, field = "UNSYNCEDLYRICS"), primary))
         ambiguous.index.snapshot = ambiguous.index.snapshot!!.copy(files = listOf(
             file("content://one", "A"), file("content://two", "B")))
         val found = ambiguous.repository.findLyrics(song()) as LyricsLookupResult.Found
+        assertEquals(primary.source, found.lyrics.source)
         val issue = found.lyrics.issues.single { it.kind == LyricsSourceIssue.Kind.AMBIGUOUS }
         assertEquals(setOf("content://one", "content://two"), issue.externalCandidates.map { it.documentUri }.toSet())
     }
@@ -94,11 +195,44 @@ class LyricsSourceResolutionTest {
         assertTrue(fallback.lyrics.issues.any { it.kind == LyricsSourceIssue.Kind.INVALID_LYRICS })
     }
 
-    @Test fun truncationCannotSelectTheFirstLanguageByAccident() = runBlocking {
-        val fixture = fixture("External plain", candidates = listOf(candidate("[00:01]Timed")), selectionComplete = false)
-        val found = fixture.repository.findLyrics(song()) as LyricsLookupResult.Found
+    @Test fun incompleteSearchCannotResolveEvenWhenAllInspectedCandidatesAreEquivalent() = runBlocking {
+        val primary = vorbis("[00:01]Timed")
+        val candidates = listOf(primary, vorbis(primary.text, field = "UNSYNCEDLYRICS"))
+        val result = fixture(candidates = candidates, selectionComplete = false).repository.findLyrics(song())
+        val issue = (result as LyricsLookupResult.Unavailable).issues.single { it.kind == LyricsSourceIssue.Kind.AMBIGUOUS }
+        assertEquals(candidates.map(EmbeddedLyricsCandidate::source), issue.candidates)
+
+        val fallback = fixture("External plain", candidates, selectionComplete = false)
+        val found = fallback.repository.findLyrics(song()) as LyricsLookupResult.Found
         assertTrue(found.lyrics.source is LyricsSource.LocalSidecar)
-        assertTrue(found.lyrics.issues.any { it.kind == LyricsSourceIssue.Kind.AMBIGUOUS })
+        assertEquals(issue, found.lyrics.issues.single { it.kind == LyricsSourceIssue.Kind.AMBIGUOUS })
+    }
+
+    @Test fun repeatedEquivalentCandidatesStillCountTowardTheInputLimit() = runBlocking {
+        val repeated = vorbis("[00:01]Signal clear")
+        val candidates = List(LyricsLimits.CANDIDATES + 1) { repeated }
+        val result = fixture(candidates = candidates).repository.findLyrics(song()) as LyricsLookupResult.Unavailable
+        assertTrue(result.issues.any { it.kind == LyricsSourceIssue.Kind.INPUT_LIMIT })
+    }
+
+    @Test fun sourceSpecificInvalidationReloadsAnEquivalentAlternative() = runBlocking {
+        val primary = vorbis("[00:01]Signal clear")
+        val alias = vorbis(primary.text, field = "UNSYNCEDLYRICS")
+        val fixture = fixture(candidates = listOf(alias, primary))
+        val found = fixture.repository.findLyrics(song()) as LyricsLookupResult.Found
+        assertEquals(primary.source, found.lyrics.source)
+        assertEquals(listOf(alias.source), found.lyrics.alternatives)
+
+        fixture.embeddedAction = { EmbeddedLyricsReadResult(listOf(primary, alias.copy(text = "[00:02]Signal clear"))) }
+        fixture.repository.invalidate(LyricsInvalidation(sourceId = "unrelated-source"))
+        assertSame(found, fixture.repository.findLyrics(song()))
+        assertEquals(1, fixture.embeddedReads)
+
+        fixture.repository.invalidate(LyricsInvalidation(sourceId = alias.source.stableId))
+        val reloaded = fixture.repository.findLyrics(song()) as LyricsLookupResult.Unavailable
+        assertEquals(2, fixture.embeddedReads)
+        val issue = reloaded.issues.single { it.kind == LyricsSourceIssue.Kind.AMBIGUOUS }
+        assertEquals(listOf(primary.source, alias.source), issue.candidates)
     }
 
     @Test fun cacheReusesSourceDocumentsButQualifiedRevisionAndTargetedInvalidationReload() = runBlocking {
@@ -202,4 +336,18 @@ class LyricsSourceResolutionTest {
     private fun file(uri: String, directory: String) = IndexedLyricsFile(uri, "content://root", "Track.lrc", "track", directory)
     private fun candidate(text: String, language: String? = null, description: String? = null) =
         EmbeddedLyricsCandidate(LyricsSource.Embedded("primary-track", "LYRICS", language, description), text)
+
+    private fun vorbis(text: String, field: String = "LYRICS", ordinal: Int = 0) =
+        EmbeddedLyricsCandidate(
+            LyricsSource.Embedded("primary-track", field, ordinal = ordinal,
+                representation = EmbeddedLyricsRepresentation.VORBIS_COMMENT),
+            text
+        )
+
+    private fun id3(text: String, language: String = "eng", description: String = "", ordinal: Int = 0, encoding: Int = 3) =
+        EmbeddedLyricsCandidate(
+            LyricsSource.Embedded("primary-track", "USLT", language, description, ordinal,
+                EmbeddedLyricsRepresentation.ID3_USLT, encoding),
+            text
+        )
 }

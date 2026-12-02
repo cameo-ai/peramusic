@@ -124,7 +124,7 @@ class DefaultLocalLyricsRepository(
         }
         val issues = external.toIssues().toMutableList()
         issues += embedded.issues.take(LyricsLimits.DIAGNOSTICS)
-        val usable = mutableListOf<SourcedLyrics>()
+        val usable = mutableListOf<ParsedEmbedded>()
         if (embedded.candidates.size > LyricsLimits.CANDIDATES) {
             issues += LyricsSourceIssue(song.trackKey, LyricsSourceIssue.Kind.INPUT_LIMIT)
         } else {
@@ -140,10 +140,12 @@ class DefaultLocalLyricsRepository(
                     val context = coroutineContext
                     val source = parser.parseSource(candidate.text) { context.ensureActive() }
                     val document = parser.project(source)
-                    if (document.hasUsableLyrics()) usable += SourcedLyrics(document, candidate.source, source,
-                        revision = lyricsIdentity(source.revision, candidate.source.textEncoding.toString(),
-                            song.reference?.dateModifiedEpochSeconds.toString(), song.reference?.fileSizeBytes.toString()))
-                    else issues += LyricsSourceIssue(candidate.source.stableId, LyricsSourceIssue.Kind.INVALID_LYRICS)
+                    if (document.hasUsableLyrics()) {
+                        val lyrics = SourcedLyrics(document, candidate.source, source,
+                            revision = lyricsIdentity(source.revision, candidate.source.textEncoding.toString(),
+                                song.reference?.dateModifiedEpochSeconds.toString(), song.reference?.fileSizeBytes.toString()))
+                        usable += ParsedEmbedded(candidate, lyrics)
+                    } else issues += LyricsSourceIssue(candidate.source.stableId, LyricsSourceIssue.Kind.INVALID_LYRICS)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: LyricsInputLimitException) {
@@ -154,14 +156,14 @@ class DefaultLocalLyricsRepository(
             }
         }
         if (!embedded.selectionComplete) issues += LyricsSourceIssue("embedded", LyricsSourceIssue.Kind.AMBIGUOUS,
-            candidates = usable.map(SourcedLyrics::source))
+            candidates = usable.map(ParsedEmbedded::source))
         val selectable = if (embedded.selectionComplete) usable else emptyList()
-        val timed = preferredEmbedded(selectable.filter { it.document is LyricsDocument.Synced }, issues)
+        val timed = preferredEmbedded(selectable.filter { it.lyrics.document is LyricsDocument.Synced }, issues)
         val selected = timed ?: externalLyrics ?:
-            preferredEmbedded(selectable.filter { it.document is LyricsDocument.Unsynced }, issues)
+            preferredEmbedded(selectable.filter { it.lyrics.document is LyricsDocument.Unsynced }, issues)
         if (selected != null) return LyricsLookupResult.Found(selected.copy(
             issues = issues.take(LyricsLimits.DIAGNOSTICS),
-            alternatives = (listOfNotNull(externalLyrics) + usable).map(SourcedLyrics::source)
+            alternatives = (listOfNotNull(externalLyrics?.source) + usable.map(ParsedEmbedded::source))
                 .filter { it.stableId != selected.source.stableId }
         ))
         // Preserve legacy sidecar results for playback-only implementations with no embedded reader.
@@ -169,18 +171,35 @@ class DefaultLocalLyricsRepository(
         return LyricsLookupResult.Unavailable(issues.take(LyricsLimits.DIAGNOSTICS))
     }
 
-    /** Prefer language-neutral and then undescribed versions; never pick a language by frame order. */
-    private fun preferredEmbedded(candidates: List<SourcedLyrics>, issues: MutableList<LyricsSourceIssue>): SourcedLyrics? {
+    private class ParsedEmbedded(val candidate: EmbeddedLyricsCandidate, val lyrics: SourcedLyrics) {
+        val source: LyricsSource.Embedded get() = candidate.source
+    }
+
+    /** Prefer language-neutral and then undescribed versions. Compare only the best preference tier. */
+    private fun preferredEmbedded(candidates: List<ParsedEmbedded>, issues: MutableList<LyricsSourceIssue>): SourcedLyrics? {
         if (candidates.isEmpty()) return null
-        fun rank(lyrics: SourcedLyrics): Int {
-            val source = lyrics.source as LyricsSource.Embedded
+        fun rank(candidate: ParsedEmbedded): Int {
+            val source = candidate.source
             val neutral = source.language.orEmpty().trim().lowercase(java.util.Locale.ROOT) in setOf("", "und", "xxx")
             return (if (neutral) 0 else 2) + if (source.description.isNullOrBlank()) 0 else 1
         }
         val minimum = candidates.minOf(::rank)
         val best = candidates.filter { rank(it) == minimum }
-        if (best.size == 1) return best.single()
-        issues += LyricsSourceIssue("embedded", LyricsSourceIssue.Kind.AMBIGUOUS, candidates = best.map(SourcedLyrics::source))
+        if (best.size == 1) return best.single().lyrics
+        val reference = best.first()
+        // Compare the decoded tag value before parsing can change it, including any leading BOM.
+        if (best.all {
+            it.candidate.text == reference.candidate.text &&
+                it.source.language == reference.source.language &&
+                it.source.description == reference.source.description
+        }) {
+            // Field order puts Vorbis LYRICS before UNSYNCEDLYRICS. Ordinals order repeats.
+            // Existing source IDs and encoding evidence break any remaining locator ties.
+            return best.minWith(compareBy<ParsedEmbedded>(
+                { it.source.field }, { it.source.ordinal }, { it.source.stableId }, { it.source.textEncoding }
+            )).lyrics
+        }
+        issues += LyricsSourceIssue("embedded", LyricsSourceIssue.Kind.AMBIGUOUS, candidates = best.map(ParsedEmbedded::source))
         return null
     }
 
