@@ -8,6 +8,31 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DefaultPlayerAdaptiveLayoutTest {
+    @Test fun prominentVerticalArtworkUsesTheBudgetForTheResolvedControlRow() {
+        val base = ModernPlayerAppearance.Default
+        val appearance = base.copy(
+            artwork = base.artwork.copy(size = ModernArtworkSize.LARGE),
+            metadata = ModernMetadataAppearance(size = ModernMetadataSize.COMPACT, spacing = ModernMetadataSpacing.COMPACT),
+            seekbar = base.seekbar.copy(waveformSize = ModernWaveformSize.TALL),
+            controls = base.controls.copy(emphasis = ModernPlayPauseEmphasis.PROMINENT)
+        )
+        val insets = DefaultPlayerInsets(top = 24.dp)
+        for (size in ModernControlSize.entries) {
+            val customized = appearance.copy(controls = appearance.controls.copy(size = size))
+            val layout = resolveDefaultPlayerLayout(320.dp, 760.dp, insets, appearance = customized)
+            assertEquals(DefaultPlayerArrangement.Vertical, layout.arrangement)
+            assertFalse(layout.scrollVertical)
+            // Each size spends the remaining height after the plan's budget, up to the 288 dp width.
+            assertDp(minOf(288.dp, 712.dp - layout.minimumDetailsHeight), layout.artworkSize)
+        }
+        val large = appearance.copy(controls = appearance.controls.copy(size = ModernControlSize.LARGE))
+        assertEquals(288.dp, resolveDefaultPlayerLayout(320.dp, 760.dp, insets, appearance = large).artworkSize)
+        val short = resolveDefaultPlayerLayout(320.dp, 430.dp, insets, appearance = large)
+        assertTrue(short.scrollVertical)
+        assertEquals(112.dp, short.artworkSize)
+        assertEquals(357.dp, resolveDefaultPlayerLayout(412.dp, 850.dp).artworkSize)
+    }
+
     @Test fun explicitLegacyAndTrailingLayoutsRetainGeometryAcrossBoundaryInputs() {
         val viewports = listOf(412 to 850, 740 to 600, 791 to 600, 792 to 600,
             800 to 600, 1280 to 432, 1280 to 433, 1280 to 446, 1280 to 447, 1280 to 720)

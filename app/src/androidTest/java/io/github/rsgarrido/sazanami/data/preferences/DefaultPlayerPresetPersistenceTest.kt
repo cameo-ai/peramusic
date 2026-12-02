@@ -37,6 +37,14 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMod
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlDistribution
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernDurationDisplay
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayPauseEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTimingPlacement
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTimingSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformSize
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformDensity
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernCustomGradientAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
@@ -109,7 +117,7 @@ class DefaultPlayerPresetPersistenceTest {
         assertEquals(User("one"), initial.selectedIdentity)
         assertSuccess(presets.rename(User("two"), "Renamed"))
         // Keep decorations and gradient inactive here to cover preservation during duplication.
-        val updatedAppearance = artworkAndGradient(ModernPlayerAppearance.Default).let {
+        val updatedAppearance = customizedAppearance(ModernPlayerAppearance.Default).let {
             it.copy(
                 background = it.background.copy(style = ModernBackgroundStyle.PURE_BLACK),
                 artwork = it.artwork.copy(borderThickness = ModernArtworkBorderThickness.OFF)
@@ -213,7 +221,7 @@ class DefaultPlayerPresetPersistenceTest {
         launchAuthority().awaitWritable()
         val customId = User("custom")
         val savedConfiguration = DefaultPlayerConfigurationSnapshot(
-            artworkAndGradient(minimal), normalizeDefaultPlayerLayout(layout).configuration
+            customizedAppearance(minimal), normalizeDefaultPlayerLayout(layout).configuration
         )
         assertSuccess(presets.commitEditor(editorCommit(default, Operation.SaveAsNew(customId, "夜")) {
             savedConfiguration
@@ -227,9 +235,15 @@ class DefaultPlayerPresetPersistenceTest {
             artwork = otherBase.artwork.copy(
                 borderColorMode = ModernArtworkBorderColorMode.CUSTOM,
                 borderColorArgb = 0xFF28191BL
-            )
+            ),
+            controls = otherBase.controls.copy(style = ModernControlStyle.KEYCAPS,
+                emphasis = ModernPlayPauseEmphasis.UNIFORM, distribution = ModernControlDistribution.COMPACT),
+            seekbar = otherBase.seekbar.copy(style = ModernSeekbarStyle.DOT_TRAIL,
+                waveformSize = ModernWaveformSize.TALL, waveformDensity = ModernWaveformDensity.SPARSE,
+                durationDisplay = ModernDurationDisplay.REMAINING, timingPlacement = ModernTimingPlacement.ABOVE)
         )
-        assertSuccess(presets.create("other", "Other", inactiveAppearance, DefaultPlayerLayoutRequest()))
+        val inactiveLayout = DefaultPlayerLayoutRequest(hiddenElementIds = listOf("elapsed_time", "total_time"))
+        assertSuccess(presets.create("other", "Other", inactiveAppearance, inactiveLayout))
         preferences.setModernLandscapeLayout(ModernLandscapeLayout.WIDE_WAVEFORM)
         val saved = readCatalog()
         job.cancelAndJoin()
@@ -250,13 +264,18 @@ class DefaultPlayerPresetPersistenceTest {
             assertEquals(saved, readCatalog())
             assertFalse(readCatalog().state.selectedPreset.configuration.appearance.showStatusBar)
             assertEquals(typography, readCatalog().state.selectedPreset.configuration.appearance.metadata)
-            val other = requireNotNull(readCatalog().state.resolve(User("other"))).configuration.appearance
+            val otherConfiguration = requireNotNull(readCatalog().state.resolve(User("other"))).configuration
+            assertEquals(normalizeDefaultPlayerLayout(inactiveLayout).configuration, otherConfiguration.layout)
+            val other = otherConfiguration.appearance
             assertEquals(inactiveAppearance, other)
             assertTrue(other.showStatusBar)
             assertEquals(ModernMetadataAppearance(), other.metadata)
             val projected = snapshotLegacyPreferences()
             // The legacy appearance keys provide the compatibility view for older consumers.
-            assertEquals(minimal.copy(background = minimal.background.copy(style = ModernBackgroundStyle.ALBUM_GRADIENT)),
+            assertEquals(minimal.copy(
+                background = minimal.background.copy(style = ModernBackgroundStyle.ALBUM_GRADIENT),
+                controls = minimal.controls.copy(style = ModernControlStyle.TONAL),
+                seekbar = minimal.seekbar.copy(style = ModernSeekbarStyle.CONTINUOUS_WAVEFORM)),
                 projected.modernPlayerAppearance)
             assertEquals(ModernLandscapeLayout.WIDE_WAVEFORM, projected.modernLandscapeLayout)
 
@@ -428,7 +447,7 @@ class DefaultPlayerPresetPersistenceTest {
     private val typography = ModernMetadataAppearance(ModernMetadataSize.LARGE, ModernTitleWeight.MEDIUM,
         ModernSecondaryMetadataEmphasis.PROMINENT, ModernMetadataSpacing.SPACIOUS)
 
-    private fun artworkAndGradient(base: ModernPlayerAppearance) = base.copy(
+    private fun customizedAppearance(base: ModernPlayerAppearance) = base.copy(
         showStatusBar = false,
         metadata = typography,
         background = base.background.copy(
@@ -440,7 +459,12 @@ class DefaultPlayerPresetPersistenceTest {
             borderThickness = ModernArtworkBorderThickness.MEDIUM,
             borderColorMode = ModernArtworkBorderColorMode.CUSTOM,
             borderColorArgb = 0xFF9ABCEFL
-        )
+        ),
+        controls = base.controls.copy(style = ModernControlStyle.CAPSULE,
+            emphasis = ModernPlayPauseEmphasis.PROMINENT, distribution = ModernControlDistribution.SPREAD),
+        seekbar = base.seekbar.copy(style = ModernSeekbarStyle.WAVEFORM_HORIZON,
+            durationDisplay = ModernDurationDisplay.REMAINING, timingPlacement = ModernTimingPlacement.ABOVE,
+            timingSize = ModernTimingSize.LARGE)
     )
 
     private fun openStore() {

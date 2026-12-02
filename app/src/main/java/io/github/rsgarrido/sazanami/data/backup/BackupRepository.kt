@@ -568,7 +568,7 @@ internal fun BackupPreferences.withMyPlayerAppearance(state: AppPreferencesState
     return copy(
         modernActiveAppearanceChoice = state.activeModernAppearanceChoice.name,
         modernLandscapeLayout = state.modernLandscapeLayout.storageValue,
-        modernSeekbarStyle = myPlayer.seekbar.style.storageValue,
+        modernSeekbarStyle = myPlayer.seekbar.style.legacyProjection.storageValue,
         modernWaveformSize = myPlayer.seekbar.waveformSize.storageValue,
         modernWaveformDensity = myPlayer.seekbar.waveformDensity.storageValue,
         modernSeekbarColorMode = myPlayer.seekbar.colorMode.storageValue,
@@ -580,7 +580,7 @@ internal fun BackupPreferences.withMyPlayerAppearance(state: AppPreferencesState
         modernArtworkSize = myPlayer.artwork.size.storageValue,
         modernArtworkFit = myPlayer.artwork.fit.storageValue,
         modernArtworkShadow = myPlayer.artwork.shadow.storageValue,
-        modernControlStyle = myPlayer.controls.style.storageValue,
+        modernControlStyle = myPlayer.controls.style.legacyProjection.storageValue,
         modernControlSize = myPlayer.controls.size.storageValue,
         modernControlAccent = myPlayer.controls.accent.storageValue,
         modernLayoutDensity = myPlayer.layout.density.storageValue,
@@ -591,7 +591,7 @@ internal fun BackupPreferences.withMyPlayerAppearance(state: AppPreferencesState
 
 internal fun BackupPreferences.toMyPlayerAppearance(): ModernPlayerAppearance = ModernPlayerAppearance(
     seekbar = ModernSeekbarAppearance(
-        style = ModernSeekbarStyle.fromStorageValue(modernSeekbarStyle),
+        style = ModernSeekbarStyle.fromStorageValue(modernSeekbarStyle).legacyProjection,
         waveformSize = ModernWaveformSize.fromStorageValue(modernWaveformSize),
         waveformDensity = ModernWaveformDensity.fromStorageValue(modernWaveformDensity),
         colorMode = ModernSeekbarColorMode.fromStorageValue(modernSeekbarColorMode)
@@ -609,7 +609,7 @@ internal fun BackupPreferences.toMyPlayerAppearance(): ModernPlayerAppearance = 
         shadow = ModernArtworkShadow.fromStorageValue(modernArtworkShadow)
     ),
     controls = ModernControlAppearance(
-        style = ModernControlStyle.fromStorageValue(modernControlStyle),
+        style = ModernControlStyle.fromStorageValue(modernControlStyle).legacyProjection,
         size = ModernControlSize.fromStorageValue(modernControlSize),
         accent = ModernControlAccent.fromStorageValue(modernControlAccent)
     ),

@@ -110,8 +110,7 @@ internal fun DefaultPlayerPresentation(
                                     DefaultPlayerSectionFlow(runtimePlan.sectionsIn(region), arrangement,
                                         appearance, flexibleGap, artwork, metadata, utilityActions, progress,
                                         controls, afterUtilityActions, controlsWidth = minOf(resolved.detailsWidth,
-                                            (appearance.controls.size.primarySizeDp +
-                                                4 * appearance.controls.size.modeContainerSizeDp + 96).dp))
+                                            appearance.controls.horizontalRegionCapDp().dp))
                                 }
                             } else if (!runtimePlan.isRegionEmpty(region)) {
                                 key(DefaultPlayerSection.ARTWORK) { artwork() }
@@ -155,8 +154,7 @@ internal fun DefaultPlayerPresentation(
                         progress()
                         Spacer(Modifier.height(18.dp))
                         Box(Modifier.width(minOf(resolved.detailsWidth,
-                            (appearance.controls.size.primarySizeDp +
-                                4 * appearance.controls.size.modeContainerSizeDp + 96).dp))) {
+                            appearance.controls.horizontalRegionCapDp().dp))) {
                             controls()
                         }
                         Spacer(Modifier.height(20.dp))
@@ -185,8 +183,7 @@ internal fun DefaultPlayerPresentation(
                             afterUtilityActions()
                             flexibleGap()
                             Box(Modifier.width(minOf(resolved.detailsWidth,
-                                (appearance.controls.size.primarySizeDp +
-                                    4 * appearance.controls.size.modeContainerSizeDp + 96).dp))) {
+                                appearance.controls.horizontalRegionCapDp().dp))) {
                                 controls()
                             }
                             Spacer(Modifier.height(20.dp))

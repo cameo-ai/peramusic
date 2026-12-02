@@ -65,7 +65,7 @@
     <string name="default_player_editor_show_artist">Show artist</string>
     <string name="default_player_editor_show_album">Show album</string>
     <string name="default_player_editor_show_elapsed">Show elapsed time</string>
-    <string name="default_player_editor_show_total">Show total duration</string>
+    <string name="default_player_editor_show_total">Show duration label</string>
     <string name="default_player_editor_protected_controls">Playback, seeking, More, and Queue Hub are always available.</string>
     <string name="default_player_editor_reset_visibility">Reset visibility</string>
 </resources>

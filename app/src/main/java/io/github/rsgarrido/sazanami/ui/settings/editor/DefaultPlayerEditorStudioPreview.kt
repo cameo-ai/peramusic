@@ -19,6 +19,13 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernCustomGradientAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlDistribution
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernDurationDisplay
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayPauseEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTimingPlacement
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTimingSize
 import io.github.rsgarrido.sazanami.ui.theme.SazanamiTheme
 
 @Preview(name = "Editor compact • Layout", widthDp = 412, heightDp = 870, showBackground = true)
@@ -83,6 +90,24 @@ private fun CustomGradientDefaultPlayerEditorPreview() {
                 style = ModernBackgroundStyle.CUSTOM_GRADIENT,
                 gradient = ModernCustomGradientAppearance(0xFFF5FAE0L, 0xFFDFECFFL, ModernGradientDirection.DOWN_RIGHT)
             )
+        )
+    )
+}
+
+@Composable
+@Preview(name = "Editor expanded • Transport and timing", widthDp = 1200, heightDp = 720)
+private fun TransportDefaultPlayerEditorPreview() {
+    val base = ModernAppearancePreset.COLORFUL.appearance()
+    EditorStudioFixture(
+        DefaultPlayerEditorCategory.Appearance,
+        DefaultPlayerEditorPreviewArrangement.WideWaveform,
+        expandedGroup = DefaultPlayerAppearanceGroup.PLAYBACK,
+        appearance = base.copy(
+            controls = base.controls.copy(style = ModernControlStyle.CAPSULE,
+                emphasis = ModernPlayPauseEmphasis.PROMINENT, distribution = ModernControlDistribution.SPREAD),
+            seekbar = base.seekbar.copy(style = ModernSeekbarStyle.WAVEFORM_HORIZON,
+                durationDisplay = ModernDurationDisplay.REMAINING, timingSize = ModernTimingSize.LARGE,
+                timingPlacement = ModernTimingPlacement.ABOVE)
         )
     )
 }

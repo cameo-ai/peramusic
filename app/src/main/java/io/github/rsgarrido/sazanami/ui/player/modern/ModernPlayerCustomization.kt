@@ -101,17 +101,26 @@ enum class ModernSeekbarStyle(
         storageValue = "wave_line",
         displayName = "Wave Line",
         description = "A smooth line that follows the track's waveform."
-    );
+    ),
+    STEPPED_RAIL("stepped_rail", "Stepped Rail", "A continuous rail with alternating tall and short steps."),
+    DOT_TRAIL("dot_trail", "Dot Trail", "A trail of dots that fills continuously."),
+    WAVEFORM_HORIZON("waveform_horizon", "Waveform Horizon", "A smooth waveform rising from a flat baseline.");
 
     val usesWaveformData: Boolean
         get() = when (this) {
             WAVEFORM_PREVIEW, WAVEFORM_PEAKS, WAVEFORM_GLOW,
-            CONTINUOUS_WAVEFORM, WAVE_LINE -> true
-            CLASSIC_BAR, SLIM_LINE, THICK_CAPSULE, SEGMENTED -> false
+            CONTINUOUS_WAVEFORM, WAVE_LINE, WAVEFORM_HORIZON -> true
+            CLASSIC_BAR, SLIM_LINE, THICK_CAPSULE, SEGMENTED, STEPPED_RAIL, DOT_TRAIL -> false
         }
 
     val usesContinuousPath: Boolean
-        get() = this == CONTINUOUS_WAVEFORM || this == WAVE_LINE
+        get() = this == CONTINUOUS_WAVEFORM || this == WAVE_LINE || this == WAVEFORM_HORIZON
+
+    internal val legacyProjection: ModernSeekbarStyle get() = when (this) {
+        STEPPED_RAIL, DOT_TRAIL -> SEGMENTED
+        WAVEFORM_HORIZON -> CONTINUOUS_WAVEFORM
+        else -> this
+    }
 
     companion object {
         fun fromStorageValue(storageValue: String?): ModernSeekbarStyle {
@@ -261,7 +270,10 @@ data class ModernSeekbarAppearance(
     val style: ModernSeekbarStyle = ModernSeekbarStyle.WAVEFORM_PREVIEW,
     val waveformSize: ModernWaveformSize = ModernWaveformSize.STANDARD,
     val waveformDensity: ModernWaveformDensity = ModernWaveformDensity.BALANCED,
-    val colorMode: ModernSeekbarColorMode = ModernSeekbarColorMode.WHITE
+    val colorMode: ModernSeekbarColorMode = ModernSeekbarColorMode.WHITE,
+    val durationDisplay: ModernDurationDisplay = ModernDurationDisplay.TOTAL,
+    val timingSize: ModernTimingSize = ModernTimingSize.STANDARD,
+    val timingPlacement: ModernTimingPlacement = ModernTimingPlacement.BELOW
 )
 
 data class ModernBackgroundAppearance(
@@ -346,7 +358,13 @@ enum class ModernControlStyle(val storageValue: String, val displayName: String)
     MINIMAL("minimal", "Minimal"),
     GLASS("glass", "Glass"),
     TONAL("tonal", "Tonal"),
-    OUTLINE("outline", "Outline");
+    OUTLINE("outline", "Outline"),
+    KEYCAPS("keycaps", "Keycaps"),
+    CAPSULE("capsule", "Capsule");
+
+    internal val hasAdditionalSurface: Boolean get() = this == KEYCAPS || this == CAPSULE
+
+    internal val legacyProjection: ModernControlStyle get() = if (hasAdditionalSurface) TONAL else this
 
     companion object {
         fun fromStorageValue(storageValue: String?): ModernControlStyle =
@@ -385,7 +403,9 @@ enum class ModernControlAccent(val storageValue: String, val displayName: String
 data class ModernControlAppearance(
     val style: ModernControlStyle = ModernControlStyle.GLASS,
     val size: ModernControlSize = ModernControlSize.STANDARD,
-    val accent: ModernControlAccent = ModernControlAccent.WHITE
+    val accent: ModernControlAccent = ModernControlAccent.WHITE,
+    val emphasis: ModernPlayPauseEmphasis = ModernPlayPauseEmphasis.STANDARD,
+    val distribution: ModernControlDistribution = ModernControlDistribution.STANDARD
 )
 
 enum class ModernLayoutDensity(

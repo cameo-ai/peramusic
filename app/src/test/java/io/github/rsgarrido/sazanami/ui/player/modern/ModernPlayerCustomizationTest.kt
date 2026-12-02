@@ -112,6 +112,17 @@ class ModernPlayerCustomizationTest {
                 storageValue = "wave_line",
                 displayName = "Wave Line",
                 description = "A smooth line that follows the track's waveform."
+            ),
+            SeekbarStyleExpectation(
+                ModernSeekbarStyle.STEPPED_RAIL, "stepped_rail", "Stepped Rail",
+                "A continuous rail with alternating tall and short steps."
+            ),
+            SeekbarStyleExpectation(
+                ModernSeekbarStyle.DOT_TRAIL, "dot_trail", "Dot Trail", "A trail of dots that fills continuously."
+            ),
+            SeekbarStyleExpectation(
+                ModernSeekbarStyle.WAVEFORM_HORIZON, "waveform_horizon", "Waveform Horizon",
+                "A smooth waveform rising from a flat baseline."
             )
         )
 
@@ -122,20 +133,20 @@ class ModernPlayerCustomizationTest {
             assertEquals(item.description, item.style.description)
         }
         assertTrue(
-            ModernSeekbarStyle.values().count { style -> style.usesWaveformData } == 5
+            ModernSeekbarStyle.values().count { style -> style.usesWaveformData } == 6
         )
         assertTrue(
             listOf(
                 ModernSeekbarStyle.CLASSIC_BAR,
                 ModernSeekbarStyle.SLIM_LINE,
                 ModernSeekbarStyle.THICK_CAPSULE,
-                ModernSeekbarStyle.SEGMENTED
+                ModernSeekbarStyle.SEGMENTED, ModernSeekbarStyle.STEPPED_RAIL, ModernSeekbarStyle.DOT_TRAIL
             ).none { style -> style.usesWaveformData }
         )
         assertEquals(
             setOf(
                 ModernSeekbarStyle.CONTINUOUS_WAVEFORM,
-                ModernSeekbarStyle.WAVE_LINE
+                ModernSeekbarStyle.WAVE_LINE, ModernSeekbarStyle.WAVEFORM_HORIZON
             ),
             ModernSeekbarStyle.entries.filter { style -> style.usesContinuousPath }.toSet()
         )

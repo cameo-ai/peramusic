@@ -43,6 +43,11 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBlurStrength
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAccent
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlDistribution
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernDurationDisplay
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayPauseEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTimingPlacement
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTimingSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
@@ -121,6 +126,18 @@ internal fun DefaultPlayerSeekbarControls(
             }
         }
     )
+    ChoiceGroup(
+        "duration_display", stringResource(R.string.modern_duration_display), ModernDurationDisplay.entries,
+        appearance.seekbar.durationDisplay, { stringResource(it.labelRes) }
+    ) { mode -> onAppearanceEdited { it.copy(seekbar = it.seekbar.copy(durationDisplay = mode)) } }
+    ChoiceGroup(
+        "timing_size", stringResource(R.string.modern_timing_size), ModernTimingSize.entries,
+        appearance.seekbar.timingSize, { stringResource(it.labelRes) }
+    ) { size -> onAppearanceEdited { it.copy(seekbar = it.seekbar.copy(timingSize = size)) } }
+    ChoiceGroup(
+        "timing_placement", stringResource(R.string.modern_timing_placement), ModernTimingPlacement.entries,
+        appearance.seekbar.timingPlacement, { stringResource(it.labelRes) }
+    ) { placement -> onAppearanceEdited { it.copy(seekbar = it.seekbar.copy(timingPlacement = placement)) } }
 }
 
 @Composable
@@ -308,6 +325,14 @@ internal fun DefaultPlayerPlaybackControls(
             current.copy(controls = current.controls.copy(accent = value))
         }
     }
+    ChoiceGroup(
+        "play_pause_emphasis", stringResource(R.string.modern_play_pause_emphasis), ModernPlayPauseEmphasis.entries,
+        appearance.controls.emphasis, { stringResource(it.labelRes) }
+    ) { emphasis -> onAppearanceEdited { it.copy(controls = it.controls.copy(emphasis = emphasis)) } }
+    ChoiceGroup(
+        "control_distribution", stringResource(R.string.modern_control_distribution), ModernControlDistribution.entries,
+        appearance.controls.distribution, { stringResource(it.labelRes) }
+    ) { distribution -> onAppearanceEdited { it.copy(controls = it.controls.copy(distribution = distribution)) } }
 }
 
 @Composable

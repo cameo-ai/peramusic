@@ -5,19 +5,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -39,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
 import io.github.rsgarrido.sazanami.player.waveform.WaveformData
 import io.github.rsgarrido.sazanami.player.waveform.mapWaveformAmplitudes
-import io.github.rsgarrido.sazanami.ui.formatDuration
 import kotlin.math.max
 
 @Composable
@@ -93,7 +88,11 @@ internal fun ModernPlayerSeekBarContent(
         duration = duration
     )
 
+    val timing: @Composable () -> Unit = {
+        ModernTimingLabels(values, appearance, style.timeColor, showElapsedTime, showTotalTime)
+    }
     Column(modifier = modifier.fillMaxWidth()) {
+    if (appearance.timingPlacement == ModernTimingPlacement.ABOVE) timing()
     val seekbarStyle = appearance.style
     val activeColorTarget = style.readableGradientAccent(when (appearance.colorMode) {
         ModernSeekbarColorMode.WHITE -> style.contentColor
@@ -298,28 +297,27 @@ internal fun ModernPlayerSeekBarContent(
                 )
             }
         }
-    }
-
-    if (showElapsedTime || showTotalTime) Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = when {
-            showElapsedTime && showTotalTime -> Arrangement.SpaceBetween
-            showElapsedTime -> Arrangement.Start
-            else -> Arrangement.End
+        ModernSeekbarStyle.STEPPED_RAIL, ModernSeekbarStyle.DOT_TRAIL, ModernSeekbarStyle.WAVEFORM_HORIZON -> {
+            val samples = if (seekbarStyle.usesWaveformData) {
+                val fallback = remember(waveformSeed, appearance.waveformDensity) {
+                    generateContinuousWaveformSamples(waveformSeed, appearance.waveformDensity.barCount)
+                }
+                rememberAnimatedWaveformBars(fallback, waveformData)
+            } else emptyList()
+            VisualSeekbar(
+                safePosition = values.sliderPosition,
+                safeDuration = values.sliderDuration,
+                inputFactory = inputFactory,
+                thumbSize = 1.dp,
+                thumbColor = Color.Transparent
+            ) { sliderProgress ->
+                ModernAdditionalProgressTrack(seekbarStyle, sliderProgress, activeColorTarget,
+                    style.inactiveTrackColor, appearance.waveformSize, samples)
+            }
         }
-    ) {
-        if (showElapsedTime) Text(
-            text = formatDuration(values.displayPosition),
-            style = MaterialTheme.typography.bodySmall,
-            color = style.timeColor
-        )
-
-        if (showTotalTime) Text(
-            text = formatDuration(values.displayDuration),
-            style = MaterialTheme.typography.bodySmall,
-            color = style.timeColor
-        )
     }
+
+    if (appearance.timingPlacement == ModernTimingPlacement.BELOW) timing()
 }
 }
 
@@ -354,11 +352,18 @@ internal data class ModernSeekbarVerticalLayout(
 internal fun resolveModernSeekbarVerticalLayout(
     trackHeightPx: Float,
     timingHeightPx: Float,
-    spacingPx: Float = 0f
+    spacingPx: Float = 0f,
+    placement: ModernTimingPlacement = ModernTimingPlacement.BELOW
 ): ModernSeekbarVerticalLayout {
     val safeTrackHeight = trackHeightPx.coerceAtLeast(0f)
     val safeTimingHeight = timingHeightPx.coerceAtLeast(0f)
-    val safeSpacing = spacingPx.coerceAtLeast(0f)
+    val safeSpacing = if (safeTimingHeight > 0f) spacingPx.coerceAtLeast(0f) else 0f
+    if (placement == ModernTimingPlacement.ABOVE) return ModernSeekbarVerticalLayout(
+        trackTop = safeTimingHeight + safeSpacing,
+        trackBottom = safeTimingHeight + safeSpacing + safeTrackHeight,
+        timingTop = 0f,
+        timingBottom = safeTimingHeight
+    )
     return ModernSeekbarVerticalLayout(
         trackTop = 0f,
         trackBottom = safeTrackHeight,
@@ -397,7 +402,7 @@ private fun rememberAnimatedWaveformBars(
 }
 
 @Composable
-private fun rememberAnimatedModernSeekbarColor(
+internal fun rememberAnimatedModernSeekbarColor(
     targetColor: Color,
     label: String
 ): State<Color> = animateColorAsState(

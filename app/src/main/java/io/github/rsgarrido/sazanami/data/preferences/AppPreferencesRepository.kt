@@ -849,7 +849,7 @@ internal fun decodeAppPreferences(preferences: Preferences): AppPreferencesState
 private fun decodeMyPlayerAppearance(preferences: Preferences): ModernPlayerAppearance =
     ModernPlayerAppearance(
         seekbar = ModernSeekbarAppearance(
-            style = ModernSeekbarStyle.fromStorageValue(preferences[Keys.modernSeekbarStyle]),
+            style = ModernSeekbarStyle.fromStorageValue(preferences[Keys.modernSeekbarStyle]).legacyProjection,
             waveformSize = ModernWaveformSize.fromStorageValue(preferences[Keys.modernWaveformSize]),
             waveformDensity = ModernWaveformDensity.fromStorageValue(
                 preferences[Keys.modernWaveformDensity]
@@ -873,7 +873,7 @@ private fun decodeMyPlayerAppearance(preferences: Preferences): ModernPlayerAppe
             shadow = ModernArtworkShadow.fromStorageValue(preferences[Keys.modernArtworkShadow])
         ),
         controls = ModernControlAppearance(
-            style = ModernControlStyle.fromStorageValue(preferences[Keys.modernControlStyle]),
+            style = ModernControlStyle.fromStorageValue(preferences[Keys.modernControlStyle]).legacyProjection,
             size = ModernControlSize.fromStorageValue(preferences[Keys.modernControlSize]),
             accent = ModernControlAccent.fromStorageValue(preferences[Keys.modernControlAccent])
         ),
@@ -912,7 +912,7 @@ internal fun MutablePreferences.writeModernLandscapeLayout(layout: ModernLandsca
 internal fun MutablePreferences.writeModernPlayerAppearance(
     appearance: ModernPlayerAppearance
 ) {
-    this[Keys.modernSeekbarStyle] = appearance.seekbar.style.storageValue
+    this[Keys.modernSeekbarStyle] = appearance.seekbar.style.legacyProjection.storageValue
     this[Keys.modernWaveformSize] = appearance.seekbar.waveformSize.storageValue
     this[Keys.modernWaveformDensity] = appearance.seekbar.waveformDensity.storageValue
     this[Keys.modernSeekbarColorMode] = appearance.seekbar.colorMode.storageValue
@@ -926,7 +926,7 @@ internal fun MutablePreferences.writeModernPlayerAppearance(
     this[Keys.modernArtworkSize] = appearance.artwork.size.storageValue
     this[Keys.modernArtworkFit] = appearance.artwork.fit.storageValue
     this[Keys.modernArtworkShadow] = appearance.artwork.shadow.storageValue
-    this[Keys.modernControlStyle] = appearance.controls.style.storageValue
+    this[Keys.modernControlStyle] = appearance.controls.style.legacyProjection.storageValue
     this[Keys.modernControlSize] = appearance.controls.size.storageValue
     this[Keys.modernControlAccent] = appearance.controls.accent.storageValue
     this[Keys.modernLayoutDensity] = appearance.layout.density.storageValue

@@ -19,6 +19,11 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBlurStrength
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAccent
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlDistribution
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernDurationDisplay
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayPauseEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTimingPlacement
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTimingSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernCustomGradientAppearance
@@ -209,6 +214,26 @@ class DefaultPlayerPresetCodecTest {
             val result = readOnly(catalogJson(presetRecord(fields)))
             assertEquals(fields, DefaultPlayerPresetStorage.Reason.LOSSY_RECOVERY, result.reason)
         }
+    }
+
+    @Test fun transportFieldsAndStylesRoundTripWithCompatibleDefaultsAndUnknownValueProtection() {
+        fun check(field: String, values: List<String>, fallback: String, read: (ModernPlayerAppearance) -> String) {
+            assertEquals(fallback, read(writable(catalogJson(presetRecord("{}"))).catalog.state.selectedPreset.configuration.appearance))
+            for (value in values) {
+                val catalog = writable(catalogJson(presetRecord("""{"$field":"$value"}"""))).catalog
+                assertEquals(value, read(catalog.state.selectedPreset.configuration.appearance))
+                assertEquals(catalog, writable(DefaultPlayerPresetCodec.encode(catalog).toString()).catalog)
+            }
+            val future = readOnly(catalogJson(presetRecord("""{"$field":"unsupported_future_value"}""")))
+            assertEquals(field, DefaultPlayerPresetStorage.Reason.LOSSY_RECOVERY, future.reason)
+        }
+        check("playPauseEmphasis", ModernPlayPauseEmphasis.entries.map { it.storageValue }, "standard") { it.controls.emphasis.storageValue }
+        check("controlDistribution", ModernControlDistribution.entries.map { it.storageValue }, "standard") { it.controls.distribution.storageValue }
+        check("durationDisplay", ModernDurationDisplay.entries.map { it.storageValue }, "total") { it.seekbar.durationDisplay.storageValue }
+        check("timingSize", ModernTimingSize.entries.map { it.storageValue }, "standard") { it.seekbar.timingSize.storageValue }
+        check("timingPlacement", ModernTimingPlacement.entries.map { it.storageValue }, "below") { it.seekbar.timingPlacement.storageValue }
+        check("seekbarStyle", listOf("stepped_rail", "dot_trail", "waveform_horizon"), "waveform_preview") { it.seekbar.style.storageValue }
+        check("controlStyle", listOf("keycaps", "capsule"), "glass") { it.controls.style.storageValue }
     }
 
     @Test fun lossyRecoveryRetainsAnInterpretationButRejectsCanonicalRewrite() {

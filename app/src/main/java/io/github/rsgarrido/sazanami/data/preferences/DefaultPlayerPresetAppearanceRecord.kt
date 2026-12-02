@@ -30,6 +30,11 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataSpacing
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlDistribution
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernDurationDisplay
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayPauseEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTimingPlacement
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTimingSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarColorMode
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernSecondaryMetadataEmphasis
@@ -71,12 +76,19 @@ internal data class PresetAppearanceRecord(
     val artworkBorderColorArgb: Long? = null,
     val gradientStartColorArgb: Long? = null,
     val gradientEndColorArgb: Long? = null,
-    val gradientDirection: String? = null
+    val gradientDirection: String? = null,
+    val playPauseEmphasis: String? = null,
+    val controlDistribution: String? = null,
+    val durationDisplay: String? = null,
+    val timingSize: String? = null,
+    val timingPlacement: String? = null
 ) {
     fun toAppearance() = ModernPlayerAppearance(
         seekbar = ModernSeekbarAppearance(
             ModernSeekbarStyle.fromStorageValue(seekbarStyle), ModernWaveformSize.fromStorageValue(waveformSize),
-            ModernWaveformDensity.fromStorageValue(waveformDensity), ModernSeekbarColorMode.fromStorageValue(seekbarColorMode)
+            ModernWaveformDensity.fromStorageValue(waveformDensity), ModernSeekbarColorMode.fromStorageValue(seekbarColorMode),
+            ModernDurationDisplay.fromStorageValue(durationDisplay), ModernTimingSize.fromStorageValue(timingSize),
+            ModernTimingPlacement.fromStorageValue(timingPlacement)
         ),
         background = ModernBackgroundAppearance(
             ModernBackgroundStyle.fromStorageValue(backgroundStyle), ModernBlurStrength.fromStorageValue(blurStrength),
@@ -97,7 +109,9 @@ internal data class PresetAppearanceRecord(
         ),
         controls = ModernControlAppearance(
             ModernControlStyle.fromStorageValue(controlStyle), ModernControlSize.fromStorageValue(controlSize),
-            ModernControlAccent.fromStorageValue(controlAccent)
+            ModernControlAccent.fromStorageValue(controlAccent),
+            ModernPlayPauseEmphasis.fromStorageValue(playPauseEmphasis),
+            ModernControlDistribution.fromStorageValue(controlDistribution)
         ),
         layout = ModernLayoutAppearance(
             ModernLayoutDensity.fromStorageValue(layoutDensity),
@@ -144,7 +158,12 @@ internal data class PresetAppearanceRecord(
             artworkBorderColorArgb = appearance.artwork.borderColorArgb,
             gradientStartColorArgb = appearance.background.gradient.startColorArgb,
             gradientEndColorArgb = appearance.background.gradient.endColorArgb,
-            gradientDirection = appearance.background.gradient.direction.storageValue
+            gradientDirection = appearance.background.gradient.direction.storageValue,
+            playPauseEmphasis = appearance.controls.emphasis.storageValue,
+            controlDistribution = appearance.controls.distribution.storageValue,
+            durationDisplay = appearance.seekbar.durationDisplay.storageValue,
+            timingSize = appearance.seekbar.timingSize.storageValue,
+            timingPlacement = appearance.seekbar.timingPlacement.storageValue
         )
     }
 }

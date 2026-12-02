@@ -101,6 +101,11 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBlurStrength
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlAccent
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlDistribution
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernDurationDisplay
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayPauseEmphasis
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTimingPlacement
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernTimingSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
@@ -778,6 +783,66 @@ class DefaultPlayerEditorTest {
             .assertIsDisplayed().captureToImage().toPixelMap()
         // Between the status indicators, above the player content and its artwork shadow.
         assertEquals(Color.White.toArgb(), pixels[pixels.width / 2, bandCenterY].toArgb())
+        assertTrue(submissions.isEmpty())
+    }
+
+    @Test fun transportChoicesUpdateTheSharedPreviewAndRetainHiddenTimingIntent() {
+        viewport.value = DpSize(1200.dp, 720.dp)
+        mount()
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.WideWaveform)
+        selectCategory(DefaultPlayerEditorCategory.Visibility)
+        visibility(DefaultPlayerElement.TOTAL_TIME).performScrollTo().assertIsOff().performClick().assertIsOn()
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        openAppearanceGroup("playback")
+        selectAppearance("controls_style", ModernControlStyle.KEYCAPS)
+        selectAppearance("controls_style", ModernControlStyle.CAPSULE)
+        selectAppearance("play_pause_emphasis", ModernPlayPauseEmphasis.PROMINENT)
+        selectAppearance("control_distribution", ModernControlDistribution.COMPACT)
+        openAppearanceGroup("seekbar")
+        for (style in listOf(ModernSeekbarStyle.STEPPED_RAIL, ModernSeekbarStyle.DOT_TRAIL)) {
+            selectAppearance("seekbar_style", style)
+            appearanceChoice("waveform_size", ModernWaveformSize.TALL).assertDoesNotExist()
+        }
+        selectAppearance("seekbar_style", ModernSeekbarStyle.WAVEFORM_HORIZON)
+        selectAppearance("waveform_size", ModernWaveformSize.TALL)
+        selectAppearance("seekbar_style", ModernSeekbarStyle.DOT_TRAIL)
+        selectAppearance("seekbar_style", ModernSeekbarStyle.WAVEFORM_HORIZON)
+        appearanceChoice("waveform_size", ModernWaveformSize.TALL).performScrollTo().assertIsSelected()
+        selectAppearance("duration_display", ModernDurationDisplay.REMAINING)
+        selectAppearance("timing_size", ModernTimingSize.LARGE)
+        selectAppearance("timing_placement", ModernTimingPlacement.ABOVE)
+
+        compose.onNodeWithContentDescription(text(R.string.default_player_editor_sample_pause)).performClick()
+        compose.onNodeWithTag("default_player_editor_sample_seek")
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(96_000f)) }
+        val progress = compose.onNodeWithTag("default_player_preview_progress", useUnmergedTree = true)
+        val remaining = compose.onNodeWithText("−1:58", useUnmergedTree = true).assertIsDisplayed()
+        val elapsed = compose.onNodeWithText("1:36", useUnmergedTree = true)
+        assertEquals(14.4f, remaining.textLayout().layoutInput.style.fontSize.value, .01f)
+        val withLabels = progress.fetchSemanticsNode().boundsInRoot
+        assertTrue(remaining.fetchSemanticsNode().boundsInRoot.bottom < withLabels.center.y)
+        selectAppearance("timing_placement", ModernTimingPlacement.BELOW)
+        assertTrue(remaining.fetchSemanticsNode().boundsInRoot.top > progress.fetchSemanticsNode().boundsInRoot.center.y)
+        selectCategory(DefaultPlayerEditorCategory.Visibility)
+        visibility(DefaultPlayerElement.TOTAL_TIME).performScrollTo().performClick().assertIsOff()
+        remaining.assertDoesNotExist()
+        elapsed.assertIsDisplayed()
+        visibility(DefaultPlayerElement.ELAPSED_TIME).performScrollTo().performClick().assertIsOff()
+        elapsed.assertDoesNotExist()
+        assertTrue(progress.fetchSemanticsNode().boundsInRoot.height < withLabels.height)
+        recreateEditor()
+        val draft = compose.runOnIdle { requireNotNull(session.draft) }
+        assertEquals(ModernDurationDisplay.REMAINING, draft.working.appearance.seekbar.durationDisplay)
+        assertEquals(ModernTimingSize.LARGE, draft.working.appearance.seekbar.timingSize)
+        assertEquals(ModernTimingPlacement.BELOW, draft.working.appearance.seekbar.timingPlacement)
+        assertEquals(ModernControlStyle.CAPSULE, draft.working.appearance.controls.style)
+        assertEquals(ModernPlayPauseEmphasis.PROMINENT, draft.working.appearance.controls.emphasis)
+        assertEquals(ModernControlDistribution.COMPACT, draft.working.appearance.controls.distribution)
+        val appearance = draft.working.appearance
+        assertEquals(appearance, draft.resetLayout().working.appearance)
+        assertEquals(appearance.seekbar, draft.resetVisibility().working.appearance.seekbar)
+        assertEquals(ModernPlayerAppearance.Default.seekbar, draft.resetAppearance().working.appearance.seekbar)
+        assertEquals(ModernPlayerAppearance.Default.controls, draft.resetAppearance().working.appearance.controls)
         assertTrue(submissions.isEmpty())
     }
 

@@ -100,4 +100,26 @@
     <string name="modern_option_gradient_horizontal">Horizontal</string>
     <string name="modern_option_gradient_down_right">Diagonal hacia abajo y a la derecha</string>
     <string name="modern_option_gradient_down_left">Diagonal hacia abajo y a la izquierda</string>
+    <string name="modern_option_seekbar_style_stepped_rail">Pista escalonada</string>
+    <string name="modern_option_seekbar_style_dot_trail">Rastro de puntos</string>
+    <string name="modern_option_seekbar_style_waveform_horizon">Horizonte de onda</string>
+    <string name="modern_option_control_style_keycaps">Teclas</string>
+    <string name="modern_option_control_style_capsule">Cápsula</string>
+    <string name="modern_play_pause_emphasis">Énfasis de reproducir/pausar</string>
+    <string name="modern_option_emphasis_uniform">Uniforme</string>
+    <string name="modern_option_emphasis_prominent">Destacado</string>
+    <string name="modern_control_distribution">Distribución de controles</string>
+    <string name="modern_option_distribution_spread">Amplia</string>
+    <string name="modern_option_transport_compact">Compacta</string>
+    <string name="modern_option_timing_compact">Compacto</string>
+    <string name="modern_option_transport_standard">Estándar</string>
+    <string name="modern_option_transport_large">Grande</string>
+    <string name="modern_duration_display">Visualización de duración</string>
+    <string name="modern_option_duration_total">Duración total</string>
+    <string name="modern_option_duration_remaining">Tiempo restante</string>
+    <string name="modern_timing_size">Tamaño de las etiquetas de tiempo</string>
+    <string name="modern_timing_placement">Posición de las etiquetas de tiempo</string>
+    <string name="modern_option_timing_above">Encima de la barra de progreso</string>
+    <string name="modern_option_timing_below">Debajo de la barra de progreso</string>
+    <string name="modern_remaining_time_description">Tiempo restante %1$s</string>
 </resources>

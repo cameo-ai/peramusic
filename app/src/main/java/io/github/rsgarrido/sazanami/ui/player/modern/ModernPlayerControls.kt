@@ -8,10 +8,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -27,14 +30,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.player.RepeatMode
+import kotlin.math.roundToInt
 
 @Composable
 internal fun ModernPlayerControls(
@@ -53,7 +65,6 @@ internal fun ModernPlayerControls(
     primaryControlModifier: Modifier = Modifier,
     expandedControlsAlpha: Float = 1f,
     controlsEnabled: Boolean = true,
-    controlScale: Float = 1f,
     showPrimaryControl: Boolean = true
 ) {
     // Only the live adapter reads optimistic playback intent. The visuals receive an explicit value.
@@ -73,7 +84,6 @@ internal fun ModernPlayerControls(
         primaryControlModifier = primaryControlModifier,
         expandedControlsAlpha = expandedControlsAlpha,
         controlsEnabled = controlsEnabled,
-        controlScale = controlScale,
         showPrimaryControl = showPrimaryControl
     )
 }
@@ -96,10 +106,8 @@ internal fun ModernPlayerControlsContent(
     primaryControlModifier: Modifier = Modifier,
     expandedControlsAlpha: Float = 1f,
     controlsEnabled: Boolean = true,
-    controlScale: Float = 1f,
     showPrimaryControl: Boolean = true
 ) {
-    val safeControlScale = controlScale.coerceIn(0.01f, 1f)
     val accentColor by animateColorAsState(
         targetValue = resolveModernControlAccentColor(
             appearance = appearance,
@@ -109,104 +117,125 @@ internal fun ModernPlayerControlsContent(
         animationSpec = tween(ModernPlayerDefaults.BackgroundTransitionDurationMillis),
         label = "modernControlAccent"
     )
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        ModernPlayerModeIconButton(
-            onClick = { if (controlsEnabled) onShuffleClick() },
-            modifier = Modifier.graphicsLayer { alpha = expandedControlsAlpha },
-            style = style,
-            appearance = appearance,
-            accentColor = accentColor,
-            controlScale = safeControlScale
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Shuffle,
-                contentDescription = stringResource(if (isShuffleEnabled) R.string.player_shuffle_on else R.string.player_shuffle_off),
-                tint = if (isShuffleEnabled) {
-                    accentColor
-                } else {
-                    style.inactiveControlColor
-                }
-            )
-        }
-
-        ModernPlayerNavigationIconButton(
-            onClick = { if (controlsEnabled) onPreviousClick() },
-            modifier = Modifier.graphicsLayer { alpha = expandedControlsAlpha },
-            appearance = appearance,
-            accentColor = accentColor,
-            style = style,
-            controlScale = safeControlScale
-        ) {
-            Icon(
-                imageVector = Icons.Filled.SkipPrevious,
-                contentDescription = stringResource(R.string.player_previous_song),
-                tint = style.contentColor,
-                modifier = Modifier.size(
-                    (appearance.size.navigationIconSizeDp * safeControlScale).dp
+    BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val layout = resolveModernControlRowLayout(appearance, maxWidth.value)
+        val rowSurface = if (appearance.style == ModernControlStyle.CAPSULE) Modifier.drawBehind {
+            val alpha = expandedControlsAlpha.coerceIn(0f, 1f)
+            if (alpha == 0f) return@drawBehind
+            val radius = size.height / 2f
+            val stroke = 1.dp.toPx()
+            drawRoundRect(style.inactiveControlColor.copy(alpha = .13f * alpha), cornerRadius = CornerRadius(radius))
+            if (size.width > stroke && size.height > stroke) {
+                drawRoundRect(
+                    color = style.inactiveControlColor.copy(alpha = .25f * alpha),
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    cornerRadius = CornerRadius(radius - stroke / 2f),
+                    style = Stroke(stroke)
                 )
-            )
-        }
-
-        if (!showPrimaryControl) {
-            // Keep measurement geometry for the floating owner without its duplicate hit target.
-            Box(primaryControlModifier.size((appearance.size.primarySizeDp * safeControlScale).dp))
-        } else ModernPlayerPlayPauseButton(
-            isPlaying = isPlaying,
-            onClick = { if (controlsEnabled) onPlayPauseClick() },
-            style = style,
-            appearance = appearance,
-            accentColor = accentColor,
-            controlScale = safeControlScale,
-            modifier = primaryControlModifier
-        )
-
-        ModernPlayerNavigationIconButton(
-            onClick = { if (controlsEnabled) onNextClick() },
-            modifier = Modifier.graphicsLayer { alpha = expandedControlsAlpha },
-            appearance = appearance,
-            accentColor = accentColor,
-            style = style,
-            controlScale = safeControlScale
+            }
+        } else Modifier
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (appearance.distribution == ModernControlDistribution.SPREAD) {
+                SpreadControlArrangement
+            } else Arrangement.SpaceBetween,
+            modifier = Modifier.width(layout.rowWidthDp.dp).then(rowSurface)
         ) {
-            Icon(
-                imageVector = Icons.Filled.SkipNext,
-                contentDescription = stringResource(R.string.player_next_song),
-                tint = style.contentColor,
-                modifier = Modifier.size(
-                    (appearance.size.navigationIconSizeDp * safeControlScale).dp
+            ModernPlayerModeIconButton(
+                onClick = { if (controlsEnabled) onShuffleClick() },
+                modifier = Modifier.graphicsLayer { alpha = expandedControlsAlpha },
+                style = style,
+                appearance = appearance,
+                accentColor = accentColor,
+                controlSizeDp = layout.secondarySizeDp
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Shuffle,
+                    contentDescription = stringResource(if (isShuffleEnabled) R.string.player_shuffle_on else R.string.player_shuffle_off),
+                    tint = if (isShuffleEnabled) {
+                        accentColor
+                    } else {
+                        style.inactiveControlColor
+                    }
                 )
-            )
-        }
+            }
 
-        ModernPlayerModeIconButton(
-            onClick = { if (controlsEnabled) onRepeatClick() },
-            modifier = Modifier.graphicsLayer { alpha = expandedControlsAlpha },
-            style = style,
-            appearance = appearance,
-            accentColor = accentColor,
-            controlScale = safeControlScale
-        ) {
-            Icon(
-                imageVector = if (repeatMode == RepeatMode.ONE) {
-                    Icons.Filled.RepeatOne
-                } else {
-                    Icons.Filled.Repeat
-                },
-                contentDescription = when (repeatMode) {
-                    RepeatMode.OFF -> stringResource(R.string.player_repeat_off)
-                    RepeatMode.ALL -> stringResource(R.string.player_repeat_all)
-                    RepeatMode.ONE -> stringResource(R.string.player_repeat_one)
-                },
-                tint = if (repeatMode == RepeatMode.OFF) {
-                    style.inactiveControlColor
-                } else {
-                    accentColor
-                }
+            ModernPlayerNavigationIconButton(
+                onClick = { if (controlsEnabled) onPreviousClick() },
+                modifier = Modifier.graphicsLayer { alpha = expandedControlsAlpha },
+                appearance = appearance,
+                accentColor = accentColor,
+                style = style,
+                controlSizeDp = layout.secondarySizeDp
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SkipPrevious,
+                    contentDescription = stringResource(R.string.player_previous_song),
+                    tint = style.contentColor,
+                    modifier = Modifier.size(
+                        layout.navigationIconSizeDp.dp
+                    )
+                )
+            }
+
+            if (!showPrimaryControl) {
+                // Keep measurement geometry for the floating owner without its duplicate hit target.
+                Box(primaryControlModifier.size(layout.primarySizeDp.dp))
+            } else ModernPlayerPlayPauseButton(
+                isPlaying = isPlaying,
+                onClick = { if (controlsEnabled) onPlayPauseClick() },
+                style = style,
+                appearance = appearance,
+                accentColor = accentColor,
+                layout = layout,
+                modifier = primaryControlModifier
             )
+
+            ModernPlayerNavigationIconButton(
+                onClick = { if (controlsEnabled) onNextClick() },
+                modifier = Modifier.graphicsLayer { alpha = expandedControlsAlpha },
+                appearance = appearance,
+                accentColor = accentColor,
+                style = style,
+                controlSizeDp = layout.secondarySizeDp
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SkipNext,
+                    contentDescription = stringResource(R.string.player_next_song),
+                    tint = style.contentColor,
+                    modifier = Modifier.size(
+                        layout.navigationIconSizeDp.dp
+                    )
+                )
+            }
+
+            ModernPlayerModeIconButton(
+                onClick = { if (controlsEnabled) onRepeatClick() },
+                modifier = Modifier.graphicsLayer { alpha = expandedControlsAlpha },
+                style = style,
+                appearance = appearance,
+                accentColor = accentColor,
+                controlSizeDp = layout.secondarySizeDp
+            ) {
+                Icon(
+                    imageVector = if (repeatMode == RepeatMode.ONE) {
+                        Icons.Filled.RepeatOne
+                    } else {
+                        Icons.Filled.Repeat
+                    },
+                    contentDescription = when (repeatMode) {
+                        RepeatMode.OFF -> stringResource(R.string.player_repeat_off)
+                        RepeatMode.ALL -> stringResource(R.string.player_repeat_all)
+                        RepeatMode.ONE -> stringResource(R.string.player_repeat_one)
+                    },
+                    tint = if (repeatMode == RepeatMode.OFF) {
+                        style.inactiveControlColor
+                    } else {
+                        accentColor
+                    }
+                )
+            }
         }
     }
 }
@@ -218,7 +247,7 @@ private fun ModernPlayerPlayPauseButton(
     style: ModernPlayerStyle,
     appearance: ModernControlAppearance,
     accentColor: Color,
-    controlScale: Float,
+    layout: ModernControlRowLayout,
     modifier: Modifier = Modifier,
 ) {
     val containerModifier = when (appearance.style) {
@@ -252,17 +281,14 @@ private fun ModernPlayerPlayPauseButton(
         ModernControlStyle.OUTLINE -> Modifier
             .clip(style.primaryControlShape)
             .border(1.5.dp, accentColor.copy(alpha = 0.9f), style.primaryControlShape)
+        ModernControlStyle.KEYCAPS, ModernControlStyle.CAPSULE ->
+            modernAdditionalPrimaryControlSurface(appearance.style, style, accentColor, 1f)
     }
-    val iconColor = when (appearance.style) {
-        ModernControlStyle.TONAL -> style.contrastingControlIcon(accentColor)
-        ModernControlStyle.MINIMAL,
-        ModernControlStyle.GLASS,
-        ModernControlStyle.OUTLINE -> accentColor
-    }
+    val iconColor = appearance.style.primaryIconColor(style, accentColor)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size((appearance.size.primarySizeDp * controlScale).dp)
+            .size(layout.primarySizeDp.dp)
             .then(containerModifier)
     ) {
         IconButton(
@@ -278,7 +304,7 @@ private fun ModernPlayerPlayPauseButton(
                 contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
                 tint = iconColor,
                 modifier = Modifier.size(
-                    (appearance.size.primarySizeDp * 0.61f * controlScale).dp
+                    layout.primaryIconSizeDp.dp
                 )
             )
         }
@@ -291,13 +317,13 @@ private fun ModernPlayerModeIconButton(
     style: ModernPlayerStyle,
     appearance: ModernControlAppearance,
     accentColor: Color,
-    controlScale: Float,
+    controlSizeDp: Float,
     modifier: Modifier = Modifier,
     icon: @Composable () -> Unit
 ) {
     Box(
         modifier = modifier
-            .size((appearance.size.modeContainerSizeDp * controlScale).dp)
+            .size(controlSizeDp.dp)
             .then(modernSecondaryControlContainer(appearance, accentColor, style)),
         contentAlignment = Alignment.Center
     ) {
@@ -313,13 +339,13 @@ private fun ModernPlayerNavigationIconButton(
     appearance: ModernControlAppearance,
     accentColor: Color,
     style: ModernPlayerStyle,
-    controlScale: Float,
+    controlSizeDp: Float,
     modifier: Modifier = Modifier,
     icon: @Composable () -> Unit
 ) {
     Box(
         modifier = modifier
-            .size((appearance.size.modeContainerSizeDp * controlScale).dp)
+            .size(controlSizeDp.dp)
             .then(modernSecondaryControlContainer(appearance, accentColor, style)),
         contentAlignment = Alignment.Center
     ) {
@@ -342,7 +368,39 @@ private fun modernSecondaryControlContainer(
     ModernControlStyle.OUTLINE -> Modifier
         .clip(style.modeControlShape)
         .border(1.dp, accentColor.copy(alpha = 0.58f), style.modeControlShape)
+    ModernControlStyle.KEYCAPS -> Modifier
+        .clip(modernKeycapShape)
+        .background(style.contentColor.copy(alpha = .12f))
+    ModernControlStyle.CAPSULE -> Modifier.clip(style.modeControlShape)
 }
+
+private val modernKeycapShape = RoundedCornerShape(percent = 26)
+
+internal fun modernAdditionalPrimaryControlSurface(
+    controlStyle: ModernControlStyle,
+    style: ModernPlayerStyle,
+    accent: Color,
+    opacity: Float,
+    shape: Shape = if (controlStyle == ModernControlStyle.KEYCAPS) modernKeycapShape else style.primaryControlShape
+): Modifier {
+    if (opacity <= 0f) return Modifier
+    val fill = if (controlStyle == ModernControlStyle.KEYCAPS) .22f else 1f
+    return Modifier.clip(shape).background(accent.copy(alpha = fill * opacity))
+}
+
+internal fun modernPrimaryControlMorphShape(style: ModernControlStyle, progress: Float): Shape =
+    RoundedCornerShape(percent = if (style == ModernControlStyle.KEYCAPS) (50f - 24f * progress).toInt() else 50)
+
+internal fun ModernControlStyle.primaryIconColor(style: ModernPlayerStyle, accent: Color): Color = when (this) {
+    ModernControlStyle.TONAL, ModernControlStyle.CAPSULE -> style.contrastingControlIcon(accent)
+    ModernControlStyle.KEYCAPS -> style.contentColor
+    else -> accent
+}
+
+internal fun ModernControlAppearance.primaryIconSizeDp(primarySizeDp: Float): Float =
+    if (emphasis == ModernPlayPauseEmphasis.UNIFORM) {
+        size.navigationIconSizeDp * primarySizeDp / size.modeContainerSizeDp
+    } else primarySizeDp * .61f
 
 internal fun resolveModernControlAccentColor(
     appearance: ModernControlAppearance,
@@ -357,26 +415,78 @@ internal fun resolveModernControlAccentColor(
     )
 })
 
+/** Spread separates the central transport pair even when Standard already fills the pane. */
+internal object SpreadControlArrangement : Arrangement.Horizontal {
+    // Cumulative shares for the four gaps (3:5:5:3), in logical order.
+    private val gapShares = floatArrayOf(0f, 3f / 16f, .5f, 13f / 16f, 1f)
+
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, layoutDirection: LayoutDirection, outPositions: IntArray) {
+        val extra = (totalSize - sizes.sum()).coerceAtLeast(0)
+        var occupied = 0
+        for (index in sizes.indices) {
+            val start = occupied + (extra * gapShares[index]).roundToInt()
+            outPositions[index] = if (layoutDirection == LayoutDirection.Rtl) totalSize - start - sizes[index] else start
+            occupied += sizes[index]
+        }
+    }
+}
+
 internal data class ModernControlRowLayout(
     val scale: Float,
     val primarySizeDp: Float,
     val secondarySizeDp: Float,
-    val requiredWidthDp: Float
+    val requiredWidthDp: Float,
+    val rowWidthDp: Float,
+    val primaryIconSizeDp: Float,
+    val navigationIconSizeDp: Float
 )
+
+internal val ModernControlAppearance.preferredPrimarySizeDp: Float
+    get() = when (emphasis) {
+        ModernPlayPauseEmphasis.UNIFORM -> size.modeContainerSizeDp.toFloat()
+        ModernPlayPauseEmphasis.STANDARD -> size.primarySizeDp.toFloat()
+        ModernPlayPauseEmphasis.PROMINENT -> size.primarySizeDp * 1.20f
+    }
+
+internal val ModernControlAppearance.preferredControlWidthDp: Float
+    get() = preferredPrimarySizeDp + 4f * size.modeContainerSizeDp
+
+/** The player already caps tablet controls at the five Standard targets plus 96 dp. */
+internal fun ModernControlAppearance.horizontalRegionCapDp(): Float =
+    preferredControlWidthDp + if (distribution == ModernControlDistribution.SPREAD) 144f else 96f
 
 internal fun resolveModernControlRowLayout(
     size: ModernControlSize,
     availableWidthDp: Float
+): ModernControlRowLayout = resolveModernControlRowLayout(ModernControlAppearance(size = size), availableWidthDp)
+
+internal fun resolveModernControlRowLayout(
+    appearance: ModernControlAppearance,
+    availableWidthDp: Float
 ): ModernControlRowLayout {
-    val baseWidth = size.primarySizeDp + size.modeContainerSizeDp * 4f
+    val preferredPrimary = appearance.preferredPrimarySizeDp
+    val preferredSecondary = appearance.size.modeContainerSizeDp.toFloat()
+    val baseWidth = appearance.preferredControlWidthDp
     val safeWidth = availableWidthDp.coerceAtLeast(0f)
-    val scale = if (baseWidth <= 0f) 1f else (safeWidth / baseWidth).coerceIn(0f, 1f)
-    val primary = size.primarySizeDp * scale
-    val secondary = size.modeContainerSizeDp * scale
+    // Five 48 dp targets take priority over the selected paint size and gap.
+    val minimum = minOf(48f, safeWidth / 5f)
+    val excess = baseWidth - 5f * minimum
+    val scale = if (excess == 0f) 1f else ((safeWidth - 5f * minimum) / excess).coerceIn(0f, 1f)
+    val primary = minimum + (preferredPrimary - minimum) * scale
+    val secondary = minimum + (preferredSecondary - minimum) * scale
+    val rowWidth = when (appearance.distribution) {
+        ModernControlDistribution.COMPACT -> minOf(safeWidth, baseWidth + 8f)
+        ModernControlDistribution.STANDARD -> safeWidth
+        ModernControlDistribution.SPREAD -> minOf(safeWidth, baseWidth + 144f)
+    }
+    val navigationIcon = appearance.size.navigationIconSizeDp * (secondary / preferredSecondary)
     return ModernControlRowLayout(
         scale = scale,
         primarySizeDp = primary,
         secondarySizeDp = secondary,
-        requiredWidthDp = primary + secondary * 4f
+        requiredWidthDp = primary + secondary * 4f,
+        rowWidthDp = rowWidth,
+        primaryIconSizeDp = appearance.primaryIconSizeDp(primary),
+        navigationIconSizeDp = navigationIcon
     )
 }

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -411,7 +410,7 @@ private fun DefaultMorphPlayPause(
     artworkPalette: ModernArtworkPalette
 ) {
     val expandedSurfaceAlpha = morphProgressWindow(progress, 0.20f, 0.72f)
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = modernPrimaryControlMorphShape(appearance.style, progress)
     val accentColor by animateColorAsState(
         targetValue = resolveModernControlAccentColor(appearance, artworkPalette, style),
         animationSpec = tween(ModernPlayerDefaults.BackgroundTransitionDurationMillis),
@@ -458,6 +457,13 @@ private fun DefaultMorphPlayPause(
             color = accentColor.copy(alpha = 0.9f * expandedSurfaceAlpha),
             shape = shape
         )
+        ModernControlStyle.KEYCAPS, ModernControlStyle.CAPSULE ->
+            modernAdditionalPrimaryControlSurface(appearance.style, style, accentColor, expandedSurfaceAlpha, shape)
+    }
+    val legacyIcon = appearance.emphasis == ModernPlayPauseEmphasis.STANDARD &&
+        appearance.distribution == ModernControlDistribution.STANDARD && !appearance.style.hasAdditionalSurface
+    val destinationIconDp = if (legacyIcon) 50f else with(LocalDensity.current) {
+        appearance.primaryIconSizeDp(minOf(bounds.width, bounds.height).toDp().value)
     }
     Box(
         modifier = Modifier
@@ -474,14 +480,10 @@ private fun DefaultMorphPlayPause(
                 contentDescription = stringResource(if (playbackPlayPauseShowsPause(isPlaying)) R.string.player_pause else R.string.player_play),
                 tint = lerpColor(
                     MaterialTheme.colorScheme.onSurface,
-                    if (appearance.style == ModernControlStyle.TONAL) {
-                        style.contrastingControlIcon(accentColor)
-                    } else {
-                        accentColor
-                    },
+                    appearance.style.primaryIconColor(style, accentColor),
                     progress
                 ),
-                modifier = Modifier.size((24f + 26f * progress).dp)
+                modifier = Modifier.size((24f + (destinationIconDp - 24f) * progress).dp)
             )
         }
     }

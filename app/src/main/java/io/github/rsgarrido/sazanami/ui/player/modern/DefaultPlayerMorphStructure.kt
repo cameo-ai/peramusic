@@ -33,13 +33,20 @@ data class DefaultPlayerMorphStructure(
         val layout: ModernLayoutAppearance,
         val metadataSize: ModernMetadataSize = ModernMetadataSize.STANDARD,
         val titleWeight: ModernTitleWeight = ModernTitleWeight.BOLD,
-        val metadataSpacing: ModernMetadataSpacing = ModernMetadataSpacing.STANDARD
+        val metadataSpacing: ModernMetadataSpacing = ModernMetadataSpacing.STANDARD,
+        val controlEmphasis: ModernPlayPauseEmphasis = ModernPlayPauseEmphasis.STANDARD,
+        val controlDistribution: ModernControlDistribution = ModernControlDistribution.STANDARD,
+        val timingSize: ModernTimingSize = ModernTimingSize.STANDARD,
+        val timingPlacement: ModernTimingPlacement = ModernTimingPlacement.BELOW
     ) {
         companion object {
-            fun from(appearance: ModernPlayerAppearance): Sizing = Sizing(
-                appearance.artwork.size, appearance.controls.size, appearance.seekbar.style,
+            fun from(appearance: ModernPlayerAppearance, hasTimingLabels: Boolean = true): Sizing = Sizing(
+                appearance.artwork.size, appearance.controls.size, appearance.seekbar.style.legacyProjection,
                 appearance.seekbar.waveformSize, appearance.layout,
-                appearance.metadata.size, appearance.metadata.titleWeight, appearance.metadata.spacing
+                appearance.metadata.size, appearance.metadata.titleWeight, appearance.metadata.spacing,
+                appearance.controls.emphasis, appearance.controls.distribution,
+                if (hasTimingLabels) appearance.seekbar.timingSize else ModernTimingSize.STANDARD,
+                if (hasTimingLabels) appearance.seekbar.timingPlacement else ModernTimingPlacement.BELOW
             )
         }
     }
@@ -48,7 +55,8 @@ data class DefaultPlayerMorphStructure(
         val Legacy = DefaultPlayerMorphStructure()
 
         fun from(snapshot: DefaultPlayerConfigurationSnapshot): DefaultPlayerMorphStructure =
-            DefaultPlayerMorphStructure(snapshot.layout, Sizing.from(snapshot.appearance))
+            DefaultPlayerMorphStructure(snapshot.layout, Sizing.from(snapshot.appearance,
+                snapshot.isVisible(DefaultPlayerElement.ELAPSED_TIME) || snapshot.isVisible(DefaultPlayerElement.TOTAL_TIME)))
     }
 }
 

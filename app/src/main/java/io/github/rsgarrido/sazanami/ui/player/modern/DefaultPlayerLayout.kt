@@ -63,10 +63,11 @@ internal fun verticalDefaultArtworkSize(
 )
 
 private fun verticalDefaultReservedHeight(appearance: ModernPlayerAppearance): Dp =
-    210.dp + appearance.controls.size.primarySizeDp.dp +
+    210.dp + appearance.controls.preferredPrimarySizeDp.dp +
         (if (appearance.seekbar.style.usesWaveformData) {
             (appearance.seekbar.waveformSize.trackHeightDp + 36).dp
-        } else 64.dp) + appearance.layout.density.minimumFlexibleGapDp.dp +
+        } else 64.dp) + (20f * (appearance.seekbar.timingSize.scale - 1f)).dp +
+        appearance.layout.density.minimumFlexibleGapDp.dp +
         (if (appearance.layout.showAudioQualityBadge) 36.dp else 0.dp)
 
 /**
@@ -87,9 +88,6 @@ internal fun resolveDefaultPlayerLayout(
     // Explicit compatibility boundary. Trailing artwork alone doesn't change legacy budgets.
     val legacy = layoutConfiguration == null || layoutConfiguration.hiddenElements.isEmpty() &&
         layoutConfiguration.sections.map { it.section } == DefaultPlayerSection.entries
-    // The title budget already allows two lines at any weight. Size and gaps change that budget.
-    val useLegacySizing = legacy && appearance.metadata.size == ModernMetadataSize.STANDARD &&
-        appearance.metadata.spacing == ModernMetadataSpacing.STANDARD
     val snapshot = DefaultPlayerConfigurationSnapshot(appearance,
         layoutConfiguration ?: DefaultPlayerLayoutConfiguration.legacyEquivalent())
     fun plan(arrangement: DefaultPlayerArrangement) = DefaultPlayerRuntimePlan.from(snapshot, arrangement)
@@ -98,14 +96,23 @@ internal fun resolveDefaultPlayerLayout(
     val textScale = fontScale.coerceAtLeast(1f)
     val usableWidth = (width - insets.left - insets.right - 32.dp).coerceAtLeast(0.dp)
     val usableHeight = (height - insets.top - insets.bottom - 24.dp).coerceAtLeast(0.dp)
+    val showElapsed = verticalPlan.isVisible(DefaultPlayerElement.ELAPSED_TIME)
+    val showDuration = verticalPlan.isVisible(DefaultPlayerElement.TOTAL_TIME)
+    val timingSize = appearance.seekbar.timingSize
+    // Keep the established budgets for existing recipes. Large text and a larger primary may
+    // require the same appearance-only overflow path as metadata sizing.
+    val useLegacySizing = legacy && appearance.metadata.size == ModernMetadataSize.STANDARD &&
+        appearance.metadata.spacing == ModernMetadataSpacing.STANDARD &&
+        appearance.controls.emphasis == ModernPlayPauseEmphasis.STANDARD &&
+        timingSize == ModernTimingSize.STANDARD &&
+        !timingLabelsStack(usableWidth, textScale, timingSize, showElapsed, showDuration)
     val gap = when (appearance.layout.density) {
         ModernLayoutDensity.COMPACT -> 24.dp
         ModernLayoutDensity.BALANCED -> 32.dp
         ModernLayoutDensity.RELAXED -> 40.dp
     }
     // Four secondary targets plus the primary, with at least 12 dp between each target.
-    val minimumControlsWidth = (appearance.controls.size.primarySizeDp +
-        4 * appearance.controls.size.modeContainerSizeDp + 48).dp
+    val minimumControlsWidth = (appearance.controls.preferredControlWidthDp + 48f).dp
     val minimumDetailsWidth = maxOf(360.dp * textScale, minimumControlsWidth)
     // Two title lines, artist, album, optional quality badge, actions, seek/times and transport.
     // Budget worst-case metadata, not the current song: changing tracks cannot select a layout.
@@ -114,15 +121,21 @@ internal fun resolveDefaultPlayerLayout(
     } else {
         defaultPlayerMetadataBudget(verticalPlan, textScale, appearance.metadata)
     }
-    val seekHeight = maxOf(48.dp,
+    val trackHeight = maxOf(48.dp,
         if (appearance.seekbar.style.usesWaveformData) appearance.seekbar.waveformSize.trackHeightDp.dp
-        else 48.dp) + (if (legacy || verticalPlan.isVisible(DefaultPlayerElement.ELAPSED_TIME) ||
-            verticalPlan.isVisible(DefaultPlayerElement.TOTAL_TIME)) 20.dp * textScale else 0.dp)
+        else 48.dp)
+    fun seekHeight(width: Dp) = trackHeight + timingLabelsHeight(width, textScale, timingSize, showElapsed, showDuration)
+    val balancedSeekHeight = seekHeight(minimumDetailsWidth)
+    val wideSeekHeight = seekHeight(usableWidth)
+    fun controlHeight(width: Dp) = resolveModernControlRowLayout(appearance.controls, width.value).primarySizeDp.dp
     fun contentHeight(arrangement: DefaultPlayerArrangement): Dp = defaultPlayerContentBudget(
-        plan(arrangement), metadataHeight, seekHeight, appearance)
+        plan(arrangement), metadataHeight,
+        if (arrangement == DefaultPlayerArrangement.Vertical) wideSeekHeight else balancedSeekHeight,
+        controlHeight(if (arrangement == DefaultPlayerArrangement.Vertical) usableWidth else minimumDetailsWidth),
+        appearance)
     val minimumDetailsHeight = if (!useLegacySizing) contentHeight(DefaultPlayerArrangement.Balanced) else metadataHeight + 48.dp +
-        appearance.layout.density.minimumFlexibleGapDp.dp + seekHeight + 18.dp +
-        appearance.controls.size.primarySizeDp.dp + 20.dp
+        appearance.layout.density.minimumFlexibleGapDp.dp + balancedSeekHeight + 18.dp +
+        appearance.controls.preferredPrimarySizeDp.dp + 20.dp
     val minimumHorizontalWidth = maxOf(760.dp,
         minimumDetailsWidth + (if (hasArtwork) 240.dp + gap else 0.dp))
     val balanced = (!hasArtwork || albumArtSize * appearance.artwork.size.maximumScale >= 240.dp) &&
@@ -134,9 +147,9 @@ internal fun resolveDefaultPlayerLayout(
     val upperFlexibleGap = if (appearance.layout.density == ModernLayoutDensity.COMPACT) 16.dp
         else appearance.layout.density.minimumFlexibleGapDp.dp
     val minimumUpperDetailsHeight = if (!useLegacySizing) contentHeight(DefaultPlayerArrangement.WideWaveform) else metadataHeight + 48.dp + upperFlexibleGap +
-        appearance.controls.size.primarySizeDp.dp + 20.dp
-    val upperHeight = (usableHeight - seekHeight - gap).coerceAtLeast(0.dp)
-    val minimumWideHeight = maxOf(if (hasArtwork) 240.dp else 0.dp, minimumUpperDetailsHeight) + seekHeight + gap
+        appearance.controls.preferredPrimarySizeDp.dp + 20.dp
+    val upperHeight = (usableHeight - wideSeekHeight - gap).coerceAtLeast(0.dp)
+    val minimumWideHeight = maxOf(if (hasArtwork) 240.dp else 0.dp, minimumUpperDetailsHeight) + wideSeekHeight + gap
     val wideWaveform = preferredLandscapeLayout == ModernLandscapeLayout.WIDE_WAVEFORM &&
         (!hasArtwork || albumArtSize * appearance.artwork.size.maximumScale >= 240.dp) &&
         usableWidth >= minimumHorizontalWidth &&
@@ -157,9 +170,11 @@ internal fun resolveDefaultPlayerLayout(
     } else if (useLegacySizing) {
         verticalDefaultArtworkSize(width, height, appearance, albumArtSize)
     } else {
-        val preferredArtworkSize = if (legacy) verticalDefaultArtworkSize(width, height, appearance, albumArtSize)
-        else minOf(albumArtSize * appearance.artwork.size.maximumScale,
-            usableHeight * appearance.artwork.size.maximumHeightFraction)
+        // Keep the artwork preference's height basis. The plan already reserves the actual
+        // control width's resolved height and the visible timing/metadata budget below.
+        val artworkHeightBasis = if (legacy) height else usableHeight
+        val preferredArtworkSize = minOf(albumArtSize * appearance.artwork.size.maximumScale,
+            artworkHeightBasis * appearance.artwork.size.maximumHeightFraction)
         minOf(preferredArtworkSize, usableWidth.coerceAtLeast(1.dp),
             (usableHeight - verticalReserved).coerceAtLeast(112.dp))
     }
@@ -179,7 +194,7 @@ internal fun resolveDefaultPlayerLayout(
         scrollVertical = !horizontal && usableHeight < (if (useLegacySizing) {
             maxOf(verticalReserved + 112.dp, minimumDetailsHeight + 136.dp)
         } else verticalReserved + (if (hasArtwork) 112.dp else 0.dp)),
-        progressRegionHeight = if (wideWaveform) seekHeight else 0.dp
+        progressRegionHeight = if (wideWaveform) wideSeekHeight else 0.dp
     )
 }
 
@@ -209,14 +224,14 @@ internal fun defaultPlayerMetadataBudget(
 
 /** Sum surviving sections and the SAME minimum adjacency tokens used by the dispatcher. */
 private fun defaultPlayerContentBudget(plan: DefaultPlayerRuntimePlan, metadata: Dp,
-    progress: Dp, appearance: ModernPlayerAppearance): Dp {
+    progress: Dp, controls: Dp, appearance: ModernPlayerAppearance): Dp {
     val sections = plan.sectionsIn(DefaultPlayerRegion.CONTENT)
     val children = sections.fold(0.dp) { height, section -> height + when (section) {
         DefaultPlayerSection.ARTWORK -> 0.dp // Budgeted independently from the remaining Vertical flow.
         DefaultPlayerSection.METADATA -> metadata
         DefaultPlayerSection.UTILITY_ACTIONS -> 48.dp
         DefaultPlayerSection.PROGRESS -> progress
-        DefaultPlayerSection.PLAYBACK_CONTROLS -> appearance.controls.size.primarySizeDp.dp
+        DefaultPlayerSection.PLAYBACK_CONTROLS -> controls
     } }
     val gaps = sections.zipWithNext().fold(0.dp) { height, (before, after) ->
         height + playerSectionGapDp(before, after, plan.arrangement, appearance.layout.density)

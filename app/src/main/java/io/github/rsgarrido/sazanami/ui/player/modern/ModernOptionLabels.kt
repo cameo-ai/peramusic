@@ -44,6 +44,9 @@ internal val ModernSeekbarStyle.labelRes: Int
         ModernSeekbarStyle.WAVEFORM_GLOW -> R.string.modern_option_seekbar_style_waveform_glow
         ModernSeekbarStyle.CONTINUOUS_WAVEFORM -> R.string.modern_option_seekbar_style_continuous_waveform
         ModernSeekbarStyle.WAVE_LINE -> R.string.modern_option_seekbar_style_wave_line
+        ModernSeekbarStyle.STEPPED_RAIL -> R.string.modern_option_seekbar_style_stepped_rail
+        ModernSeekbarStyle.DOT_TRAIL -> R.string.modern_option_seekbar_style_dot_trail
+        ModernSeekbarStyle.WAVEFORM_HORIZON -> R.string.modern_option_seekbar_style_waveform_horizon
     }
 
 @Composable
@@ -158,6 +161,8 @@ internal val ModernControlStyle.labelRes: Int
         ModernControlStyle.GLASS -> R.string.modern_option_control_style_glass
         ModernControlStyle.TONAL -> R.string.modern_option_control_style_tonal
         ModernControlStyle.OUTLINE -> R.string.modern_option_control_style_outline
+        ModernControlStyle.KEYCAPS -> R.string.modern_option_control_style_keycaps
+        ModernControlStyle.CAPSULE -> R.string.modern_option_control_style_capsule
     }
 
 @Composable
