@@ -102,7 +102,8 @@ internal fun DefaultPlayerPreview(
                         appearance = appearance.artwork,
                         elevation = appearance.artwork.shadow.elevationDp.dp,
                         modifier = Modifier.testTag("default_player_preview_artwork"),
-                        immersiveHeight = immersiveHeight
+                        immersiveHeight = immersiveHeight,
+                        immersiveTrackDetailsInset = layout?.immersiveTrackDetailsInset ?: 0.dp
                     )
                 },
                 metadata = {

@@ -184,7 +184,11 @@ internal fun DefaultPlayerMorph(
                     onViewArtwork = onViewArtwork.takeIf { geometry.artworkHasDestination },
                     contentAlpha = artworkAlpha,
                     sourceOnly = !geometry.artworkHasDestination,
-                    immersive = immersive && geometry.artworkHasDestination
+                    immersive = immersive && geometry.artworkHasDestination,
+                    trackDetailsFraction = immersiveLayout?.let { layout ->
+                        val height = layout.immersiveArtworkHeight?.value ?: 0f
+                        if (height > 0f) layout.immersiveTrackDetailsInset.value / height else 0f
+                    } ?: 0f
                 )
             }
             if (immersive) {
@@ -273,7 +277,8 @@ private fun DefaultMorphArtwork(
     onViewArtwork: ((Song) -> Unit)?,
     contentAlpha: Float = 1f,
     sourceOnly: Boolean = false,
-    immersive: Boolean = false
+    immersive: Boolean = false,
+    trackDetailsFraction: Float = 0f
 ) {
     val density = LocalDensity.current
     val clippingPolicy = modernArtworkTransitionClippingPolicy()
@@ -300,7 +305,8 @@ private fun DefaultMorphArtwork(
             fitFrameProgress = progress,
             artworkRequestSizePx = expandedArtworkRequestSizePx,
             onViewArtwork = onViewArtwork.takeIf { progress == 1f },
-            immersiveHeight = if (immersive) with(density) { bounds.height.coerceAtLeast(1f).toDp() } else null
+            immersiveHeight = if (immersive) with(density) { bounds.height.coerceAtLeast(1f).toDp() } else null,
+            immersiveTrackDetailsInset = if (immersive) with(density) { bounds.height.toDp() * trackDetailsFraction } else 0.dp
         )
     }
 }

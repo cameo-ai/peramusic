@@ -19,6 +19,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,7 +31,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerElement
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerArrangement
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveTrackDetailsPlacement
 import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerArtworkControls
 import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerBackgroundControls
 import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerPlaybackControls
@@ -71,7 +74,21 @@ internal fun DefaultPlayerEditorAppearance(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        DefaultPlayerArtworkControls(appearance, session::editAppearance)
+                        val previewChoice = session.previewArrangement
+                        val placementHint = if (appearance.artwork.immersiveTrackDetailsPlacement ==
+                            ModernImmersiveTrackDetailsPlacement.OVER_FADE) {
+                            val profile = remember(previewChoice, working) { previewChoice.resolve(working) }
+                            when {
+                                profile.layout.arrangement != DefaultPlayerArrangement.Vertical -> null
+                                !profile.plan.hasArtwork || !profile.plan.hasMetadata ->
+                                    R.string.default_player_editor_over_fade_visibility
+                                !profile.plan.trackDetailsFollowArtwork -> R.string.default_player_editor_over_fade_order
+                                profile.layout.immersiveTrackDetailsInset <= 0.dp ->
+                                    R.string.default_player_editor_over_fade_fit
+                                else -> R.string.default_player_editor_over_fade_help
+                            }
+                        } else null
+                        DefaultPlayerArtworkControls(appearance, session::editAppearance, placementHint)
                     }
                     DefaultPlayerAppearanceGroup.BACKGROUND -> DefaultPlayerBackgroundControls(appearance, session::editAppearance)
                     DefaultPlayerAppearanceGroup.SEEK_BAR -> DefaultPlayerSeekbarControls(appearance, session::editAppearance)

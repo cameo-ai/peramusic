@@ -21,6 +21,7 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernCustomGradientAppeara
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkCoverage
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkFade
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveTrackDetailsPlacement
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlDistribution
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
@@ -46,7 +47,7 @@ private fun SmallCompactDefaultPlayerEditorPreview() =
         expandedGroup = DefaultPlayerAppearanceGroup.ARTWORK
     )
 
-@Preview(name = "Editor compact • Immersive artwork", widthDp = 412, heightDp = 870)
+@Preview(name = "Editor compact • Immersive over fade", widthDp = 412, heightDp = 870)
 @Composable
 private fun ImmersiveArtworkDefaultPlayerEditorPreview() {
     val base = ModernAppearancePreset.DEFAULT.appearance()
@@ -57,7 +58,8 @@ private fun ImmersiveArtworkDefaultPlayerEditorPreview() {
         showStatusBar = false,
         appearance = base.copy(
             artwork = base.artwork.copy(presentation = ModernArtworkPresentation.IMMERSIVE,
-                immersiveCoverage = ModernImmersiveArtworkCoverage.EXTENDED, immersiveFade = ModernImmersiveArtworkFade.LONG),
+                immersiveCoverage = ModernImmersiveArtworkCoverage.EXTENDED, immersiveFade = ModernImmersiveArtworkFade.LONG,
+                immersiveTrackDetailsPlacement = ModernImmersiveTrackDetailsPlacement.OVER_FADE),
             background = base.background.copy(style = ModernBackgroundStyle.PURE_BLACK)
         )
     )
@@ -179,11 +181,10 @@ internal class DefaultPlayerEditorStudioFixture(
     private val catalog = (DefaultPlayerPresetState.empty().create(
         "editor-studio", sampleName, appearance.copy(showStatusBar = showStatusBar),
         DefaultPlayerLayoutRequest(
-            sections = listOf(
-                DefaultPlayerSectionRequest("artwork", "artwork_trailing"),
-                DefaultPlayerSectionRequest("progress"),
-                DefaultPlayerSectionRequest("metadata")
-            )
+            sections = listOf(DefaultPlayerSectionRequest("artwork", "artwork_trailing")) +
+                (if (appearance.artwork.immersiveTrackDetailsPlacement == ModernImmersiveTrackDetailsPlacement.OVER_FADE) {
+                    listOf("metadata", "progress")
+                } else listOf("progress", "metadata")).map { DefaultPlayerSectionRequest(it) }
         )
     ) as DefaultPlayerPresetResult.Success).state
     private val preset = catalog.customPresets.single()

@@ -5,12 +5,11 @@
     <string name="default_player_presets_active">Active preset: %1$s</string>
     <string name="default_player_presets_built_in">Built-in presets</string>
     <string name="default_player_presets_custom">Custom presets</string>
-    <string name="default_player_presets_builtin_kind">Built-in</string>
-    <string name="default_player_presets_custom_kind">Custom</string>
     <string name="default_player_presets_builtin_actions">Actions for built-in preset %1$s</string>
     <string name="default_player_presets_custom_actions">Actions for custom preset %1$s</string>
     <string name="default_player_presets_empty">Create a custom preset to save your own player settings.</string>
     <string name="default_player_presets_create">Create preset</string>
+    <string name="default_player_presets_create_short">Create</string>
     <string name="default_player_presets_customize">Customize</string>
     <string name="default_player_presets_customize_copy">Customize a copy</string>
     <string name="default_player_presets_rename">Rename preset</string>

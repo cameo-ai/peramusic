@@ -253,6 +253,26 @@ class DefaultPlayerPresetCodecTest {
         check("controlStyle", listOf("keycaps", "capsule"), "glass") { it.controls.style.storageValue }
     }
 
+    @Test fun fifthBuiltInAndPlacementDecodeWithoutDroppingExistingReservedNames() {
+        val older = presetRecord("""{"artworkPresentation":"immersive"}""").replace("夜 🌊", "Immersive")
+        val legacy = writable(catalogJson(older)).catalog.state.selectedPreset.configuration.appearance.artwork
+        assertEquals("below_artwork", legacy.immersiveTrackDetailsPlacement.storageValue)
+        val selected = """{"kind":"builtin","id":"immersive"}"""
+        val record = older.replace(""""artworkPresentation":"immersive"""",
+            """"artworkPresentation":"immersive","immersiveTrackDetailsPlacement":"over_fade"""")
+        val catalog = writable(catalogJson(record, selected)).catalog
+        assertEquals(BuiltIn(DefaultPlayerBuiltInPreset.IMMERSIVE), catalog.state.selectedIdentity)
+        val custom = catalog.state.customPresets.single()
+        assertEquals(User("default"), custom.identity)
+        assertEquals("Immersive", custom.name)
+        assertEquals("over_fade", custom.configuration.appearance.artwork.immersiveTrackDetailsPlacement.storageValue)
+        assertEquals(catalog, writable(DefaultPlayerPresetCodec.encode(catalog).toString()).catalog)
+        assertEquals(DefaultPlayerPresetStorage.Reason.LOSSY_RECOVERY,
+            readOnly(catalogJson(record.replace("over_fade", "future_placement"), selected)).reason)
+        assertEquals(DefaultPlayerPresetStorage.Reason.LOSSY_RECOVERY,
+            readOnly(catalogJson(record, selected.replace("immersive", "future_builtin"))).reason)
+    }
+
     @Test fun lossyRecoveryRetainsAnInterpretationButRejectsCanonicalRewrite() {
         val duplicateName = record.replace("\"default\"", "\"another\"")
         val inputs = listOf(

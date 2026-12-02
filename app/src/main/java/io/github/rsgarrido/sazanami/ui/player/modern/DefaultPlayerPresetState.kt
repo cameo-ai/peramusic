@@ -102,9 +102,9 @@ class DefaultPlayerPresetState private constructor(
 
     fun rename(identity: DefaultPlayerPresetIdentity, name: String): DefaultPlayerPresetResult =
         changeCustom(identity) { index, preset ->
-            nameError(name, except = preset.identity)?.let { return@changeCustom Rejected(it) }
             val trimmedName = name.trim()
             if (trimmedName == preset.name) return@changeCustom Success(this)
+            nameError(name, except = preset.identity)?.let { return@changeCustom Rejected(it) }
             Success(replaceCustom(index, preset.copy(name = trimmedName), selectedIdentity))
         }
 
@@ -130,7 +130,7 @@ class DefaultPlayerPresetState private constructor(
 
     private fun nameError(name: String, except: User? = null): DefaultPlayerPresetError? =
         validatePresetName(name) { key ->
-            customPresets.any {
+            DefaultPlayerPresetConstraints.isImmersiveFactoryName(key) || customPresets.any {
                 it.identity != except && DefaultPlayerPresetConstraints.nameComparisonKey(it.name) == key
             }
         }

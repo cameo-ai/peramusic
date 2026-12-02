@@ -2,17 +2,23 @@ package io.github.rsgarrido.sazanami.ui.settings
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
@@ -22,16 +28,24 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.core.app.ApplicationProvider
 import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.data.preferences.AppPreferencesRepository
+import io.github.rsgarrido.sazanami.data.preferences.AppPreferencesState
 import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetStorage
 import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetWriteResult
+import io.github.rsgarrido.sazanami.data.preferences.StoredDefaultPlayerPresets
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerBuiltInPreset
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerLayoutRequest
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerPresetIdentity.User
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetCandidate
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.configurationSnapshot
 import java.io.File
 import java.io.IOException
@@ -107,6 +121,44 @@ class DefaultPlayerPresetManagementTest {
         row("defaultPlayerPreset-builtIn-minimal").performClick()
         val afterSelect = awaitWritable { it.selectedIdentity == minimalId }.catalog.state
         assertEquals(listOf(created), afterSelect.customPresets)
+    }
+
+    @Test
+    fun groupedPresetsKeepCreateAndExistingNamesReachableAtLargeFontScale() {
+        val custom = User("older-immersive")
+        val longName = "A long custom preset for quiet evenings"
+        val recovered = DefaultPlayerPresetState.recover(listOf(
+            DefaultPlayerPresetCandidate(custom, "immersive", ModernPlayerAppearance.Default, DefaultPlayerLayoutRequest()),
+            DefaultPlayerPresetCandidate(User("long"), longName, ModernPlayerAppearance.Default, DefaultPlayerLayoutRequest())
+        ), defaultId)
+        assertTrue(recovered.problems.isEmpty())
+        runBlocking {
+            repository.replaceAll(AppPreferencesState(), StoredDefaultPlayerPresets(recovered.state))
+        }
+        showManager(maxWidth = 280.dp, fontScale = 1.8f)
+        for (id in listOf("default", "artwork_focus", "minimal", "colorful", "immersive")) {
+            row("defaultPlayerPreset-builtIn-$id")
+        }
+        findListText(R.string.default_player_presets_custom)
+        val create = listItem("defaultPlayerPresetCreate").assertIsDisplayed()
+            .assert(hasContentDescription(text(R.string.default_player_presets_create)))
+        val heading = compose.onNodeWithText(text(R.string.default_player_presets_custom)).assertIsDisplayed()
+        assertTrue(!create.fetchSemanticsNode().boundsInRoot.overlaps(heading.fetchSemanticsNode().boundsInRoot))
+        create.performClick()
+        compose.onNodeWithTag("defaultPlayerPresetName").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.settings_cancel)).performClick()
+
+        row("defaultPlayerPreset-user-long").assertTextContains(longName)
+        row("defaultPlayerPreset-user-older-immersive").assertTextContains("immersive").performClick()
+        awaitWritable { it.selectedIdentity == custom }
+        row("defaultPlayerPreset-user-older-immersive").assertIsSelected()
+        row("defaultPlayerPreset-builtIn-immersive").assertIsNotSelected().performClick()
+        val builtIn = DefaultPlayerPresetIdentity.BuiltIn(DefaultPlayerBuiltInPreset.IMMERSIVE)
+        val after = awaitWritable { it.selectedIdentity == builtIn }
+        row("defaultPlayerPreset-builtIn-immersive").assertIsSelected()
+        assertEquals(recovered.state.customPresets, after.catalog.state.customPresets)
+        menu("defaultPlayerPreset-user-older-immersive", R.string.default_player_presets_customize)
+        compose.runOnIdle { assertEquals(listOf(custom to after.replacementEpoch), customizationTargets) }
     }
 
     @Test
@@ -206,26 +258,30 @@ class DefaultPlayerPresetManagementTest {
         assertEquals(defaultId, awaitWritable().catalog.state.selectedIdentity)
     }
 
-    private fun showManager() {
+    private fun showManager(maxWidth: Dp? = null, fontScale: Float? = null) {
         compose.setContent {
             val storage by presets.storage.collectAsState(initial = null)
             val visibleStorage = storageOverride ?: storage
             SideEffect { renderedStorage = visibleStorage }
-            MaterialTheme {
-                DefaultPlayerPresetManagementScreen(
-                    storage = visibleStorage,
-                    onOperation = { action, epoch ->
-                        submissions += action
-                        if (failNextOperation) {
-                            failNextOperation = false
-                            DefaultPlayerPresetWriteResult.StorageFailed(IOException("test storage failure"))
-                        } else {
-                            presets.applyManagementAction(action, epoch)
-                        }
-                    },
-                    onCustomize = { id, epoch -> customizationTargets += id to epoch },
-                    onBackClick = {}
-                )
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale ?: density.fontScale)) {
+                MaterialTheme {
+                    DefaultPlayerPresetManagementScreen(
+                        storage = visibleStorage,
+                        onOperation = { action, epoch ->
+                            submissions += action
+                            if (failNextOperation) {
+                                failNextOperation = false
+                                DefaultPlayerPresetWriteResult.StorageFailed(IOException("test storage failure"))
+                            } else {
+                                presets.applyManagementAction(action, epoch)
+                            }
+                        },
+                        onCustomize = { id, epoch -> customizationTargets += id to epoch },
+                        onBackClick = {},
+                        modifier = maxWidth?.let { Modifier.widthIn(max = it) } ?: Modifier
+                    )
+                }
             }
         }
         managerMounted = true

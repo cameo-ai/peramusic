@@ -71,4 +71,8 @@
     <string name="default_player_editor_artwork_fixed_at_top">Fixed at top</string>
     <string name="default_player_editor_immersive_order_help">The artwork stays at the top in Vertical. The saved artwork order and side still apply in Traditional layouts.</string>
     <string name="default_player_editor_immersive_fallback">Immersive artwork fades into the background in Vertical layouts. Other layouts use your saved Traditional artwork settings.</string>
+    <string name="default_player_editor_over_fade_help">Track details overlap the faded part of the artwork when they immediately follow it.</string>
+    <string name="default_player_editor_over_fade_order">Move Track details immediately after Artwork in Layout to use this placement.</string>
+    <string name="default_player_editor_over_fade_visibility">Show Artwork and Track details to use this placement.</string>
+    <string name="default_player_editor_over_fade_fit">Track details stay below the artwork when there is too little room in the fade.</string>
 </resources>

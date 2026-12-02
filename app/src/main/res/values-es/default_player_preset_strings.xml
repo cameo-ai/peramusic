@@ -5,12 +5,11 @@
     <string name="default_player_presets_active">Preajuste activo: %1$s</string>
     <string name="default_player_presets_built_in">Preajustes integrados</string>
     <string name="default_player_presets_custom">Preajustes personalizados</string>
-    <string name="default_player_presets_builtin_kind">Integrado</string>
-    <string name="default_player_presets_custom_kind">Personalizado</string>
     <string name="default_player_presets_builtin_actions">Acciones para el preajuste integrado %1$s</string>
     <string name="default_player_presets_custom_actions">Acciones para el preajuste personalizado %1$s</string>
     <string name="default_player_presets_empty">Crea un preajuste personalizado para guardar tus ajustes del reproductor.</string>
     <string name="default_player_presets_create">Crear preajuste</string>
+    <string name="default_player_presets_create_short">Crear</string>
     <string name="default_player_presets_customize">Personalizar</string>
     <string name="default_player_presets_customize_copy">Personalizar una copia</string>
     <string name="default_player_presets_rename">Renombrar preajuste</string>

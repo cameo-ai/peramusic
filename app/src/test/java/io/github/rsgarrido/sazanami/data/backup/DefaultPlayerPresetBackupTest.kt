@@ -16,6 +16,8 @@ import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernMetadataAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveTrackDetailsPlacement
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -81,6 +83,27 @@ class DefaultPlayerPresetBackupTest {
         val defaultOnly = historicalBackup(15, """{"modernActiveAppearanceChoice":"MY_PLAYER"}""")
             .preferences.requirePresetCatalog(allowLegacy = false)
         assertEquals(DefaultPlayerPresetState.empty(), defaultOnly.state)
+    }
+
+    @Test fun factorySelectionAndDistinctInactivePlacementSurviveArchiveRestore() {
+        val immersive = BuiltIn(DefaultPlayerBuiltInPreset.IMMERSIVE)
+        val copy = User("immersive-copy")
+        val state = DefaultPlayerPresetState.empty().duplicate(immersive, copy.id, "Coastal copy").state()
+        val configuration = requireNotNull(state.resolve(copy)).configuration
+        val below = configuration.appearance.copy(artwork = configuration.appearance.artwork.copy(
+            immersiveTrackDetailsPlacement = ModernImmersiveTrackDetailsPlacement.BELOW_ARTWORK))
+        val edited = state.update(copy, below, configuration.layout.toRequest()).state()
+        val base = ModernPlayerAppearance.Default
+        val dormant = base.copy(artwork = base.artwork.copy(
+            immersiveTrackDetailsPlacement = ModernImmersiveTrackDetailsPlacement.OVER_FADE))
+        val withDormant = edited.create("dormant", "Dormant placement", dormant,
+            DefaultPlayerLayoutRequest(hiddenElementIds = listOf("artwork"))).state()
+        val selected = withDormant.select(immersive).state()
+        val restored = archiveRoundTrip(StoredDefaultPlayerPresets(selected))
+        assertEquals(selected, restored.state)
+        assertEquals(immersive, restored.state.selectedIdentity)
+        assertEquals(below, restored.state.resolve(copy)?.configuration?.appearance)
+        assertEquals(dormant, restored.state.resolve(User("dormant"))?.configuration?.appearance)
     }
 
     @Test fun schema19ArchiveWrittenBeforeTypographyRetainsItsSelectionAndStatusBarPreference() {

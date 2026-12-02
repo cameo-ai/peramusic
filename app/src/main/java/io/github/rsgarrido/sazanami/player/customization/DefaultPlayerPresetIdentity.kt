@@ -6,7 +6,8 @@ enum class DefaultPlayerBuiltInPreset(val id: String) {
     DEFAULT("default"),
     ARTWORK_FOCUS("artwork_focus"),
     MINIMAL("minimal"),
-    COLORFUL("colorful");
+    COLORFUL("colorful"),
+    IMMERSIVE("immersive");
 
     companion object {
         fun fromId(id: String?): DefaultPlayerBuiltInPreset? = entries.firstOrNull { it.id == id }
@@ -59,4 +60,11 @@ object DefaultPlayerPresetConstraints {
     }
 
     internal fun nameComparisonKey(name: String): String = name.trim().lowercase(Locale.ROOT)
+
+    /** These names were available before the fifth built-in. Recovery uses its existing rules. */
+    internal fun isImmersiveFactoryName(name: String): Boolean =
+        when (nameComparisonKey(name)) {
+            "immersive", "inmersivo" -> true
+            else -> false
+        }
 }

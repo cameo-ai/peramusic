@@ -98,6 +98,7 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPresentation
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkCoverage
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkFade
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveTrackDetailsPlacement
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShadow
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkSize
@@ -897,6 +898,45 @@ class DefaultPlayerEditorTest {
         assertEquals(ModernPlayerAppearance.Default.seekbar, draft.resetAppearance().working.appearance.seekbar)
         assertEquals(ModernPlayerAppearance.Default.controls, draft.resetAppearance().working.appearance.controls)
         assertTrue(submissions.isEmpty())
+    }
+
+    @Test fun immersiveDetailsPlacementUsesActualPreviewOrderAndRetainsItsDraftSelection() {
+        viewport.value = DpSize(1200.dp, 720.dp)
+        mount()
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Vertical)
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        openAppearanceGroup("artwork")
+        val field = "immersive_track_details_placement"
+        val overFade = ModernImmersiveTrackDetailsPlacement.OVER_FADE
+        appearanceChoice(field, overFade).assertDoesNotExist()
+        selectAppearance("artwork_presentation", ModernArtworkPresentation.IMMERSIVE)
+        appearanceChoice(field, ModernImmersiveTrackDetailsPlacement.BELOW_ARTWORK)
+            .performScrollTo().assertIsSelected()
+        selectAppearance(field, overFade)
+        val orderHint = compose.onNodeWithText(text(R.string.default_player_editor_over_fade_order))
+        orderHint.performScrollTo().assertIsDisplayed()
+        val artwork = compose.onNodeWithTag("default_player_preview_artwork", useUnmergedTree = true)
+        val title = compose.onNodeWithText(text(R.string.default_player_editor_sample_track), useUnmergedTree = true)
+        fun assertOverlap(expected: Boolean) {
+            val artworkBounds = artwork.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val titleBounds = title.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertEquals(expected, titleBounds.top < artworkBounds.bottom)
+        }
+        assertOverlap(false)
+        selectCategory(DefaultPlayerEditorCategory.Layout)
+        moveDown(DefaultPlayerSection.PROGRESS).performScrollTo().performClick()
+        assertOverlap(true)
+        handle(DefaultPlayerSection.ARTWORK).assertDoesNotExist()
+        handle(DefaultPlayerSection.METADATA).performScrollTo().assertIsDisplayed()
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.WideWaveform)
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        appearanceChoice(field, overFade).performScrollTo().assertIsSelected()
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Vertical)
+        assertOverlap(true)
+        compose.runOnIdle {
+            assertEquals(custom.configuration, session.draft?.original)
+            assertTrue(submissions.isEmpty() && liveCommits.isEmpty())
+        }
     }
 
     @Test fun albumGradientPreviewRemovesOnlyTheStatusBarProtectionWhenHidden() {

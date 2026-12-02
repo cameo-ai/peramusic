@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.mutableStateOf
@@ -18,12 +19,14 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -61,6 +64,70 @@ class ModernImmersiveArtworkRenderingTest {
         val image = node.captureToImage().toPixelMap()
         assertTrue(image[image.width / 2, with(density) { 12.dp.roundToPx() }].blue > .95f)
         assertTrue(image[image.width / 2, with(density) { 32.dp.roundToPx() }].red > .95f)
+    }
+
+    @Test fun trackDetailsDrawAboveTheArtworkWhileLocalAttenuationProtectsBothForegrounds() {
+        val base = ModernPlayerAppearance.Default
+        val appearance = base.copy(artwork = base.artwork.copy(presentation = ModernArtworkPresentation.IMMERSIVE,
+            immersiveTrackDetailsPlacement = ModernImmersiveTrackDetailsPlacement.OVER_FADE))
+        val layout = resolveDefaultPlayerLayout(200.dp, 620.dp, appearance = appearance)
+        val plan = DefaultPlayerRuntimePlan.from(DefaultPlayerConfigurationSnapshot.fromLegacy(appearance),
+            layout.arrangement)
+        val darkBackground = mutableStateOf(true)
+        val artworkHeight = requireNotNull(layout.immersiveArtworkHeight)
+        val inset = layout.immersiveTrackDetailsInset
+        assertTrue(inset > 12.dp)
+        compose.setContent {
+            val insetPx = with(LocalDensity.current) { inset.toPx() }
+            val painter = remember(insetPx) {
+                val artwork = object : Painter() {
+                    override val intrinsicSize = Size(200f, 200f)
+                    override fun DrawScope.onDraw() = drawRect(if (darkBackground.value) Color.White else Color.Black)
+                }
+                ImmersiveArtworkPainter(artwork, { ModernArtworkFit.CROP },
+                    { appearance.artwork.immersiveFade }, { 1f },
+                    { insetPx })
+            }
+            Box(Modifier.size(200.dp, 620.dp).background(if (darkBackground.value) Color.Black else Color.White)
+                .testTag("immersive_details_pixels")) {
+                DefaultPlayerPresentation(appearance, layout, runtimePlan = plan,
+                    artwork = {
+                        Image(painter, null, Modifier.fillMaxWidth().height(artworkHeight),
+                            contentScale = ContentScale.FillBounds)
+                    },
+                    metadata = {
+                        Box(Modifier.fillMaxWidth().height(76.dp).testTag("immersive_details_marker")) {
+                            Box(Modifier.width(26.dp).height(9.dp).background(Color.Magenta))
+                        }
+                    },
+                    utilityActions = {},
+                    progress = {},
+                    controls = {})
+            }
+        }
+        val root = compose.onNodeWithTag("immersive_details_pixels")
+        val density = root.fetchSemanticsNode().layoutInfo.density
+        for (dark in listOf(true, false)) {
+            compose.runOnIdle { darkBackground.value = dark }
+            val frame = root.captureToImage().toPixelMap()
+            val marker = compose.onNodeWithTag("immersive_details_marker").fetchSemanticsNode().boundsInRoot
+            val top = (marker.top - root.fetchSemanticsNode().boundsInRoot.top).toInt()
+            val y = top + with(density) { 3.dp.roundToPx() }
+            val artworkEnd = with(density) { artworkHeight.roundToPx() }
+            assertTrue(y < artworkEnd)
+            val markerPixel = frame[with(density) { 22.dp.roundToPx() }, y]
+            assertTrue(markerPixel.red > .95f && markerPixel.green < .05f && markerPixel.blue > .95f)
+            assertTrue(if (dark) frame[frame.width / 2, y].red < .16f else frame[frame.width / 2, y].red > .84f)
+            assertTrue(if (dark) frame[frame.width / 2, artworkEnd / 3].red > .95f
+                else frame[frame.width / 2, artworkEnd / 3].red < .05f)
+            val step = with(density) { 8.dp.roundToPx() }
+            val middle = frame.width / 2
+            val above = frame[middle, top - step].red
+            val atDetails = frame[middle, top].red
+            val below = frame[middle, top + step].red
+            assertTrue("Abrupt opacity change at the details boundary for dark background=$dark",
+                abs((atDetails - above) - (below - atDetails)) < .12f)
+        }
     }
 
     @Test fun foregroundMaskRevealsBothSidesOfTheActualBackgroundAndTracksMorphProgress() {

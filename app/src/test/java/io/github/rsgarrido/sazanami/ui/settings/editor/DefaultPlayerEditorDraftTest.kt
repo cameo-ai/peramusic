@@ -24,6 +24,7 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPresentation
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkCoverage
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkFade
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveTrackDetailsPlacement
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBlurStrength
@@ -309,7 +310,8 @@ class DefaultPlayerEditorDraftTest {
         val draft = original.editAppearance { it.copy(artwork = it.artwork.copy(
             presentation = ModernArtworkPresentation.IMMERSIVE,
             immersiveCoverage = ModernImmersiveArtworkCoverage.EXTENDED,
-            immersiveFade = ModernImmersiveArtworkFade.LONG
+            immersiveFade = ModernImmersiveArtworkFade.LONG,
+            immersiveTrackDetailsPlacement = ModernImmersiveTrackDetailsPlacement.OVER_FADE
         )) }
         val savedPlacement = draft.working.layout.sections[1]
         assertTrue(draft.isDirty)
@@ -328,6 +330,8 @@ class DefaultPlayerEditorDraftTest {
         )) }
         assertEquals(savedPlacement, traditional.working.editorSectionOrder()[1])
         assertEquals(ModernImmersiveArtworkFade.LONG, traditional.working.appearance.artwork.immersiveFade)
+        assertEquals(ModernImmersiveTrackDetailsPlacement.OVER_FADE,
+            traditional.working.appearance.artwork.immersiveTrackDetailsPlacement)
         assertEquals(draft.working.appearance.artwork, hidden.resetLayout().resetVisibility().working.appearance.artwork)
         assertEquals(ModernPlayerAppearance.Default.artwork, hidden.resetAppearance().working.appearance.artwork)
     }

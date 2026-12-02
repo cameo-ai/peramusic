@@ -46,6 +46,21 @@ fun DefaultPlayerBuiltInPreset.configurationSnapshot(): DefaultPlayerConfigurati
         DefaultPlayerBuiltInPreset.ARTWORK_FOCUS -> ModernAppearancePreset.ARTWORK_FOCUS.appearance()
         DefaultPlayerBuiltInPreset.MINIMAL -> ModernAppearancePreset.MINIMAL.appearance()
         DefaultPlayerBuiltInPreset.COLORFUL -> ModernAppearancePreset.COLORFUL.appearance()
+        DefaultPlayerBuiltInPreset.IMMERSIVE -> ModernPlayerAppearance(
+            artwork = ModernArtworkAppearance(
+                presentation = ModernArtworkPresentation.IMMERSIVE,
+                immersiveTrackDetailsPlacement = ModernImmersiveTrackDetailsPlacement.BELOW_ARTWORK
+            ),
+            seekbar = ModernSeekbarAppearance(
+                style = ModernSeekbarStyle.WAVEFORM_GLOW,
+                waveformSize = ModernWaveformSize.TALL,
+                waveformDensity = ModernWaveformDensity.DETAILED
+            ),
+            controls = ModernControlAppearance(style = ModernControlStyle.CAPSULE),
+            layout = ModernLayoutAppearance(metadataAlignment = ModernMetadataAlignment.CENTER),
+            metadata = ModernMetadataAppearance(spacing = ModernMetadataSpacing.COMPACT),
+            showStatusBar = false
+        )
     })
 
 /** Map the resolved arrangement, not the saved Balanced/Wide preference (which may have fallen back). */

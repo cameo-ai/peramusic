@@ -66,6 +66,7 @@
     <string name="modern_preset_artwork_focus">Artwork Focus</string>
     <string name="modern_preset_minimal">Minimal</string>
     <string name="modern_preset_colorful">Colorful</string>
+    <string name="modern_preset_immersive">Immersive</string>
     <string name="modern_choice_my_player">My Player</string>
     <string name="modern_choice_default">Default</string>
     <string name="history_reason_metadata_match">Title, artist, and album match</string>

@@ -71,4 +71,8 @@
     <string name="default_player_editor_artwork_fixed_at_top">Fija en la parte superior</string>
     <string name="default_player_editor_immersive_order_help">La portada permanece en la parte superior en el diseño vertical. El orden y el lado guardados se siguen aplicando en los diseños tradicionales.</string>
     <string name="default_player_editor_immersive_fallback">La portada inmersiva se desvanece hacia el fondo en los diseños verticales. Los demás diseños utilizan los ajustes guardados de la portada tradicional.</string>
+    <string name="default_player_editor_over_fade_help">Los detalles de la pista se superponen a la parte desvanecida de la portada cuando aparecen justo después de ella.</string>
+    <string name="default_player_editor_over_fade_order">Mueve los detalles de la pista justo después de la portada en Diseño para usar esta posición.</string>
+    <string name="default_player_editor_over_fade_visibility">Muestra la portada y los detalles de la pista para usar esta posición.</string>
+    <string name="default_player_editor_over_fade_fit">Los detalles de la pista quedan debajo de la portada si no hay suficiente espacio en el desvanecimiento.</string>
 </resources>

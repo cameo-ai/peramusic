@@ -28,7 +28,9 @@ data class ModernArtworkPalette(
     val secondary: Color,
     val accent: Color,
     val readableForeground: Color,
-    val isFallback: Boolean = false
+    val isFallback: Boolean = false,
+    /** Intrinsic dimensions from the existing decoded drawable, before palette downsampling. */
+    val artworkAspect: Float? = null
 ) {
     companion object {
         fun fallback(appAccent: Color): ModernArtworkPalette {
@@ -126,7 +128,11 @@ internal class ModernArtworkPaletteRepository private constructor(
                     height = PALETTE_BITMAP_SIZE,
                     config = Bitmap.Config.ARGB_8888
                 )
-                extractModernArtworkPalette(bitmap, fallbackAccent)
+                val drawable = result.drawable
+                val aspect = if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+                    drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight
+                } else null
+                extractModernArtworkPalette(bitmap, fallbackAccent).copy(artworkAspect = aspect)
             }.getOrNull()
 
             if (palette == null) {
@@ -204,7 +210,13 @@ internal fun completeModernArtworkPaletteRequest(
 internal fun rememberModernArtworkPalette(
     song: Song?,
     fallbackAccent: Color
-): ModernArtworkPalette {
+): ModernArtworkPalette = rememberModernArtworkPaletteLoadState(song, fallbackAccent).displayedPalette
+
+@Composable
+internal fun rememberModernArtworkPaletteLoadState(
+    song: Song?,
+    fallbackAccent: Color
+): ModernArtworkPaletteLoadState {
     val context = LocalContext.current.applicationContext
     val repository = remember(context) { ModernArtworkPaletteRepository.shared(context) }
     val cacheKey = song?.let(::modernArtworkPaletteCacheKey)
@@ -247,7 +259,7 @@ internal fun rememberModernArtworkPalette(
         }
     }
 
-    return loadState.displayedPalette
+    return loadState
 }
 
 internal fun extractModernArtworkPalette(

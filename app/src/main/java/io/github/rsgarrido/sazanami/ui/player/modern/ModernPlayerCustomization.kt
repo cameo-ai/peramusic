@@ -354,7 +354,9 @@ data class ModernArtworkAppearance(
     val borderColorArgb: Long = DEFAULT_MODERN_ARTWORK_BORDER_COLOR_ARGB,
     val presentation: ModernArtworkPresentation = ModernArtworkPresentation.TRADITIONAL,
     val immersiveCoverage: ModernImmersiveArtworkCoverage = ModernImmersiveArtworkCoverage.BALANCED,
-    val immersiveFade: ModernImmersiveArtworkFade = ModernImmersiveArtworkFade.MEDIUM
+    val immersiveFade: ModernImmersiveArtworkFade = ModernImmersiveArtworkFade.MEDIUM,
+    val immersiveTrackDetailsPlacement: ModernImmersiveTrackDetailsPlacement =
+        ModernImmersiveTrackDetailsPlacement.BELOW_ARTWORK
 )
 
 enum class ModernControlStyle(val storageValue: String, val displayName: String) {

@@ -13,6 +13,7 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPresentation
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkCoverage
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkFade
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveTrackDetailsPlacement
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShadow
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
@@ -87,7 +88,8 @@ internal data class PresetAppearanceRecord(
     val timingPlacement: String? = null,
     val artworkPresentation: String? = null,
     val immersiveArtworkCoverage: String? = null,
-    val immersiveArtworkFade: String? = null
+    val immersiveArtworkFade: String? = null,
+    val immersiveTrackDetailsPlacement: String? = null
 ) {
     fun toAppearance() = ModernPlayerAppearance(
         seekbar = ModernSeekbarAppearance(
@@ -114,7 +116,8 @@ internal data class PresetAppearanceRecord(
             normalizeModernOpaqueColor(artworkBorderColorArgb, DEFAULT_MODERN_ARTWORK_BORDER_COLOR_ARGB),
             ModernArtworkPresentation.fromStorageValue(artworkPresentation),
             ModernImmersiveArtworkCoverage.fromStorageValue(immersiveArtworkCoverage),
-            ModernImmersiveArtworkFade.fromStorageValue(immersiveArtworkFade)
+            ModernImmersiveArtworkFade.fromStorageValue(immersiveArtworkFade),
+            ModernImmersiveTrackDetailsPlacement.fromStorageValue(immersiveTrackDetailsPlacement)
         ),
         controls = ModernControlAppearance(
             ModernControlStyle.fromStorageValue(controlStyle), ModernControlSize.fromStorageValue(controlSize),
@@ -175,7 +178,8 @@ internal data class PresetAppearanceRecord(
             timingPlacement = appearance.seekbar.timingPlacement.storageValue,
             artworkPresentation = appearance.artwork.presentation.storageValue,
             immersiveArtworkCoverage = appearance.artwork.immersiveCoverage.storageValue,
-            immersiveArtworkFade = appearance.artwork.immersiveFade.storageValue
+            immersiveArtworkFade = appearance.artwork.immersiveFade.storageValue,
+            immersiveTrackDetailsPlacement = appearance.artwork.immersiveTrackDetailsPlacement.storageValue
         )
     }
 }

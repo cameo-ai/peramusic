@@ -1,5 +1,7 @@
 package io.github.rsgarrido.sazanami.ui.player.modern
 
+import androidx.compose.ui.unit.dp
+
 import io.github.rsgarrido.sazanami.player.customization.DEFAULT_PLAYER_LAYOUT_SCHEMA_VERSION
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerBuiltInPreset
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerElement
@@ -55,7 +57,8 @@ class DefaultPlayerPresetStateTest {
             DefaultPlayerBuiltInPreset.MINIMAL to ModernAppearancePreset.MINIMAL,
             DefaultPlayerBuiltInPreset.COLORFUL to ModernAppearancePreset.COLORFUL
         )
-        assertEquals(recipes.keys.map(::BuiltIn), DefaultPlayerPresetState.builtInPresets.map { it.identity })
+        val immersive = BuiltIn(DefaultPlayerBuiltInPreset.IMMERSIVE)
+        assertEquals(recipes.keys.map(::BuiltIn) + immersive, DefaultPlayerPresetState.builtInPresets.map { it.identity })
         for ((preset, recipe) in recipes) {
             val identity = BuiltIn(preset)
             val selected = state.select(identity).state().selectedPreset
@@ -67,6 +70,98 @@ class DefaultPlayerPresetStateTest {
             assertRejected(DefaultPlayerPresetError.IMMUTABLE_PRESET,
                 state.update(identity, baseAppearance, editedLayout, selectAfterSave = true))
         }
+        val selected = state.select(immersive).state()
+        val configuration = selected.selectedPreset.configuration
+        assertEquals(legacyLayout, configuration.layout)
+        assertEquals(ModernPlayerAppearance(
+            artwork = ModernArtworkAppearance(
+                presentation = ModernArtworkPresentation.IMMERSIVE,
+                immersiveCoverage = ModernImmersiveArtworkCoverage.BALANCED,
+                immersiveFade = ModernImmersiveArtworkFade.MEDIUM,
+                immersiveTrackDetailsPlacement = ModernImmersiveTrackDetailsPlacement.BELOW_ARTWORK,
+                fit = ModernArtworkFit.CROP
+            ),
+            background = ModernBackgroundAppearance(
+                style = ModernBackgroundStyle.BLURRED_ARTWORK, blurStrength = ModernBlurStrength.MEDIUM,
+                dimmingStrength = ModernDimmingStrength.MEDIUM
+            ),
+            seekbar = ModernSeekbarAppearance(
+                style = ModernSeekbarStyle.WAVEFORM_GLOW, waveformSize = ModernWaveformSize.TALL,
+                waveformDensity = ModernWaveformDensity.DETAILED, colorMode = ModernSeekbarColorMode.WHITE,
+                durationDisplay = ModernDurationDisplay.TOTAL, timingSize = ModernTimingSize.STANDARD,
+                timingPlacement = ModernTimingPlacement.BELOW
+            ),
+            controls = ModernControlAppearance(
+                style = ModernControlStyle.CAPSULE, size = ModernControlSize.STANDARD,
+                accent = ModernControlAccent.WHITE, emphasis = ModernPlayPauseEmphasis.STANDARD,
+                distribution = ModernControlDistribution.STANDARD
+            ),
+            layout = ModernLayoutAppearance(
+                metadataAlignment = ModernMetadataAlignment.CENTER, density = ModernLayoutDensity.BALANCED,
+                showAudioQualityBadge = true
+            ),
+            metadata = ModernMetadataAppearance(
+                size = ModernMetadataSize.STANDARD, titleWeight = ModernTitleWeight.BOLD,
+                secondaryEmphasis = ModernSecondaryMetadataEmphasis.STANDARD, spacing = ModernMetadataSpacing.COMPACT
+            ),
+            showStatusBar = false
+        ), configuration.appearance)
+        assertEquals(configuration.appearance, configuration.appearance.normalizedColors())
+        for ((width, height) in listOf(412.dp to 760.dp, 800.dp to 1200.dp)) {
+            val layout = resolveDefaultPlayerLayout(width, height, DefaultPlayerInsets(top = 24.dp, bottom = 24.dp),
+                appearance = configuration.appearance, layoutConfiguration = configuration.layout)
+            assertEquals(DefaultPlayerArrangement.Vertical, layout.arrangement)
+            assertFalse(layout.scrollVertical)
+            assertEquals(0.dp, layout.immersiveTrackDetailsInset)
+        }
+        assertRejected(DefaultPlayerPresetError.IMMUTABLE_PRESET, selected.delete(immersive))
+        assertRejected(DefaultPlayerPresetError.IMMUTABLE_PRESET, selected.rename(immersive, "New name"))
+        assertRejected(DefaultPlayerPresetError.IMMUTABLE_PRESET,
+            selected.update(immersive, baseAppearance, editedLayout, selectAfterSave = true))
+        val copy = selected.duplicate(immersive, first.id, "Immersive copy", selectAfterSave = true).state()
+        assertEquals(first, copy.selectedIdentity)
+        assertEquals(configuration, copy.selectedPreset.configuration)
+        assertEquals(default, state.selectedIdentity)
+    }
+
+    @Test fun selectingRevisedImmersiveFactoryKeepsPreviouslySavedCopiesIntact() {
+        val priorRecipe = ModernPlayerAppearance(
+            artwork = ModernArtworkAppearance(presentation = ModernArtworkPresentation.IMMERSIVE,
+                immersiveTrackDetailsPlacement = ModernImmersiveTrackDetailsPlacement.OVER_FADE),
+            controls = ModernControlAppearance(style = ModernControlStyle.CAPSULE,
+                emphasis = ModernPlayPauseEmphasis.PROMINENT),
+            showStatusBar = false
+        )
+        val saved = DefaultPlayerPresetState.empty().create(
+            first.id, "Saved immersive", priorRecipe, selectAfterSave = true).state()
+        val factory = saved.select(BuiltIn(DefaultPlayerBuiltInPreset.IMMERSIVE)).state()
+        assertNotEquals(priorRecipe, factory.selectedPreset.configuration.appearance)
+        assertEquals(saved.customPresets, factory.customPresets)
+        assertEquals(priorRecipe, factory.select(first).state().selectedPreset.configuration.appearance)
+    }
+
+    @Test fun localizedImmersiveNamesAreReservedForNewWritesButExistingOwnersRemainUsable() {
+        val appearance = colorfulAppearance
+        val recovered = DefaultPlayerPresetState.recover(listOf(
+            DefaultPlayerPresetCandidate(first, "Immersive", appearance, editedLayout),
+            DefaultPlayerPresetCandidate(second, "INMERSIVO", baseAppearance, DefaultPlayerLayoutRequest())
+        ), first)
+        assertTrue(recovered.problems.isEmpty())
+        val catalog = recovered.state
+        assertEquals(first, catalog.selectedIdentity)
+        assertEquals(listOf("Immersive", "INMERSIVO"), catalog.customPresets.map { it.name })
+        assertEquals(appearance, catalog.selectedPreset.configuration.appearance)
+        assertEquals(second, catalog.select(second).state().selectedIdentity)
+        assertSame(catalog, catalog.rename(first, " Immersive ").state())
+        assertEquals(baseAppearance, catalog.update(first, baseAppearance, editedLayout).state()
+            .selectedPreset.configuration.appearance)
+        for (name in listOf(" IMMERSIVE ", "inmersivo")) {
+            assertRejected(DefaultPlayerPresetError.DUPLICATE_NAME, catalog.create("new", name, baseAppearance))
+            assertRejected(DefaultPlayerPresetError.DUPLICATE_NAME, catalog.rename(first, name))
+            assertRejected(DefaultPlayerPresetError.DUPLICATE_NAME, catalog.duplicate(first, "copy", name))
+        }
+        assertEquals("My cover", catalog.rename(first, "My cover").state().selectedPreset
+            .let { (it as DefaultPlayerPreset.Custom).name })
     }
 
     @Test

@@ -40,6 +40,8 @@ class DefaultPlayerRuntimePlan private constructor(
 
     val hasArtwork: Boolean get() = contains(DefaultPlayerSection.ARTWORK)
     val hasImmersiveArtwork: Boolean get() = artworkPresentation == ModernArtworkPresentation.IMMERSIVE
+    val trackDetailsFollowArtwork: Boolean get() =
+        hasImmersiveArtwork && sections.getOrNull(1)?.section == DefaultPlayerSection.METADATA
     val hasMetadata: Boolean get() = contains(DefaultPlayerSection.METADATA)
     val hasMetadataDestination: Boolean get() = metadataVisibility.hasDestination
 

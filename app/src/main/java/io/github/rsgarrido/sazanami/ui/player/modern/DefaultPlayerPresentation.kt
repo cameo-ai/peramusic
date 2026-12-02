@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -73,6 +75,9 @@ internal fun DefaultPlayerPresentation(
     }
     val immersive = layout?.immersiveArtworkHeight != null
     val scrolls = usesDefaultPlayerVerticalScroll(appearance, layout, runtimePlan)
+    if (immersive && !scrolls) {
+        LaunchedEffect(scrollState) { if (scrollState.value != 0) scrollState.scrollTo(0) }
+    }
     val immersiveDetailsViewport = if (immersive && scrolls) {
         val insetPx = with(LocalDensity.current) { requireNotNull(layout).immersiveStatusBarInset.roundToPx() }
         if (insetPx > 0) remember(insetPx) { ImmersiveDetailsViewport(insetPx.toFloat()) } else null
@@ -235,7 +240,8 @@ internal fun DefaultPlayerPresentation(
                     } else {
                         DefaultPlayerSectionFlow(runtimePlan.sectionsIn(DefaultPlayerRegion.CONTENT), arrangement,
                             appearance, flexibleGap, artwork, metadata, utilityActions, progress, controls, afterUtilityActions,
-                            immersive = immersive, immersiveDetailsViewport = immersiveDetailsViewport)
+                            immersive = immersive, immersiveDetailsViewport = immersiveDetailsViewport,
+                            trackDetailsInset = layout?.immersiveTrackDetailsInset ?: 0.dp)
                     }
                 }
             }
@@ -253,8 +259,8 @@ internal fun usesDefaultPlayerVerticalScroll(
     appearance: ModernPlayerAppearance,
     layout: DefaultPlayerLayout?,
     plan: DefaultPlayerRuntimePlan?
-): Boolean = layout?.scrollVertical == true ||
-    plan?.arrangement == DefaultPlayerArrangement.Vertical && plan.isCustomFlow(appearance)
+): Boolean = if (layout?.immersiveArtworkHeight != null) layout.scrollVertical else
+    layout?.scrollVertical == true || plan?.arrangement == DefaultPlayerArrangement.Vertical && plan.isCustomFlow(appearance)
 
 /** One bounded dispatcher shared by Vertical, horizontal details and Wide's lower progress. */
 @Composable
@@ -271,9 +277,16 @@ private fun ColumnScope.DefaultPlayerSectionFlow(
     afterUtilityActions: @Composable () -> Unit,
     controlsWidth: Dp? = null,
     immersive: Boolean = false,
-    immersiveDetailsViewport: ImmersiveDetailsViewport? = null
+    immersiveDetailsViewport: ImmersiveDetailsViewport? = null,
+    trackDetailsInset: Dp = 0.dp
 ) {
     sections.forEachIndexed { index, section ->
+        if (trackDetailsInset > 0.dp && index < 2) {
+            if (index == 0) key(DefaultPlayerSection.ARTWORK, DefaultPlayerSection.METADATA) {
+                ImmersiveArtworkAndDetails(trackDetailsInset, immersiveDetailsViewport, artwork, metadata)
+            }
+            return@forEachIndexed
+        }
         key(section) {
             if (index > 0) when (playerRegionGap(sections[index - 1], section, arrangement)) {
                 VerticalPlayerGap.NONE -> Unit
@@ -302,6 +315,32 @@ private fun ColumnScope.DefaultPlayerSectionFlow(
         }
     }
     if (sections.lastOrNull() == DefaultPlayerSection.PLAYBACK_CONTROLS) Spacer(Modifier.height(20.dp))
+}
+
+/** Place the original leaves once, with their real bounds and semantics. Later sections start
+ * after the union, even if the current track's metadata is shorter than the planned inset. */
+@Composable
+private fun ImmersiveArtworkAndDetails(
+    inset: Dp,
+    viewport: ImmersiveDetailsViewport?,
+    artwork: @Composable () -> Unit,
+    metadata: @Composable () -> Unit
+) {
+    Layout(content = {
+        Box { artwork() }
+        Column(Modifier.fillMaxWidth().then(viewport?.clipDetails() ?: Modifier)
+            .padding(horizontal = ModernPlayerDefaults.ContentHorizontalPadding)) { metadata() }
+    }) { children, constraints ->
+        val art = children[0].measure(constraints.copy(minHeight = 0))
+        val detailsTop = (art.height - inset.roundToPx()).coerceAtLeast(0)
+        val details = children[1].measure(constraints.copy(minHeight = 0,
+            maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight - detailsTop).coerceAtLeast(0)
+            else constraints.maxHeight))
+        layout(maxOf(art.width, details.width), maxOf(art.height, detailsTop + details.height)) {
+            art.placeRelative(0, 0)
+            details.placeRelative(0, detailsTop, zIndex = 1f)
+        }
+    }
 }
 
 /** Keep details below the reserved input band as they scroll, while allowing decorative art into it. */

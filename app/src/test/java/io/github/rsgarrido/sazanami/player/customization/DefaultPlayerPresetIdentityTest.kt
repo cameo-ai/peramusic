@@ -11,10 +11,11 @@ import org.junit.Test
 class DefaultPlayerPresetIdentityTest {
     @Test
     fun builtInIdsAreStableAndUnknownOrLocalizedNamesDoNotResolve() {
-        assertEquals(listOf("default", "artwork_focus", "minimal", "colorful"),
+        assertEquals(listOf("default", "artwork_focus", "minimal", "colorful", "immersive"),
             DefaultPlayerBuiltInPreset.entries.map { it.id })
         DefaultPlayerBuiltInPreset.entries.forEach { assertEquals(it, DefaultPlayerBuiltInPreset.fromId(it.id)) }
         assertNull(DefaultPlayerBuiltInPreset.fromId("Artwork Focus"))
+        assertNull(DefaultPlayerBuiltInPreset.fromId("Inmersivo"))
         assertNull(DefaultPlayerBuiltInPreset.fromId("future"))
         assertNull(DefaultPlayerBuiltInPreset.fromId(null))
     }

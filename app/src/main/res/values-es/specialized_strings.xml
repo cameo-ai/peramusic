@@ -53,6 +53,7 @@
     <string name="modern_preset_artwork_focus">Portada destacada</string>
     <string name="modern_preset_minimal">Minimalista</string>
     <string name="modern_preset_colorful">Colorido</string>
+    <string name="modern_preset_immersive">Inmersivo</string>
     <string name="modern_choice_my_player">Mi reproductor</string>
     <string name="modern_choice_default">Predeterminado</string>
     <string name="history_reason_metadata_match">Coinciden el título, el artista y el álbum</string>

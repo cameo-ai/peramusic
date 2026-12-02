@@ -130,6 +130,9 @@
     <string name="modern_option_artwork_coverage_balanced">Balanced</string>
     <string name="modern_option_artwork_coverage_extended">Extended</string>
     <string name="modern_artwork_fade">Artwork fade</string>
+    <string name="modern_track_details_placement">Track details placement</string>
+    <string name="modern_track_details_below_artwork">Below artwork</string>
+    <string name="modern_track_details_over_fade">Over fade</string>
     <string name="modern_option_artwork_fade_short">Short</string>
     <string name="modern_option_artwork_fade_medium">Medium</string>
     <string name="modern_option_artwork_fade_long">Long</string>

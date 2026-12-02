@@ -8,28 +8,36 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +55,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -165,13 +175,19 @@ internal fun DefaultPlayerPresetManagementScreen(
                 modifier = Modifier.fillMaxSize().testTag("defaultPlayerPresetList").selectableGroup(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
             ) {
-                item { PresetGroupTitle(R.string.default_player_presets_built_in) }
-                items(DefaultPlayerPresetState.builtInPresets, key = { presetRowKey(it.identity) }) { preset ->
+                val builtIns = DefaultPlayerPresetState.builtInPresets
+                item {
+                    PresetGroupTitle(R.string.default_player_presets_built_in,
+                        Modifier.padding(start = 4.dp, top = 12.dp, bottom = 8.dp))
+                }
+                itemsIndexed(builtIns, key = { _, preset -> presetRowKey(preset.identity) }) { index, preset ->
                     val presetName = preset.displayName()
                     PresetRow(
                         preset = preset,
                         selected = writable != null && catalog.selectedIdentity == preset.identity,
                         enabled = enabled,
+                        firstInGroup = index == 0,
+                        lastInGroup = index == builtIns.lastIndex,
                         onSelect = { submit(DefaultPlayerPresetManagementAction.Select(preset.identity)) },
                         onCustomize = { epoch?.let { onCustomize(preset.identity, it) } },
                         onDuplicate = {
@@ -181,23 +197,26 @@ internal fun DefaultPlayerPresetManagementScreen(
                     )
                 }
                 item {
-                    PresetGroupTitle(R.string.default_player_presets_custom, modifier = Modifier.padding(top = 12.dp))
-                    TextButton(
+                    CustomPresetGroupHeader(
                         enabled = enabled,
-                        modifier = Modifier.testTag("defaultPlayerPresetCreate"),
-                        onClick = { dialog = PresetDialog.Name(catalog.selectedIdentity, NameOperation.CREATE, "") }
-                    ) {
-                        Text(stringResource(R.string.default_player_presets_create))
-                    }
-                    if (catalog.customPresets.isEmpty() && writable != null) {
-                        SettingsFooterNote(stringResource(R.string.default_player_presets_empty))
+                        onCreate = { dialog = PresetDialog.Name(catalog.selectedIdentity, NameOperation.CREATE, "") }
+                    )
+                }
+                val customPresets = catalog.customPresets
+                if (customPresets.isEmpty() && writable != null) {
+                    item {
+                        PresetGroupSurface(first = true, last = true) {
+                            SettingsFooterNote(stringResource(R.string.default_player_presets_empty))
+                        }
                     }
                 }
-                items(catalog.customPresets, key = { presetRowKey(it.identity) }) { preset ->
+                itemsIndexed(customPresets, key = { _, preset -> presetRowKey(preset.identity) }) { index, preset ->
                     PresetRow(
                         preset = preset,
                         selected = writable != null && catalog.selectedIdentity == preset.identity,
                         enabled = enabled,
+                        firstInGroup = index == 0,
+                        lastInGroup = index == customPresets.lastIndex,
                         onSelect = { submit(DefaultPlayerPresetManagementAction.Select(preset.identity)) },
                         onCustomize = { epoch?.let { onCustomize(preset.identity, it) } },
                         onDuplicate = {
@@ -235,7 +254,10 @@ internal fun DefaultPlayerPresetManagementScreen(
                     ))
                 }
             },
-            onDismiss = dismiss
+            onDismiss = dismiss,
+            retainedName = if (prompt.operation == NameOperation.RENAME) {
+                (catalog?.resolve(prompt.target) as? DefaultPlayerPreset.Custom)?.name
+            } else null
         )
         is PresetDialog.Delete -> AlertDialog(
             onDismissRequest = dismiss,
@@ -278,7 +300,8 @@ internal fun DefaultPlayerPresetNameDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     confirmEnabled: Boolean = true,
-    @StringRes progressRes: Int? = null
+    @StringRes progressRes: Int? = null,
+    retainedName: String? = null
 ) {
     val builtInNames = displayedBuiltInPresetNames()
     var builtInCollision by remember(name) { mutableStateOf(false) }
@@ -313,7 +336,7 @@ internal fun DefaultPlayerPresetNameDialog(
                 enabled = !pending && confirmEnabled,
                 modifier = Modifier.testTag("defaultPlayerPresetConfirm"),
                 onClick = {
-                    builtInCollision = hasBuiltInName(name, builtInNames)
+                    builtInCollision = name.trim() != retainedName && hasBuiltInName(name, builtInNames)
                     if (!builtInCollision) onConfirm()
                 }
             ) {
@@ -334,10 +357,60 @@ private fun displayedBuiltInPresetNames(): List<String> =
 private fun PresetGroupTitle(@StringRes title: Int, modifier: Modifier = Modifier) {
     Text(
         stringResource(title),
-        modifier = modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+        modifier = modifier.semantics { heading() },
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary
+        color = MaterialTheme.colorScheme.onSurface
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CustomPresetGroupHeader(enabled: Boolean, onCreate: () -> Unit) {
+    val createDescription = stringResource(R.string.default_player_presets_create)
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier.heightIn(min = 48.dp).padding(start = 4.dp, end = 8.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            PresetGroupTitle(R.string.default_player_presets_custom)
+        }
+        FilledTonalButton(
+            enabled = enabled,
+            onClick = onCreate,
+            modifier = Modifier.testTag("defaultPlayerPresetCreate")
+                .semantics { contentDescription = createDescription }
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(
+                stringResource(R.string.default_player_presets_create_short),
+                modifier = Modifier.padding(start = 6.dp).clearAndSetSemantics {}
+            )
+        }
+    }
+}
+
+/** Shape the ends of each group while keeping every preset independently lazy and keyed. */
+@Composable
+private fun PresetGroupSurface(first: Boolean, last: Boolean, content: @Composable () -> Unit) {
+    val top = if (first) 16.dp else 0.dp
+    val bottom = if (last) 16.dp else 0.dp
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    ) {
+        Column {
+            content()
+            if (!last) HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f)
+            )
+        }
+    }
 }
 
 @Composable
@@ -345,6 +418,8 @@ private fun PresetRow(
     preset: DefaultPlayerPreset,
     selected: Boolean,
     enabled: Boolean,
+    firstInGroup: Boolean,
+    lastInGroup: Boolean,
     onSelect: () -> Unit,
     onCustomize: () -> Unit,
     onDuplicate: () -> Unit,
@@ -354,57 +429,61 @@ private fun PresetRow(
     val name = preset.displayName()
     val builtIn = preset is DefaultPlayerPreset.BuiltIn
     var menuOpen by remember(enabled) { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    PresetGroupSurface(firstInGroup, lastInGroup) {
         Row(
-            Modifier.weight(1f)
-                .testTag(presetRowKey(preset.identity))
-                .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.fillMaxWidth().then(
+                if (selected) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = .09f))
+                else Modifier
+            ).padding(end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            RadioButton(selected = selected, onClick = null, enabled = enabled)
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleSmall, overflow = TextOverflow.Ellipsis, maxLines = 2)
+            Row(
+                Modifier.weight(1f)
+                    .testTag(presetRowKey(preset.identity))
+                    .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                RadioButton(selected = selected, onClick = null, enabled = enabled)
                 Text(
-                    stringResource(if (builtIn) R.string.default_player_presets_builtin_kind else R.string.default_player_presets_custom_kind),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                    overflow = TextOverflow.Ellipsis, maxLines = 2
                 )
             }
-        }
-        Box {
-            IconButton(enabled = enabled, onClick = { menuOpen = true }, modifier = Modifier.testTag(
-                "${presetRowKey(preset.identity)}-actions"
-            )) {
-                Icon(
-                    Icons.Default.MoreVert,
-                    contentDescription = stringResource(
-                        if (builtIn) R.string.default_player_presets_builtin_actions else R.string.default_player_presets_custom_actions,
-                        name
+            Box {
+                IconButton(enabled = enabled, onClick = { menuOpen = true }, modifier = Modifier.testTag(
+                    "${presetRowKey(preset.identity)}-actions"
+                )) {
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = stringResource(
+                            if (builtIn) R.string.default_player_presets_builtin_actions else R.string.default_player_presets_custom_actions,
+                            name
+                        )
                     )
-                )
-            }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                PresetMenuItem(if (builtIn) R.string.default_player_presets_customize_copy else R.string.default_player_presets_customize) {
-                    menuOpen = false
-                    onCustomize()
                 }
-                PresetMenuItem(R.string.default_player_presets_duplicate) {
-                    menuOpen = false
-                    onDuplicate()
-                }
-                onRename?.let {
-                    PresetMenuItem(R.string.default_player_presets_rename) {
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    PresetMenuItem(if (builtIn) R.string.default_player_presets_customize_copy else R.string.default_player_presets_customize) {
                         menuOpen = false
-                        it()
+                        onCustomize()
                     }
-                }
-                onDelete?.let {
-                    PresetMenuItem(R.string.default_player_presets_delete) {
+                    PresetMenuItem(R.string.default_player_presets_duplicate) {
                         menuOpen = false
-                        it()
+                        onDuplicate()
+                    }
+                    onRename?.let {
+                        PresetMenuItem(R.string.default_player_presets_rename) {
+                            menuOpen = false
+                            it()
+                        }
+                    }
+                    onDelete?.let {
+                        PresetMenuItem(R.string.default_player_presets_delete) {
+                            menuOpen = false
+                            it()
+                        }
                     }
                 }
             }
@@ -445,6 +524,7 @@ private fun DefaultPlayerBuiltInPreset.displayNameRes(): Int = when (this) {
     DefaultPlayerBuiltInPreset.ARTWORK_FOCUS -> R.string.modern_preset_artwork_focus
     DefaultPlayerBuiltInPreset.MINIMAL -> R.string.modern_preset_minimal
     DefaultPlayerBuiltInPreset.COLORFUL -> R.string.modern_preset_colorful
+    DefaultPlayerBuiltInPreset.IMMERSIVE -> R.string.modern_preset_immersive
 }
 
 @StringRes
@@ -470,7 +550,8 @@ internal fun DefaultPlayerPresetWriteResult.errorMessageRes(): Int = when (this)
 
 private fun hasBuiltInName(name: String, builtInNames: List<String>): Boolean {
     val key = DefaultPlayerPresetConstraints.nameComparisonKey(name)
-    return builtInNames.any { DefaultPlayerPresetConstraints.nameComparisonKey(it) == key }
+    return DefaultPlayerPresetConstraints.isImmersiveFactoryName(key) ||
+        builtInNames.any { DefaultPlayerPresetConstraints.nameComparisonKey(it) == key }
 }
 
 private fun suggestedCopyName(

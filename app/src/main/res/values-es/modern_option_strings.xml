@@ -130,6 +130,9 @@
     <string name="modern_option_artwork_coverage_balanced">Equilibrada</string>
     <string name="modern_option_artwork_coverage_extended">Extendida</string>
     <string name="modern_artwork_fade">Desvanecimiento de la portada</string>
+    <string name="modern_track_details_placement">Posición de los detalles de la pista</string>
+    <string name="modern_track_details_below_artwork">Debajo de la portada</string>
+    <string name="modern_track_details_over_fade">Sobre el desvanecimiento</string>
     <string name="modern_option_artwork_fade_short">Corto</string>
     <string name="modern_option_artwork_fade_medium">Medio</string>
     <string name="modern_option_artwork_fade_long">Largo</string>

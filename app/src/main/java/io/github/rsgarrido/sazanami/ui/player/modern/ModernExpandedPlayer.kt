@@ -222,6 +222,7 @@ internal fun ModernExpandedPlayer(
                     decoratePages = defaultMorphVisualState == null,
                     artworkRequestSizePx = expandedArtworkRequestSizePx,
                     immersiveHeight = defaultPlayerLayout?.immersiveArtworkHeight,
+                    immersiveTrackDetailsInset = defaultPlayerLayout?.immersiveTrackDetailsInset ?: 0.dp,
                     onViewArtwork = modernArtworkClickCallback(
                         onViewArtwork, displayedCarouselSongs.current, currentSong,
                         playerMorphState, lyricsTransitionState, carouselState,

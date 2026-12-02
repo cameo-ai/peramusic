@@ -1,5 +1,7 @@
 package io.github.rsgarrido.sazanami.ui.settings
 
+import androidx.annotation.StringRes
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPresentation
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkCoverage
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkFade
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveTrackDetailsPlacement
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMode
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
@@ -239,7 +242,8 @@ internal fun DefaultPlayerBackgroundControls(
 @Composable
 internal fun DefaultPlayerArtworkControls(
     appearance: ModernPlayerAppearance,
-    onAppearanceEdited: ((ModernPlayerAppearance) -> ModernPlayerAppearance) -> Unit
+    onAppearanceEdited: ((ModernPlayerAppearance) -> ModernPlayerAppearance) -> Unit,
+    @StringRes placementHint: Int?
 ) {
     ChoiceGroup(
         "artwork_presentation", stringResource(R.string.modern_artwork_presentation), ModernArtworkPresentation.entries,
@@ -255,6 +259,14 @@ internal fun DefaultPlayerArtworkControls(
             "immersive_artwork_fade", stringResource(R.string.modern_artwork_fade), ModernImmersiveArtworkFade.entries,
             appearance.artwork.immersiveFade, { stringResource(it.labelRes) }
         ) { value -> onAppearanceEdited { it.copy(artwork = it.artwork.copy(immersiveFade = value)) } }
+        ChoiceGroup(
+            "immersive_track_details_placement", stringResource(R.string.modern_track_details_placement),
+            ModernImmersiveTrackDetailsPlacement.entries,
+            appearance.artwork.immersiveTrackDetailsPlacement, { stringResource(it.labelRes) }
+        ) { value -> onAppearanceEdited { it.copy(artwork = it.artwork.copy(immersiveTrackDetailsPlacement = value)) } }
+        if (placementHint != null) {
+            Text(stringResource(placementHint), style = MaterialTheme.typography.bodySmall)
+        }
         DefaultPlayerArtworkFitControl(appearance, onAppearanceEdited)
         return
     }

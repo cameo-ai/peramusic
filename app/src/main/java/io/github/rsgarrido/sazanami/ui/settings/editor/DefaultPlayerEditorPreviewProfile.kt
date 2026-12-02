@@ -13,6 +13,8 @@ import io.github.rsgarrido.sazanami.ui.player.modern.resolveDefaultPlayerLayout
 
 internal val editorPreviewCanvasInset = 16.dp
 internal val editorPreviewStatusBarHeight = 24.dp
+// The bundled Quiet Tide image is 640 × 640. The preview never inspects live artwork.
+private const val EDITOR_PREVIEW_ARTWORK_ASPECT = 1f
 internal const val MIN_COMPACT_EDITOR_PREVIEW_SCALE = .18f
 internal const val DEFAULT_COMPACT_EDITOR_PREVIEW_SCALE = .28f
 
@@ -49,7 +51,8 @@ internal enum class DefaultPlayerEditorPreviewArrangement(
             insets = DefaultPlayerInsets(top = editorPreviewStatusBarHeight),
             appearance = working.appearance,
             preferredLandscapeLayout = preference,
-            layoutConfiguration = working.layout
+            layoutConfiguration = working.layout,
+            fittedArtworkAspect = EDITOR_PREVIEW_ARTWORK_ASPECT
         )
         return DefaultPlayerEditorPreviewProfile(layout, DefaultPlayerRuntimePlan.from(working, layout.arrangement))
     }

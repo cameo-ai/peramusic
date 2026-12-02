@@ -34,7 +34,9 @@ data class DefaultPlayerLayout(
     /** Reserved only by Wide Waveform, including the Slider input area and visible timestamps. */
     val progressRegionHeight: Dp = 0.dp,
     /** The resolved rectangular foreground uses [artworkSize] for its width. */
-    val immersiveArtworkHeight: Dp? = null
+    val immersiveArtworkHeight: Dp? = null,
+    /** The distance from the artwork's lower edge to the start of Track details. */
+    val immersiveTrackDetailsInset: Dp = 0.dp
 ) {
     internal val immersiveStatusBarInset: Dp
         get() = if (immersiveArtworkHeight != null) safePadding.calculateTopPadding() else 0.dp
@@ -96,7 +98,8 @@ internal fun resolveDefaultPlayerLayout(
     appearance: ModernPlayerAppearance = ModernPlayerAppearance.Default,
     albumArtSize: Dp = ModernPlayerDefaults.MaximumArtworkSize,
     preferredLandscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED,
-    layoutConfiguration: DefaultPlayerLayoutConfiguration? = null
+    layoutConfiguration: DefaultPlayerLayoutConfiguration? = null,
+    fittedArtworkAspect: Float? = null
 ): DefaultPlayerLayout {
     // Explicit compatibility boundary. Trailing artwork alone doesn't change legacy budgets.
     val legacy = layoutConfiguration == null || layoutConfiguration.hiddenElements.isEmpty() &&
@@ -174,24 +177,33 @@ internal fun resolveDefaultPlayerLayout(
         else -> DefaultPlayerArrangement.Vertical
     }
     val horizontal = arrangement != DefaultPlayerArrangement.Vertical
-    val immersiveHeight = if (!horizontal && verticalPlan.hasImmersiveArtwork) {
-        val viewport = (height - insets.bottom).coerceAtLeast(0.dp)
-        val safeHeight = (viewport - insets.top).coerceAtLeast(0.dp)
-        // Cap the basis rather than the result so profiles stay distinct on tall tablets.
-        (minOf(1_000.dp, safeHeight) * appearance.artwork.immersiveCoverage.viewportFraction)
-            .coerceAtLeast(insets.top).coerceAtMost(viewport)
-    } else null
-    val verticalReserved = if (immersiveHeight != null) defaultPlayerContentBudget(
-        verticalPlan, defaultPlayerMetadataBudget(verticalPlan, textScale, appearance.metadata),
-        wideSeekHeight, controlHeight(usableWidth), appearance
+    val immersive = !horizontal && verticalPlan.hasImmersiveArtwork
+    val metadataBudget = if (immersive) defaultPlayerMetadataBudget(verticalPlan, textScale, appearance.metadata)
+        else 0.dp
+    val verticalReserved = if (immersive) defaultPlayerContentBudget(
+        verticalPlan, metadataBudget, wideSeekHeight, controlHeight(usableWidth), appearance
     ) else if (useLegacySizing) verticalDefaultReservedHeight(appearance)
         else contentHeight(DefaultPlayerArrangement.Vertical)
+    val immersiveWidth = (width - insets.left - insets.right).coerceAtLeast(0.dp)
+    val immersiveComposition = if (immersive) resolveImmersiveArtworkComposition(
+        width = immersiveWidth,
+        viewportHeight = height - insets.bottom,
+        topInset = insets.top,
+        detailsBudget = verticalReserved,
+        metadataBudget = metadataBudget,
+        belowArtworkGap = playerSectionGapDp(DefaultPlayerSection.ARTWORK, DefaultPlayerSection.METADATA,
+            arrangement, appearance.layout.density, immersive = true),
+        appearance = appearance.artwork,
+        overlapEligible = verticalPlan.trackDetailsFollowArtwork &&
+            appearance.artwork.immersiveTrackDetailsPlacement == ModernImmersiveTrackDetailsPlacement.OVER_FADE,
+        fittedArtworkAspect = fittedArtworkAspect
+    ) else null
     val artwork = if (!hasArtwork) 0.dp else if (horizontal) {
         minOf(albumArtSize * appearance.artwork.size.maximumScale,
             if (wideWaveform) upperHeight else usableHeight,
             usableWidth - gap - minimumDetailsWidth)
-    } else if (immersiveHeight != null) {
-        (width - insets.left - insets.right).coerceAtLeast(0.dp)
+    } else if (immersive) {
+        immersiveWidth
     } else if (useLegacySizing) {
         verticalDefaultArtworkSize(width, height, appearance, albumArtSize)
     } else {
@@ -212,18 +224,17 @@ internal fun resolveDefaultPlayerLayout(
         safePadding = PaddingValues.Absolute(insets.left, insets.top, insets.right, insets.bottom),
         minimumDetailsHeight = when {
             wideWaveform -> minimumUpperDetailsHeight
-            immersiveHeight != null -> verticalReserved
+            immersive -> verticalReserved
             !horizontal && !useLegacySizing -> verticalReserved
             else -> minimumDetailsHeight
         },
         density = appearance.layout.density,
-        scrollVertical = if (immersiveHeight != null) {
-            height - insets.bottom - ModernPlayerDefaults.ContentVerticalPadding < verticalReserved + immersiveHeight
-        } else !horizontal && usableHeight < (if (useLegacySizing) {
+        scrollVertical = immersiveComposition?.scrolls ?: (!horizontal && usableHeight < (if (useLegacySizing) {
             maxOf(verticalReserved + 112.dp, minimumDetailsHeight + 136.dp)
-        } else verticalReserved + (if (hasArtwork) 112.dp else 0.dp)),
+        } else verticalReserved + (if (hasArtwork) 112.dp else 0.dp))),
         progressRegionHeight = if (wideWaveform) wideSeekHeight else 0.dp,
-        immersiveArtworkHeight = immersiveHeight
+        immersiveArtworkHeight = immersiveComposition?.artworkHeight,
+        immersiveTrackDetailsInset = immersiveComposition?.trackDetailsInset ?: 0.dp
     )
 }
 

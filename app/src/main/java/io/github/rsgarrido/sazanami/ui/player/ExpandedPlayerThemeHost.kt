@@ -371,7 +371,7 @@ internal fun ExpandedPlayerThemeHost(
                             playerLayout = appliedLayout
                         )
                     }
-                    val artworkPalette = rememberModernArtworkPalette(
+                    val artworkPalette = liveDefault?.artworkPalette ?: rememberModernArtworkPalette(
                         song = currentSong,
                         fallbackAccent = modernStyle.accentColor
                     )

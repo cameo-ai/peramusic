@@ -5,6 +5,8 @@ import androidx.compose.ui.res.stringResource
 import io.github.rsgarrido.sazanami.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
@@ -29,8 +31,11 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import coil.request.ImageRequest
 import coil.size.Precision
 import io.github.rsgarrido.sazanami.data.Song
@@ -67,7 +72,8 @@ internal fun ModernPlayerArtwork(
     onViewArtwork: ((Song) -> Unit)? = null,
     decoratePages: Boolean = true,
     artworkRequestSizePx: Int? = null,
-    immersiveHeight: Dp? = null
+    immersiveHeight: Dp? = null,
+    immersiveTrackDetailsInset: Dp = 0.dp
 ) {
     val carouselItems = carouselSongs.items()
 
@@ -91,7 +97,8 @@ internal fun ModernPlayerArtwork(
                 decoratePages = decoratePages,
                 artworkRequestSizePx = artworkRequestSizePx,
                 onViewArtwork = onViewArtwork,
-                immersiveHeight = immersiveHeight
+                immersiveHeight = immersiveHeight,
+                immersiveTrackDetailsInset = immersiveTrackDetailsInset
             )
         }
     }
@@ -110,8 +117,14 @@ internal fun ModernPlayerArtworkPages(
     artworkRequestSizePx: Int? = null,
     modifier: Modifier = Modifier,
     onViewArtwork: ((Song) -> Unit)? = null,
-    immersiveHeight: Dp? = null
+    immersiveHeight: Dp? = null,
+    immersiveTrackDetailsInset: Dp = 0.dp
 ) {
+    val separateViewerRegion = immersiveHeight != null && immersiveTrackDetailsInset > 0.dp
+    val viewerSong = if (separateViewerRegion && onViewArtwork != null && carouselState.isIdle &&
+        fitFrameProgress == 1f) {
+        carouselItems.firstOrNull { it.isCurrent }?.song?.takeIf { it.albumArtUri != null }
+    } else null
     Box(
         modifier = modifier.fillMaxSize().then(if (immersiveHeight != null) Modifier.clipToBounds() else Modifier),
         contentAlignment = Alignment.Center
@@ -140,8 +153,10 @@ internal fun ModernPlayerArtworkPages(
                     if (transform.rotationY != 0f) {
                         cameraDistance = COVER_FLOW_CAMERA_DISTANCE_MULTIPLIER * density
                     }
-                }.artworkViewerClick(item.song, onViewArtwork.takeIf { item.isCurrent && carouselState.isIdle && fitFrameProgress == 1f })
-                val contentDescription = if (item.isCurrent) {
+                }.artworkViewerClick(item.song, onViewArtwork.takeIf {
+                    !separateViewerRegion && item.isCurrent && carouselState.isIdle && fitFrameProgress == 1f
+                })
+                val contentDescription = if (item.isCurrent && viewerSong == null) {
                     stringResource(R.string.player_album_art_for, item.song.title)
                 } else {
                     null
@@ -176,10 +191,17 @@ internal fun ModernPlayerArtworkPages(
                         requestSizePx = artworkRequestSizePx,
                         elevation = pageElevation.dp,
                         modifier = pageModifier,
-                        immersiveHeight = immersiveHeight
+                        immersiveHeight = immersiveHeight,
+                        immersiveTrackDetailsInset = immersiveTrackDetailsInset
                     )
                 }
             }
+        }
+        if (viewerSong != null) {
+            val label = stringResource(R.string.player_album_art_for, viewerSong.title)
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                .height((requireNotNull(immersiveHeight) - immersiveTrackDetailsInset).coerceAtLeast(0.dp))
+                .artworkViewerClick(viewerSong, onViewArtwork).semantics { contentDescription = label })
         }
     }
 }
@@ -232,7 +254,8 @@ internal fun ModernPlayerArtworkSurface(
     modifier: Modifier = Modifier,
     fitFrameProgress: Float = 1f,
     requestSizePx: Int? = null,
-    immersiveHeight: Dp? = null
+    immersiveHeight: Dp? = null,
+    immersiveTrackDetailsInset: Dp = 0.dp
 ) {
     val clippingPolicy = modernArtworkTransitionClippingPolicy()
     if (immersiveHeight != null) {
@@ -241,9 +264,10 @@ internal fun ModernPlayerArtworkSurface(
         val strength = rememberUpdatedState(progress)
         val fit = rememberUpdatedState(appearance.fit)
         val fade = rememberUpdatedState(appearance.immersiveFade)
+        val inset = rememberUpdatedState(with(LocalDensity.current) { immersiveTrackDetailsInset.toPx() })
         val decorate = remember {
             { painter: Painter ->
-                ImmersiveArtworkPainter(painter, { fit.value }, { fade.value }, { strength.value })
+                ImmersiveArtworkPainter(painter, { fit.value }, { fade.value }, { strength.value }, { inset.value })
             }
         }
         Box(

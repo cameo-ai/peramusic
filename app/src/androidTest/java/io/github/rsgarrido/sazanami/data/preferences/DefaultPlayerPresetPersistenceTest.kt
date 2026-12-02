@@ -39,6 +39,7 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPresentation
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkCoverage
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkFade
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveTrackDetailsPlacement
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlDistribution
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernDurationDisplay
@@ -464,7 +465,8 @@ class DefaultPlayerPresetPersistenceTest {
             borderColorArgb = 0xFF9ABCEFL,
             presentation = ModernArtworkPresentation.IMMERSIVE,
             immersiveCoverage = ModernImmersiveArtworkCoverage.EXTENDED,
-            immersiveFade = ModernImmersiveArtworkFade.LONG
+            immersiveFade = ModernImmersiveArtworkFade.LONG,
+            immersiveTrackDetailsPlacement = ModernImmersiveTrackDetailsPlacement.OVER_FADE
         ),
         controls = base.controls.copy(style = ModernControlStyle.CAPSULE,
             emphasis = ModernPlayPauseEmphasis.PROMINENT, distribution = ModernControlDistribution.SPREAD),

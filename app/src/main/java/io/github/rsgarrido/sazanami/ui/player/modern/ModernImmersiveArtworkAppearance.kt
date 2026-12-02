@@ -42,3 +42,12 @@ enum class ModernImmersiveArtworkFade(
 
 internal fun ModernArtworkPresentation.effectiveFor(arrangement: DefaultPlayerArrangement): ModernArtworkPresentation =
     if (arrangement == DefaultPlayerArrangement.Vertical) this else ModernArtworkPresentation.TRADITIONAL
+
+enum class ModernImmersiveTrackDetailsPlacement(val storageValue: String, @get:StringRes val labelRes: Int) {
+    BELOW_ARTWORK("below_artwork", R.string.modern_track_details_below_artwork),
+    OVER_FADE("over_fade", R.string.modern_track_details_over_fade);
+
+    companion object {
+        fun fromStorageValue(value: String?) = entries.firstOrNull { it.storageValue == value } ?: BELOW_ARTWORK
+    }
+}
