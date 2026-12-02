@@ -202,6 +202,9 @@ import io.github.rsgarrido.sazanami.ui.settings.editor.editorPreviewStatusBarHei
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMode
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPresentation
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkCoverage
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkFade
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
@@ -4690,6 +4693,24 @@ class MusicPlayerPresentationTest {
             assertEquals(shownLayout, composeRule.runOnIdle { fixture.resolvedPlayerLayout })
         }
 
+        val immersiveVisible = visible.copy(appearance = visible.appearance.copy(
+            artwork = visible.appearance.artwork.copy(presentation = ModernArtworkPresentation.IMMERSIVE)
+        ))
+        val immersiveHidden = immersiveVisible.copy(appearance = immersiveVisible.appearance.copy(showStatusBar = false))
+        composeRule.runOnIdle { fixture.committedDefault.value = immersiveVisible }
+        awaitLiveApplied(fixture, immersiveVisible)
+        val immersiveShownGeometry = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        awaitWindowBars(statusVisible = true, darkStatusIcons = false, darkNavigationIcons = false)
+        composeRule.runOnIdle { fixture.committedDefault.value = immersiveHidden }
+        awaitLiveApplied(fixture, immersiveHidden)
+        awaitWindowBars(statusVisible = false, darkNavigationIcons = false)
+        val immersiveHiddenGeometry = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        assertEquals(immersiveShownGeometry.frame.generation, immersiveHiddenGeometry.frame.generation)
+        assertEquals(immersiveShownGeometry.expanded, immersiveHiddenGeometry.expanded)
+        composeRule.runOnIdle { fixture.committedDefault.value = hidden }
+        awaitLiveApplied(fixture, hidden)
+        awaitExpandedSnapshot(fixture)
+
         composeRule.runOnIdle {
             fixture.morph.beginDragWithRange(100f)
             fixture.morph.dragBy(45f)
@@ -4789,7 +4810,10 @@ class MusicPlayerPresentationTest {
                     cornerRounding = ModernArtworkCornerRounding.GENEROUS,
                     borderThickness = ModernArtworkBorderThickness.THICK,
                     borderColorMode = ModernArtworkBorderColorMode.CUSTOM,
-                    borderColorArgb = borderColor
+                    borderColorArgb = borderColor,
+                    presentation = ModernArtworkPresentation.IMMERSIVE,
+                    immersiveCoverage = ModernImmersiveArtworkCoverage.COMPACT,
+                    immersiveFade = ModernImmersiveArtworkFade.LONG
                 ),
                 showStatusBar = false,
                 metadata = savedTypography,
@@ -4897,6 +4921,9 @@ class MusicPlayerPresentationTest {
             chooseAppearance("border_thickness_THICK")
             chooseAppearance("border_color_mode_CUSTOM")
             chooseAppearance("artwork_border_swatch_FF49351F")
+            chooseAppearance("artwork_presentation_IMMERSIVE")
+            chooseAppearance("immersive_artwork_coverage_COMPACT")
+            chooseAppearance("immersive_artwork_fade_LONG")
             editTypography(savedTypography)
             editTransport(savedControls, savedProgress)
             composeRule.onNodeWithTag("default_player_editor_appearance_group_screen").performScrollTo().performClick()
@@ -4942,6 +4969,17 @@ class MusicPlayerPresentationTest {
             assertRenderedColor(Color(gradient.endColorArgb.toInt()), background[background.width - 2, background.height / 2])
             val artwork = composeRule.onNodeWithTag(ArtworkViewerEntryTag).assertIsDisplayed().captureToImage().toPixelMap()
             assertRenderedColor(Color(borderColor.toInt()), artwork[artwork.width / 2, 0])
+            val horizontalViewport = composeRule.runOnIdle {
+                fixture.viewport.value.also { fixture.viewport.value = DpSize(412.dp, 900.dp) }
+            }
+            val immersive = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+            assertEquals(DefaultPlayerArrangement.Vertical, immersive.arrangement)
+            assertEquals(immersive.expanded.surface.width, immersive.expanded.artwork.width, 1f)
+            assertEquals(immersive.expanded.surface.top, immersive.expanded.artwork.top, 1f)
+            assertTrue(placedProgressBounds().top >= immersive.expanded.artwork.bottom)
+            composeRule.onAllNodesWithTag(ArtworkViewerEntryTag).assertCountEquals(1)
+            composeRule.runOnIdle { fixture.viewport.value = horizontalViewport }
+            awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
             composeRule.onNodeWithText(song.title).assertIsDisplayed()
             val savedTitleStyle = renderedDefaultMetadataLayout(song.title).layoutInput.style
             assertEquals(28.8f, savedTitleStyle.fontSize.value, 0.01f)
@@ -5342,10 +5380,17 @@ class MusicPlayerPresentationTest {
         }
     }
 
-    @Test fun previewAndLiveDefaultAgreeOnArtworkAndTransportAtMatchingViewports() {
+    @Test fun previewAndLiveDefaultAgreeOnArtworkAndTransportAtMatchingViewports() =
+        assertPreviewAndLiveGeometry(ModernArtworkPresentation.TRADITIONAL)
+
+    @Test fun previewAndLiveImmersiveAgreeAtMatchingViewportsAndBothHorizontalFallbacks() =
+        assertPreviewAndLiveGeometry(ModernArtworkPresentation.IMMERSIVE)
+
+    private fun assertPreviewAndLiveGeometry(presentation: ModernArtworkPresentation) {
         val fixture = liveDefaultFixture()
         val base = fixture.appearance.value
         val request = DefaultPlayerConfigurationSnapshot.fromLegacy(base.copy(
+            artwork = base.artwork.copy(presentation = presentation),
             layout = base.layout.copy(showAudioQualityBadge = false),
             controls = base.controls.copy(
                 size = ModernControlSize.LARGE,
@@ -5403,7 +5448,7 @@ class MusicPlayerPresentationTest {
                 showingPreview.value = true
             }
             val previewArtwork = composeRule.onNodeWithTag("default_player_preview_artwork", useUnmergedTree = true)
-                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot.width
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val previewOffsets = transportOffsets(preview = true)
             composeRule.runOnIdle { showingPreview.value = false }
             val live = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
@@ -5413,9 +5458,17 @@ class MusicPlayerPresentationTest {
                 assertEquals(choice.resolve(request).layout, fixture.liveDefault!!.layout)
             }
             val renderedArtwork = composeRule.onNodeWithTag(ArtworkViewerEntryTag)
-                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot.width
-            assertEquals("$choice artwork width in pixels", previewArtwork, live.expanded.artwork.width, 1f)
-            assertEquals("$choice rendered artwork width in pixels", previewArtwork, renderedArtwork, 1f)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertEquals("$choice artwork width in pixels", previewArtwork.width, live.expanded.artwork.width, 1f)
+            assertEquals("$choice rendered artwork width in pixels", previewArtwork.width, renderedArtwork.width, 1f)
+            assertEquals("$choice artwork height in pixels", previewArtwork.height, live.expanded.artwork.height, 1f)
+            assertEquals("$choice rendered artwork height in pixels", previewArtwork.height, renderedArtwork.height, 1f)
+            if (presentation == ModernArtworkPresentation.IMMERSIVE &&
+                choice == DefaultPlayerEditorPreviewArrangement.Vertical) {
+                assertEquals(live.expanded.surface.width, live.expanded.artwork.width, 1f)
+                assertEquals(live.expanded.surface.top, live.expanded.artwork.top, 1f)
+                assertTrue(live.expanded.artwork.bottom < placedProgressBounds().top)
+            }
             val (before, after) = transportOffsets(preview = false)
             // At the fixture density, independently rounded child placements can differ by one pixel.
             assertEquals("$choice previous to primary", previewOffsets.first, before, 1f)
@@ -5458,17 +5511,31 @@ class MusicPlayerPresentationTest {
         }
     }
 
-    @Test fun liveDefaultDefersLatestRequestThroughReversalAndAppliesItWhileCollapsed() {
-        val fixture = liveDefaultFixture()
+    @Test fun liveDefaultDefersLatestRequestThroughReversalAndAppliesItWhileCollapsed() =
+        assertLatestRequestThroughReversal(ModernArtworkPresentation.TRADITIONAL)
+
+    @Test fun immersiveMorphDefersLatestConfigurationAcrossReversal() =
+        assertLatestRequestThroughReversal(ModernArtworkPresentation.IMMERSIVE)
+
+    private fun assertLatestRequestThroughReversal(presentation: ModernArtworkPresentation) {
+        val fixture = liveDefaultFixture().apply {
+            if (presentation == ModernArtworkPresentation.IMMERSIVE) {
+                viewport.value = DpSize(412.dp, 900.dp)
+                appearance.value = appearance.value.copy(artwork = appearance.value.artwork.copy(presentation = presentation))
+            }
+        }
         composeRule.setContent { fixture.Content() }
-        awaitExpandedSnapshot(fixture)
+        val original = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
         val legacy = composeRule.runOnIdle { fixture.liveDefault!!.applied }
         val first = liveRequest(fixture, listOf("artwork"))
         val latest = liveRequest(fixture, listOf("title", "artist", "album"), reorder = true).let {
             it.copy(appearance = it.appearance.copy(
                 controls = it.appearance.controls.copy(emphasis = ModernPlayPauseEmphasis.PROMINENT,
                     style = ModernControlStyle.CAPSULE, distribution = ModernControlDistribution.SPREAD),
-                seekbar = it.appearance.seekbar.copy(timingSize = ModernTimingSize.LARGE)
+                seekbar = it.appearance.seekbar.copy(timingSize = ModernTimingSize.LARGE),
+                artwork = if (presentation == ModernArtworkPresentation.IMMERSIVE) {
+                    it.appearance.artwork.copy(immersiveCoverage = ModernImmersiveArtworkCoverage.EXTENDED)
+                } else it.appearance.artwork
             ))
         }
         composeRule.runOnIdle {
@@ -5488,6 +5555,10 @@ class MusicPlayerPresentationTest {
         awaitLiveApplied(fixture, latest)
         mini(fixture).assertIsDisplayed().performClick()
         val expanded = awaitExpandedSnapshot(fixture, requireLiveArtwork = true)
+        if (presentation == ModernArtworkPresentation.IMMERSIVE) {
+            assertEquals(original.expanded.artwork.width, expanded.expanded.artwork.width, 1f)
+            assertTrue(expanded.expanded.artwork.height > original.expanded.artwork.height)
+        }
         val density = composeRule.onNodeWithTag("player-host").fetchSemanticsNode().layoutInfo.density
         assertEquals(with(density) { 98.4.dp.roundToPx() }.toFloat(), expanded.expanded.playPause.width, 1f)
         composeRule.onAllNodesWithContentDescription(text(R.string.player_play)).assertCountEquals(1)
@@ -5718,11 +5789,21 @@ class MusicPlayerPresentationTest {
         composeRule.runOnIdle { assertTrue(fixture.calls.isEmpty() && fixture.seeks.isEmpty()) }
     }
 
-    @Test fun liveDefaultOverflowScrollKeepsOwnershipAndBothBoundaryGesturesWork() {
+    @Test fun liveDefaultOverflowScrollKeepsOwnershipAndBothBoundaryGesturesWork() =
+        assertOverflowBoundaryGestures(ModernArtworkPresentation.TRADITIONAL)
+
+    @Test fun immersiveArtworkScrollsWithContentAndPreservesBothBoundaryGestures() =
+        assertOverflowBoundaryGestures(ModernArtworkPresentation.IMMERSIVE)
+
+    private fun assertOverflowBoundaryGestures(presentation: ModernArtworkPresentation) {
         val fixture = liveDefaultFixture().apply {
             viewport.value = DpSize(412.dp, 308.dp)
             fontScale.value = 1.6f
-            appearance.value = tallerPlayerAppearance()
+            val appearance = tallerPlayerAppearance()
+            this.appearance.value = appearance.copy(artwork = appearance.artwork.copy(
+                presentation = presentation,
+                immersiveCoverage = ModernImmersiveArtworkCoverage.EXTENDED
+            ))
             provideLyricsForCurrentSong = true
         }
         val request = DefaultPlayerLayoutRequest(hiddenElementIds = listOf("artist", "total_time"))
@@ -5798,6 +5879,9 @@ class MusicPlayerPresentationTest {
         accessibilityScrollTo(maximum)
         stage("checking offscreen play/pause after accessibility scroll")
         play.assertIsDisplayed()
+        if (presentation == ModernArtworkPresentation.IMMERSIVE) {
+            composeRule.onNodeWithTag(ArtworkViewerEntryTag).assertIsNotDisplayed()
+        }
         accessibilityScrollTo(maximum - 1f)
         // This drag starts with content left to scroll. Reaching the bottom during that
         // same drag must not turn the rest of its movement into opening lyrics.
@@ -5814,6 +5898,7 @@ class MusicPlayerPresentationTest {
         dragTowardEdge(towardBottom = false)
         assertTrue(range.value() < maximum)
         accessibilityScrollTo(0f)
+        composeRule.onNodeWithTag(ArtworkViewerEntryTag).assertIsDisplayed()
 
         stage("fresh downward drag at top")
         root.performTouchInput { swipe(scrollCenter - travel, scrollCenter + travel) }
@@ -5922,9 +6007,20 @@ class MusicPlayerPresentationTest {
         }
     }
 
-    @Test fun liveDefaultCustomVerticalPreservesDirectSeekAndArtworkSwipe() {
+    @Test fun liveDefaultCustomVerticalPreservesDirectSeekAndArtworkSwipe() =
+        assertCustomVerticalSeekAndSwipe(ModernArtworkPresentation.TRADITIONAL)
+
+    @Test fun liveImmersiveVerticalPreservesDirectSeekAndArtworkSwipe() =
+        assertCustomVerticalSeekAndSwipe(ModernArtworkPresentation.IMMERSIVE)
+
+    private fun assertCustomVerticalSeekAndSwipe(presentation: ModernArtworkPresentation) {
         val fixture = liveDefaultFixture().apply { viewport.value = DpSize(412.dp, 940.dp) }
-        fixture.committedDefault.value = liveRequest(fixture, emptyList(), reorder = true)
+        val request = liveRequest(fixture, emptyList(), reorder = true)
+        fixture.committedDefault.value = request.copy(appearance = request.appearance.copy(
+            artwork = request.appearance.artwork.copy(
+                presentation = presentation, immersiveCoverage = ModernImmersiveArtworkCoverage.COMPACT
+            )
+        ))
         val environment = DirectSeekGestureEnvironment({ DirectScrubAuthority(true, 1, 0, true) }) {}
         composeRule.setContent {
             CompositionLocalProvider(LocalDirectSeekGestureEnvironment provides environment) { fixture.Content() }

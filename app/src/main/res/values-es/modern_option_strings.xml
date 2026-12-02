@@ -122,4 +122,15 @@
     <string name="modern_option_timing_above">Encima de la barra de progreso</string>
     <string name="modern_option_timing_below">Debajo de la barra de progreso</string>
     <string name="modern_remaining_time_description">Tiempo restante %1$s</string>
+    <string name="modern_artwork_presentation">Presentación de la portada</string>
+    <string name="modern_option_artwork_traditional">Tradicional</string>
+    <string name="modern_option_artwork_immersive">Inmersiva</string>
+    <string name="modern_artwork_coverage">Cobertura de la portada</string>
+    <string name="modern_option_artwork_coverage_compact">Compacta</string>
+    <string name="modern_option_artwork_coverage_balanced">Equilibrada</string>
+    <string name="modern_option_artwork_coverage_extended">Extendida</string>
+    <string name="modern_artwork_fade">Desvanecimiento de la portada</string>
+    <string name="modern_option_artwork_fade_short">Corto</string>
+    <string name="modern_option_artwork_fade_medium">Medio</string>
+    <string name="modern_option_artwork_fade_long">Largo</string>
 </resources>

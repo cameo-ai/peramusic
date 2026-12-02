@@ -58,14 +58,19 @@ class MusicScreenSystemBarsPolicyTest {
         val appearance = ModernPlayerAppearance.Default
         val light = appearance.copy(background = appearance.background.copy(
             style = ModernBackgroundStyle.SOLID_COLOR, solidColorArgb = 0xFFFFFFFFL))
-        fun policy(playerOwnsBand: Boolean) = playerSystemBarPolicy(
+        fun policy(playerOwnsBand: Boolean, immersiveForeground: Boolean = false) = playerSystemBarPolicy(
             PlayerPresentationIdentity.Existing(PlayerTheme.DEFAULT), true, true, true,
             isLyricsVisible = false, lyricsComposed = false, appliedDefaultAppearance = light,
-            defaultWindowAllowed = true, playerDrawsBehindStatusBar = playerOwnsBand
+            defaultWindowAllowed = true, playerDrawsBehindStatusBar = playerOwnsBand,
+            immersiveArtworkUnderStatusBar = immersiveForeground
         )
         val player = policy(true).surface
         assertTrue(shouldUseDarkStatusBarIcons(shellIsDark = true, player))
         assertFalse(shouldUseDarkSystemBarIcons(shellIsDark = false, player))
+        val immersive = policy(true, immersiveForeground = true)
+        assertEquals(Ordinary, immersive.visibility)
+        assertFalse(shouldUseDarkStatusBarIcons(shellIsDark = true, immersive.surface))
+        assertFalse(shouldUseDarkSystemBarIcons(shellIsDark = false, immersive.surface))
         val shellBand = policy(false).surface
         assertFalse(shouldUseDarkStatusBarIcons(shellIsDark = true, shellBand))
         assertTrue(shouldUseDarkStatusBarIcons(shellIsDark = false, shellBand))

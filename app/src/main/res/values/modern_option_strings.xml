@@ -122,4 +122,15 @@
     <string name="modern_option_timing_above">Above seekbar</string>
     <string name="modern_option_timing_below">Below seekbar</string>
     <string name="modern_remaining_time_description">Remaining time %1$s</string>
+    <string name="modern_artwork_presentation">Artwork presentation</string>
+    <string name="modern_option_artwork_traditional">Traditional</string>
+    <string name="modern_option_artwork_immersive">Immersive</string>
+    <string name="modern_artwork_coverage">Artwork coverage</string>
+    <string name="modern_option_artwork_coverage_compact">Compact</string>
+    <string name="modern_option_artwork_coverage_balanced">Balanced</string>
+    <string name="modern_option_artwork_coverage_extended">Extended</string>
+    <string name="modern_artwork_fade">Artwork fade</string>
+    <string name="modern_option_artwork_fade_short">Short</string>
+    <string name="modern_option_artwork_fade_medium">Medium</string>
+    <string name="modern_option_artwork_fade_long">Long</string>
 </resources>

@@ -351,7 +351,10 @@ data class ModernArtworkAppearance(
     val cornerRounding: ModernArtworkCornerRounding = ModernArtworkCornerRounding.STANDARD,
     val borderThickness: ModernArtworkBorderThickness = ModernArtworkBorderThickness.OFF,
     val borderColorMode: ModernArtworkBorderColorMode = ModernArtworkBorderColorMode.ADAPTIVE,
-    val borderColorArgb: Long = DEFAULT_MODERN_ARTWORK_BORDER_COLOR_ARGB
+    val borderColorArgb: Long = DEFAULT_MODERN_ARTWORK_BORDER_COLOR_ARGB,
+    val presentation: ModernArtworkPresentation = ModernArtworkPresentation.TRADITIONAL,
+    val immersiveCoverage: ModernImmersiveArtworkCoverage = ModernImmersiveArtworkCoverage.BALANCED,
+    val immersiveFade: ModernImmersiveArtworkFade = ModernImmersiveArtworkFade.MEDIUM
 )
 
 enum class ModernControlStyle(val storageValue: String, val displayName: String) {

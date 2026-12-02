@@ -40,7 +40,8 @@ internal fun modernArtworkPreloadPolicy(
         return ModernArtworkPreloadPolicy(targetSizePx = null, exactSize = false)
     }
 
-    val targetDp = playerLayout?.artworkSize?.value ?: verticalDefaultArtworkSize(
+    val targetDp = playerLayout?.let { maxOf(it.artworkSize, it.immersiveArtworkHeight ?: 0.dp).value }
+        ?: verticalDefaultArtworkSize(
         width = (viewportWidthPx / density).dp,
         height = (viewportHeightPx / density).dp,
         appearance = appearance

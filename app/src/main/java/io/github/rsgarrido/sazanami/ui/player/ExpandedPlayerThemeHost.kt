@@ -430,6 +430,7 @@ internal fun ExpandedPlayerThemeHost(
                         }?.foregroundPadding,
                         showExpandedWhileMeasuring = shouldShowExpandedWhileMeasuring(liveDefault, playerMorphState),
                         keepExpandedScrollEndpoint = usesVerticalScroll,
+                        immersiveLayout = appliedLayout,
                         onViewArtwork = modernArtworkClickCallback(
                             onViewArtwork, carouselPresentation.songs.current, currentSong,
                             playerMorphState, lyricsTransitionState, carouselPresentation.state,

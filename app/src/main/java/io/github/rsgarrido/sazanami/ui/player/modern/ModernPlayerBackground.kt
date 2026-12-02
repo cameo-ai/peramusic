@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -161,6 +163,29 @@ internal fun BoxScope.ModernPlayerBackground(
 
 internal fun shouldDrawDefaultPlayerStatusBarScrim(appearance: ModernPlayerAppearance, statusBarInset: Dp): Boolean =
     appearance.showStatusBar && statusBarInset > 0.dp && appearance.background.style.supportsDimming
+
+/** Stationary protection also works when scroll moves the image away from the indicator band. */
+@Composable
+internal fun DefaultPlayerImmersiveStatusScrim(
+    appearance: ModernPlayerAppearance,
+    inset: Dp,
+    strength: Float = 1f,
+    modifier: Modifier = Modifier
+) {
+    val alpha = defaultPlayerImmersiveStatusScrimAlpha(appearance.showStatusBar, inset, strength)
+    if (alpha == 0f) return
+    Box(modifier.fillMaxWidth().height(inset + 20.dp).drawWithCache {
+        val shade = Color.Black.copy(alpha = alpha)
+        val brush = Brush.verticalGradient(
+            0f to shade, (inset.toPx() / size.height).coerceIn(0f, 1f) to shade, 1f to Color.Transparent,
+            endY = size.height
+        )
+        onDrawBehind { drawRect(brush) }
+    })
+}
+
+internal fun defaultPlayerImmersiveStatusScrimAlpha(showStatusBar: Boolean, inset: Dp, strength: Float): Float =
+    if (showStatusBar && inset > 0.dp) .62f * strength.coerceIn(0f, 1f) else 0f
 
 /** Use the effective solid or custom-gradient colors. Artwork backgrounds protect light icons. */
 internal fun defaultPlayerUsesDarkStatusBarIcons(background: ModernBackgroundAppearance): Boolean {

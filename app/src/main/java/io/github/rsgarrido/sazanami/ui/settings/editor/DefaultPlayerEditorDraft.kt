@@ -13,7 +13,9 @@ import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationS
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPreset
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPresentation
 import io.github.rsgarrido.sazanami.ui.player.modern.normalizedColors
+import io.github.rsgarrido.sazanami.ui.player.modern.withArtworkFirst
 
 /** Detached from storage and playback. The repository rechecks the epoch and baseline at commit. */
 internal class DefaultPlayerEditorDraft private constructor(
@@ -34,17 +36,31 @@ internal class DefaultPlayerEditorDraft private constructor(
     }
 
     /** An unsupported schema leaves the draft intact. Supported requests reuse protected-element normalization. */
-    fun replaceLayout(request: DefaultPlayerLayoutRequest): DefaultPlayerEditorDraft {
+    fun replaceLayout(request: DefaultPlayerLayoutRequest): DefaultPlayerEditorDraft =
+        replaceLayout(request, preserveArtworkSlot = working.hasLockedArtwork)
+
+    private fun replaceLayout(request: DefaultPlayerLayoutRequest, preserveArtworkSlot: Boolean): DefaultPlayerEditorDraft {
         val normalized = normalizeDefaultPlayerLayout(request)
-        return if (normalized.isSupportedSchema) withWorking(working.copy(layout = normalized.configuration)) else this
+        if (!normalized.isSupportedSchema || preserveArtworkSlot &&
+            normalized.configuration.sections.indexOfFirst { it.section == DefaultPlayerSection.ARTWORK } !=
+            working.layout.sections.indexOfFirst { it.section == DefaultPlayerSection.ARTWORK }) return this
+        return withWorking(working.copy(layout = normalized.configuration))
     }
 
     fun moveSection(section: DefaultPlayerSection, offset: Int): DefaultPlayerEditorDraft {
         val request = working.layout.toRequest()
-        val from = request.sections.indexOfFirst { it.sectionId == section.id }
+        val artworkId = DefaultPlayerSection.ARTWORK.id
+        val locked = working.hasLockedArtwork
+        if (locked && section == DefaultPlayerSection.ARTWORK) return this
+        val movable = if (locked) request.sections.filterNot { it.sectionId == artworkId } else request.sections
+        val from = movable.indexOfFirst { it.sectionId == section.id }
         val to = from + offset
-        if (offset == 0 || from !in request.sections.indices || to !in request.sections.indices) return this
-        val reordered = request.sections.toMutableList().apply { add(to, removeAt(from)) }
+        if (offset == 0 || from !in movable.indices || to !in movable.indices) return this
+        val reordered = movable.toMutableList().apply { add(to, removeAt(from)) }
+        if (locked) {
+            val slot = request.sections.indexOfFirst { it.sectionId == artworkId }
+            reordered.add(slot, request.sections[slot])
+        }
         return replaceLayout(request.copy(sections = reordered))
     }
 
@@ -73,7 +89,7 @@ internal class DefaultPlayerEditorDraft private constructor(
 
     fun resetLayout(): DefaultPlayerEditorDraft = replaceLayout(working.layout.toRequest().copy(
         sections = DefaultPlayerLayoutConfiguration.legacyEquivalent().toRequest().sections
-    ))
+    ), preserveArtworkSlot = false)
 
     fun resetVisibility(): DefaultPlayerEditorDraft = replaceLayout(working.layout.toRequest().copy(
         hiddenElementIds = DefaultPlayerLayoutConfiguration.legacyEquivalent().toRequest().hiddenElementIds
@@ -105,6 +121,12 @@ internal class DefaultPlayerEditorDraft private constructor(
             DefaultPlayerEditorDraft(preset.identity, name, replacementEpoch, preset.configuration, preset.configuration)
     }
 }
+
+internal val DefaultPlayerConfigurationSnapshot.hasLockedArtwork: Boolean
+    get() = appearance.artwork.presentation == ModernArtworkPresentation.IMMERSIVE
+
+internal fun DefaultPlayerConfigurationSnapshot.editorSectionOrder() =
+    if (hasLockedArtwork) layout.sections.withArtworkFirst() else layout.sections
 
 internal enum class DefaultPlayerEditorTargetStatus {
     Ready, StorageUnavailable, CatalogReplaced, SourceMissing, SourceChanged

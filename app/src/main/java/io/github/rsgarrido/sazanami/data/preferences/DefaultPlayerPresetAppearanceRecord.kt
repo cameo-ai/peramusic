@@ -10,6 +10,9 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernCustomGradientAppeara
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
 import io.github.rsgarrido.sazanami.ui.player.modern.normalizeModernOpaqueColor
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPresentation
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkCoverage
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkFade
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShadow
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
@@ -81,7 +84,10 @@ internal data class PresetAppearanceRecord(
     val controlDistribution: String? = null,
     val durationDisplay: String? = null,
     val timingSize: String? = null,
-    val timingPlacement: String? = null
+    val timingPlacement: String? = null,
+    val artworkPresentation: String? = null,
+    val immersiveArtworkCoverage: String? = null,
+    val immersiveArtworkFade: String? = null
 ) {
     fun toAppearance() = ModernPlayerAppearance(
         seekbar = ModernSeekbarAppearance(
@@ -105,7 +111,10 @@ internal data class PresetAppearanceRecord(
             ModernArtworkCornerRounding.fromStorageValue(artworkCornerRounding),
             ModernArtworkBorderThickness.fromStorageValue(artworkBorderThickness),
             ModernArtworkBorderColorMode.fromStorageValue(artworkBorderColorMode),
-            normalizeModernOpaqueColor(artworkBorderColorArgb, DEFAULT_MODERN_ARTWORK_BORDER_COLOR_ARGB)
+            normalizeModernOpaqueColor(artworkBorderColorArgb, DEFAULT_MODERN_ARTWORK_BORDER_COLOR_ARGB),
+            ModernArtworkPresentation.fromStorageValue(artworkPresentation),
+            ModernImmersiveArtworkCoverage.fromStorageValue(immersiveArtworkCoverage),
+            ModernImmersiveArtworkFade.fromStorageValue(immersiveArtworkFade)
         ),
         controls = ModernControlAppearance(
             ModernControlStyle.fromStorageValue(controlStyle), ModernControlSize.fromStorageValue(controlSize),
@@ -163,7 +172,10 @@ internal data class PresetAppearanceRecord(
             controlDistribution = appearance.controls.distribution.storageValue,
             durationDisplay = appearance.seekbar.durationDisplay.storageValue,
             timingSize = appearance.seekbar.timingSize.storageValue,
-            timingPlacement = appearance.seekbar.timingPlacement.storageValue
+            timingPlacement = appearance.seekbar.timingPlacement.storageValue,
+            artworkPresentation = appearance.artwork.presentation.storageValue,
+            immersiveArtworkCoverage = appearance.artwork.immersiveCoverage.storageValue,
+            immersiveArtworkFade = appearance.artwork.immersiveFade.storageValue
         )
     }
 }

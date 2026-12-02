@@ -142,7 +142,8 @@ internal fun MusicScreenOverlays(
         lyricsComposed = lyricsTransitionState.lyricsComposed,
         appliedDefaultAppearance = liveDefault?.applied?.appearance,
         defaultWindowAllowed = defaultWindowAllowed,
-        playerDrawsBehindStatusBar = (liveDefault?.layout?.safePadding?.calculateTopPadding() ?: 0.dp) > 0.dp
+        playerDrawsBehindStatusBar = (liveDefault?.layout?.safePadding?.calculateTopPadding() ?: 0.dp) > 0.dp,
+        immersiveArtworkUnderStatusBar = (liveDefault?.layout?.immersiveStatusBarInset ?: 0.dp) > 0.dp
     )
     SideEffect { setSystemBarSurface(barPolicy.surface) }
     DisposableEffect(setSystemBarSurface) {

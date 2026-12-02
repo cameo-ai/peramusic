@@ -21,6 +21,9 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMod
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPresentation
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkCoverage
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkFade
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkSize
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBlurStrength
@@ -299,6 +302,34 @@ class DefaultPlayerEditorDraftTest {
         assertEquals(structural.working, reset.working)
         assertTrue(reset.isDirty)
         assertFalse(reset.resetLayout().isDirty)
+    }
+
+    @Test fun immersiveDraftLocksArtworkAndReordersAcrossItsDormantSlot() {
+        val original = open()
+        val draft = original.editAppearance { it.copy(artwork = it.artwork.copy(
+            presentation = ModernArtworkPresentation.IMMERSIVE,
+            immersiveCoverage = ModernImmersiveArtworkCoverage.EXTENDED,
+            immersiveFade = ModernImmersiveArtworkFade.LONG
+        )) }
+        val savedPlacement = draft.working.layout.sections[1]
+        assertTrue(draft.isDirty)
+        assertEquals(original.working.layout, draft.working.layout)
+        assertSame(draft, draft.moveSection(DefaultPlayerSection.ARTWORK, 1))
+        assertSame(draft, draft.moveSection(DefaultPlayerSection.PROGRESS, -1))
+        val moved = draft.moveSection(DefaultPlayerSection.PLAYBACK_CONTROLS, -3)
+        assertEquals(savedPlacement, moved.working.layout.sections[1])
+        assertEquals(DefaultPlayerSection.PLAYBACK_CONTROLS, moved.working.layout.sections.first().section)
+        assertEquals(listOf(DefaultPlayerSection.ARTWORK, DefaultPlayerSection.PLAYBACK_CONTROLS),
+            moved.working.editorSectionOrder().take(2).map { it.section })
+        val hidden = moved.setElementVisible(DefaultPlayerElement.ARTWORK, false)
+        assertSame(hidden, hidden.moveSection(DefaultPlayerSection.ARTWORK, -1))
+        val traditional = hidden.editAppearance { it.copy(artwork = it.artwork.copy(
+            presentation = ModernArtworkPresentation.TRADITIONAL
+        )) }
+        assertEquals(savedPlacement, traditional.working.editorSectionOrder()[1])
+        assertEquals(ModernImmersiveArtworkFade.LONG, traditional.working.appearance.artwork.immersiveFade)
+        assertEquals(draft.working.appearance.artwork, hidden.resetLayout().resetVisibility().working.appearance.artwork)
+        assertEquals(ModernPlayerAppearance.Default.artwork, hidden.resetAppearance().working.appearance.artwork)
     }
 
     @Test fun movingASectionUsesItsIdentityAndKeepsTheCompleteNormalizedOrder() {

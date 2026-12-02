@@ -44,6 +44,7 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -86,14 +87,16 @@ internal fun DefaultPlayerMorph(
     // Opt-in hosts can retain the settled expanded surface until matching geometry is ready.
     showExpandedWhileMeasuring: Boolean = false,
     keepExpandedScrollEndpoint: Boolean = false,
+    immersiveLayout: DefaultPlayerLayout? = null,
     expandedContent: @Composable (DefaultPlayerMorphVisualState) -> Unit
 ) {
     val safeProgress = progress.coerceIn(0f, 1f)
     val ready = geometry != null
     // Accessibility scroll-to-item requires the real action to be a descendant of the scroll
     // container. A floating sibling cannot scroll an offscreen destination into view.
-    val expandedScrollEndpoint = keepExpandedScrollEndpoint && safeProgress == 1f
-    val expandedFallback = !ready && (expandedScrollEndpoint || showExpandedWhileMeasuring && safeProgress > 0f)
+    val immersive = immersiveLayout?.immersiveArtworkHeight != null
+    val expandedEndpoint = (keepExpandedScrollEndpoint || immersive) && safeProgress == 1f
+    val expandedFallback = !ready && (expandedEndpoint || showExpandedWhileMeasuring && safeProgress > 0f)
     val visualState = DefaultPlayerMorphVisualState(
         isReady = ready,
         backgroundAlpha = if (ready) {
@@ -118,7 +121,7 @@ internal fun DefaultPlayerMorph(
             )
         } else if (expandedFallback) 1f else 0f,
         expensiveContentActive = expandedFallback || ready && shouldRunDefaultExpandedWork(safeProgress),
-        expandedOwnsPersistentContent = expandedFallback || expandedScrollEndpoint
+        expandedOwnsPersistentContent = expandedFallback || expandedEndpoint
     )
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -164,33 +167,10 @@ internal fun DefaultPlayerMorph(
             expandedContent(visualState)
         }
 
-        if (geometry != null && !expandedScrollEndpoint) {
+        if (geometry != null && !expandedEndpoint) {
             // Clip floating elements to the scroll viewport while they travel.
             // The clip changes neither the logical host origin nor endpoint rectangle coordinates.
-            val density = LocalDensity.current
-            val direction = LocalLayoutDirection.current
-            val foregroundClip = remember(persistentContentPadding, density, direction) {
-                persistentContentPadding?.let { padding ->
-                    with(density) {
-                        val left = padding.calculateLeftPadding(direction).toPx()
-                        val top = padding.calculateTopPadding().toPx()
-                        val right = padding.calculateRightPadding(direction).toPx()
-                        val bottom = padding.calculateBottomPadding().toPx()
-                        GenericShape { size, _ ->
-                            addRect(Rect(left, top, maxOf(left, size.width - right),
-                                maxOf(top, size.height - bottom)))
-                        }
-                    }
-                }
-            }
-            Box(
-                Modifier.fillMaxSize().graphicsLayer {
-                    shape = foregroundClip ?: RectangleShape
-                    clip = foregroundClip != null
-                },
-                // Interpolated rectangles are physical host coordinates in either layout direction.
-                contentAlignment = AbsoluteAlignment.TopLeft
-            ) {
+            val floatingArtwork: @Composable () -> Unit = {
                 val artworkAlpha = defaultMorphSourceAlpha(geometry.artworkHasDestination, safeProgress)
                 if (artworkAlpha > 0f) DefaultMorphArtwork(
                     carouselPresentation = carouselPresentation,
@@ -203,8 +183,19 @@ internal fun DefaultPlayerMorph(
                     gestureModifier = if (geometry.artworkHasDestination) artworkGestureModifier else Modifier,
                     onViewArtwork = onViewArtwork.takeIf { geometry.artworkHasDestination },
                     contentAlpha = artworkAlpha,
-                    sourceOnly = !geometry.artworkHasDestination
+                    sourceOnly = !geometry.artworkHasDestination,
+                    immersive = immersive && geometry.artworkHasDestination
                 )
+            }
+            if (immersive) {
+                Box(Modifier.fillMaxSize().clipFloatingContent(immersiveLayout?.immersiveArtworkViewportPadding),
+                    contentAlignment = AbsoluteAlignment.TopLeft) { floatingArtwork() }
+            }
+            Box(
+                Modifier.fillMaxSize().clipFloatingContent(persistentContentPadding),
+                contentAlignment = AbsoluteAlignment.TopLeft
+            ) {
+                if (!immersive) floatingArtwork()
                 val metadataHasDestination = geometry.metadataVisibility.hasDestination
                 val metadataAlpha = defaultMorphSourceAlpha(metadataHasDestination, safeProgress)
                 if (metadataAlpha > 0f) DefaultMorphTitleArtist(
@@ -232,6 +223,40 @@ internal fun DefaultPlayerMorph(
                 )
             }
         }
+        if (ready || expandedFallback) {
+            DefaultPlayerImmersiveStatusScrim(appearance, immersiveLayout?.immersiveStatusBarInset ?: 0.dp,
+                if (expandedFallback) 1f else morphProgressWindow(safeProgress, .82f, 1f),
+                modifier = Modifier.drawWithContent {
+                    val surface = geometry?.surface
+                    if (expandedFallback || surface == null) drawContent() else {
+                        clipRect(surface.left, surface.top, surface.right, surface.bottom) {
+                            this@drawWithContent.drawContent()
+                        }
+                    }
+                })
+        }
+    }
+}
+
+@Composable
+private fun Modifier.clipFloatingContent(padding: PaddingValues?): Modifier {
+    if (padding == null) return this
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val bounds = remember(padding, density, direction) {
+        with(density) {
+            val left = padding.calculateLeftPadding(direction).toPx()
+            val top = padding.calculateTopPadding().toPx()
+            val right = padding.calculateRightPadding(direction).toPx()
+            val bottom = padding.calculateBottomPadding().toPx()
+            GenericShape { size, _ ->
+                addRect(Rect(left, top, maxOf(left, size.width - right), maxOf(top, size.height - bottom)))
+            }
+        }
+    }
+    return graphicsLayer {
+        shape = bounds
+        clip = true
     }
 }
 
@@ -247,7 +272,8 @@ private fun DefaultMorphArtwork(
     gestureModifier: Modifier,
     onViewArtwork: ((Song) -> Unit)?,
     contentAlpha: Float = 1f,
-    sourceOnly: Boolean = false
+    sourceOnly: Boolean = false,
+    immersive: Boolean = false
 ) {
     val density = LocalDensity.current
     val clippingPolicy = modernArtworkTransitionClippingPolicy()
@@ -273,7 +299,8 @@ private fun DefaultMorphArtwork(
             appearance = appearance,
             fitFrameProgress = progress,
             artworkRequestSizePx = expandedArtworkRequestSizePx,
-            onViewArtwork = onViewArtwork.takeIf { progress == 1f }
+            onViewArtwork = onViewArtwork.takeIf { progress == 1f },
+            immersiveHeight = if (immersive) with(density) { bounds.height.coerceAtLeast(1f).toDp() } else null
         )
     }
 }

@@ -8,7 +8,8 @@ import java.util.Collections
 
 /**
  * Derived semantic inventory for one selected arrangement. [sections] retains canonical relative
- * order with resolved regions; [sectionsIn] supplies each region's render order without placeholders.
+ * order with resolved regions, placing effective Immersive artwork first. [sectionsIn] supplies each
+ * region's render order without placeholders.
  * Child order comes from the existing element catalog, not from section reordering.
  *
  * This is neither persisted intent nor measured geometry. It contains no loading state, spacing,
@@ -19,7 +20,8 @@ class DefaultPlayerRuntimePlan private constructor(
     val arrangement: DefaultPlayerArrangement,
     sections: List<DefaultPlayerSectionPlacement>,
     visibleElements: List<DefaultPlayerElement>,
-    val metadataVisibility: DefaultMorphMetadataVisibility
+    val metadataVisibility: DefaultMorphMetadataVisibility,
+    val artworkPresentation: ModernArtworkPresentation
 ) {
     val sections: List<DefaultPlayerSectionPlacement> = Collections.unmodifiableList(sections.toList())
     val visibleElements: List<DefaultPlayerElement> = Collections.unmodifiableList(visibleElements.toList())
@@ -37,22 +39,26 @@ class DefaultPlayerRuntimePlan private constructor(
         Collections.unmodifiableList(visibleElements.filter { it.section == section })
 
     val hasArtwork: Boolean get() = contains(DefaultPlayerSection.ARTWORK)
+    val hasImmersiveArtwork: Boolean get() = artworkPresentation == ModernArtworkPresentation.IMMERSIVE
     val hasMetadata: Boolean get() = contains(DefaultPlayerSection.METADATA)
     val hasMetadataDestination: Boolean get() = metadataVisibility.hasDestination
 
     override fun equals(other: Any?): Boolean = other is DefaultPlayerRuntimePlan &&
         arrangement == other.arrangement && sections == other.sections &&
-        visibleElements == other.visibleElements && metadataVisibility == other.metadataVisibility
+        visibleElements == other.visibleElements && metadataVisibility == other.metadataVisibility &&
+        artworkPresentation == other.artworkPresentation
 
     override fun hashCode(): Int {
         var result = arrangement.hashCode()
         result = 31 * result + sections.hashCode()
         result = 31 * result + visibleElements.hashCode()
-        return 31 * result + metadataVisibility.hashCode()
+        result = 31 * result + metadataVisibility.hashCode()
+        return 31 * result + artworkPresentation.hashCode()
     }
 
     override fun toString(): String =
-        "DefaultPlayerRuntimePlan(arrangement=$arrangement, sections=$sections, visibleElements=$visibleElements)"
+        "DefaultPlayerRuntimePlan(arrangement=$arrangement, sections=$sections, " +
+            "visibleElements=$visibleElements, artworkPresentation=$artworkPresentation)"
 
     companion object {
         /**
@@ -63,11 +69,21 @@ class DefaultPlayerRuntimePlan private constructor(
         fun from(
             snapshot: DefaultPlayerConfigurationSnapshot,
             arrangement: DefaultPlayerArrangement
-        ): DefaultPlayerRuntimePlan = DefaultPlayerRuntimePlan(
-            arrangement = arrangement,
-            sections = snapshot.sectionsFor(arrangement.configurationProfile()),
-            visibleElements = DefaultPlayerElement.entries.filter(snapshot::isVisible),
-            metadataVisibility = DefaultPlayerMorphStructure.from(snapshot).metadata
-        )
+        ): DefaultPlayerRuntimePlan {
+            val presentation = if (snapshot.isVisible(DefaultPlayerElement.ARTWORK)) {
+                snapshot.appearance.artwork.presentation.effectiveFor(arrangement)
+            } else ModernArtworkPresentation.TRADITIONAL
+            val sections = snapshot.sectionsFor(arrangement.configurationProfile())
+            return DefaultPlayerRuntimePlan(
+                arrangement = arrangement,
+                sections = if (presentation == ModernArtworkPresentation.IMMERSIVE) sections.withArtworkFirst() else sections,
+                visibleElements = DefaultPlayerElement.entries.filter(snapshot::isVisible),
+                metadataVisibility = DefaultPlayerMorphStructure.from(snapshot).metadata,
+                artworkPresentation = presentation
+            )
+        }
     }
 }
+
+internal fun List<DefaultPlayerSectionPlacement>.withArtworkFirst(): List<DefaultPlayerSectionPlacement> =
+    filter { it.section == DefaultPlayerSection.ARTWORK } + filterNot { it.section == DefaultPlayerSection.ARTWORK }

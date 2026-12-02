@@ -195,7 +195,8 @@ internal fun ModernExpandedPlayer(
                         style = style,
                         playerAppearance = appearance,
                         artworkPalette = resolvedArtworkPalette,
-                        statusBarInset = defaultPlayerLayout?.safePadding?.calculateTopPadding() ?: 0.dp
+                        statusBarInset = if (defaultPlayerLayout?.immersiveArtworkHeight != null) 0.dp
+                            else defaultPlayerLayout?.safePadding?.calculateTopPadding() ?: 0.dp
                     )
                 }
             }
@@ -220,6 +221,7 @@ internal fun ModernExpandedPlayer(
                     renderArtwork = expandedOwnsPersistentContent,
                     decoratePages = defaultMorphVisualState == null,
                     artworkRequestSizePx = expandedArtworkRequestSizePx,
+                    immersiveHeight = defaultPlayerLayout?.immersiveArtworkHeight,
                     onViewArtwork = modernArtworkClickCallback(
                         onViewArtwork, displayedCarouselSongs.current, currentSong,
                         playerMorphState, lyricsTransitionState, carouselState,
@@ -353,6 +355,9 @@ internal fun ModernExpandedPlayer(
                 controls = controls,
                 afterUtilityActions = lyricsContent
             )
+            if (defaultMorphVisualState == null) {
+                DefaultPlayerImmersiveStatusScrim(appearance, defaultPlayerLayout?.immersiveStatusBarInset ?: 0.dp)
+            }
         }
     }
 }

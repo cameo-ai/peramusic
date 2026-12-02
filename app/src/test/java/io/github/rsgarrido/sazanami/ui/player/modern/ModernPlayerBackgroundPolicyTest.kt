@@ -9,6 +9,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModernPlayerBackgroundPolicyTest {
+    @Test fun immersiveStatusProtectionCoversBrightArtworkAndFollowsWindowVisibility() {
+        val alpha = defaultPlayerImmersiveStatusScrimAlpha(true, 24.dp, 1f)
+        val effective = Color(1f - alpha, 1f - alpha, 1f - alpha)
+        assertTrue(1.05f / (effective.luminance() + 0.05f) >= 4.5f)
+        assertEquals(alpha / 2, defaultPlayerImmersiveStatusScrimAlpha(true, 24.dp, .5f), .001f)
+        assertEquals(0f, defaultPlayerImmersiveStatusScrimAlpha(true, 24.dp, 0f), 0f)
+        assertEquals(0f, defaultPlayerImmersiveStatusScrimAlpha(false, 24.dp, 1f), 0f)
+        assertEquals(0f, defaultPlayerImmersiveStatusScrimAlpha(true, 0.dp, 1f), 0f)
+    }
+
     @Test fun statusIconsUseTheEffectiveSolidColorAfterTheReadabilityScrim() {
         val solid = ModernBackgroundAppearance(style = ModernBackgroundStyle.SOLID_COLOR)
         assertTrue(defaultPlayerUsesDarkStatusBarIcons(solid.copy(solidColorArgb = 0xFFFFFFFFL)))

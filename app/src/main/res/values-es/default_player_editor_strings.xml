@@ -68,4 +68,7 @@
     <string name="default_player_editor_show_total">Mostrar etiqueta de duración</string>
     <string name="default_player_editor_protected_controls">Los controles de reproducción, la barra de progreso, Más y la cola siempre están disponibles.</string>
     <string name="default_player_editor_reset_visibility">Restablecer visibilidad</string>
+    <string name="default_player_editor_artwork_fixed_at_top">Fija en la parte superior</string>
+    <string name="default_player_editor_immersive_order_help">La portada permanece en la parte superior en el diseño vertical. El orden y el lado guardados se siguen aplicando en los diseños tradicionales.</string>
+    <string name="default_player_editor_immersive_fallback">La portada inmersiva se desvanece hacia el fondo en los diseños verticales. Los demás diseños utilizan los ajustes guardados de la portada tradicional.</string>
 </resources>

@@ -33,6 +33,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPresentation
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkCoverage
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkFade
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMode
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
@@ -239,6 +242,23 @@ internal fun DefaultPlayerArtworkControls(
     onAppearanceEdited: ((ModernPlayerAppearance) -> ModernPlayerAppearance) -> Unit
 ) {
     ChoiceGroup(
+        "artwork_presentation", stringResource(R.string.modern_artwork_presentation), ModernArtworkPresentation.entries,
+        appearance.artwork.presentation, { stringResource(it.labelRes) }
+    ) { value -> onAppearanceEdited { it.copy(artwork = it.artwork.copy(presentation = value)) } }
+    if (appearance.artwork.presentation == ModernArtworkPresentation.IMMERSIVE) {
+        Text(stringResource(R.string.default_player_editor_immersive_fallback), style = MaterialTheme.typography.bodySmall)
+        ChoiceGroup(
+            "immersive_artwork_coverage", stringResource(R.string.modern_artwork_coverage), ModernImmersiveArtworkCoverage.entries,
+            appearance.artwork.immersiveCoverage, { stringResource(it.labelRes) }
+        ) { value -> onAppearanceEdited { it.copy(artwork = it.artwork.copy(immersiveCoverage = value)) } }
+        ChoiceGroup(
+            "immersive_artwork_fade", stringResource(R.string.modern_artwork_fade), ModernImmersiveArtworkFade.entries,
+            appearance.artwork.immersiveFade, { stringResource(it.labelRes) }
+        ) { value -> onAppearanceEdited { it.copy(artwork = it.artwork.copy(immersiveFade = value)) } }
+        DefaultPlayerArtworkFitControl(appearance, onAppearanceEdited)
+        return
+    }
+    ChoiceGroup(
         "artwork_shape", stringResource(R.string.modern_shape), ModernArtworkShape.entries,
         appearance.artwork.shape, { it.localizedLabel() }
     ) { value ->
@@ -260,14 +280,7 @@ internal fun DefaultPlayerArtworkControls(
             current.copy(artwork = current.artwork.copy(size = value))
         }
     }
-    ChoiceGroup(
-        "artwork_fit", stringResource(R.string.modern_image_fit), ModernArtworkFit.entries,
-        appearance.artwork.fit, { it.localizedLabel() }
-    ) { value ->
-        onAppearanceEdited { current ->
-            current.copy(artwork = current.artwork.copy(fit = value))
-        }
-    }
+    DefaultPlayerArtworkFitControl(appearance, onAppearanceEdited)
     ChoiceGroup(
         "artwork_shadow", stringResource(R.string.modern_shadow), ModernArtworkShadow.entries,
         appearance.artwork.shadow, { it.localizedLabel() }
@@ -294,6 +307,17 @@ internal fun DefaultPlayerArtworkControls(
             }
         }
     }
+}
+
+@Composable
+private fun DefaultPlayerArtworkFitControl(
+    appearance: ModernPlayerAppearance,
+    onAppearanceEdited: ((ModernPlayerAppearance) -> ModernPlayerAppearance) -> Unit
+) {
+    ChoiceGroup(
+        "artwork_fit", stringResource(R.string.modern_image_fit), ModernArtworkFit.entries,
+        appearance.artwork.fit, { it.localizedLabel() }
+    ) { value -> onAppearanceEdited { it.copy(artwork = it.artwork.copy(fit = value)) } }
 }
 
 @Composable

@@ -15,9 +15,12 @@ import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetState
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearancePreset
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPresentation
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernCustomGradientAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernGradientDirection
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkCoverage
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkFade
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlDistribution
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernControlStyle
@@ -42,6 +45,34 @@ private fun SmallCompactDefaultPlayerEditorPreview() =
         previewScale = MIN_COMPACT_EDITOR_PREVIEW_SCALE,
         expandedGroup = DefaultPlayerAppearanceGroup.ARTWORK
     )
+
+@Preview(name = "Editor compact • Immersive artwork", widthDp = 412, heightDp = 870)
+@Composable
+private fun ImmersiveArtworkDefaultPlayerEditorPreview() {
+    val base = ModernAppearancePreset.DEFAULT.appearance()
+    EditorStudioFixture(
+        DefaultPlayerEditorCategory.Appearance,
+        DefaultPlayerEditorPreviewArrangement.Vertical,
+        expandedGroup = DefaultPlayerAppearanceGroup.ARTWORK,
+        showStatusBar = false,
+        appearance = base.copy(
+            artwork = base.artwork.copy(presentation = ModernArtworkPresentation.IMMERSIVE,
+                immersiveCoverage = ModernImmersiveArtworkCoverage.EXTENDED, immersiveFade = ModernImmersiveArtworkFade.LONG),
+            background = base.background.copy(style = ModernBackgroundStyle.PURE_BLACK)
+        )
+    )
+}
+
+@Preview(name = "Editor expanded • Immersive horizontal fallback", widthDp = 1200, heightDp = 720)
+@Composable
+private fun ImmersiveFallbackDefaultPlayerEditorPreview() {
+    val base = ModernAppearancePreset.DEFAULT.appearance()
+    EditorStudioFixture(
+        DefaultPlayerEditorCategory.Layout,
+        DefaultPlayerEditorPreviewArrangement.Balanced,
+        appearance = base.copy(artwork = base.artwork.copy(presentation = ModernArtworkPresentation.IMMERSIVE))
+    )
+}
 
 @Preview(name = "Editor compact • Visibility", widthDp = 412, heightDp = 870, showBackground = true)
 @Composable

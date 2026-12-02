@@ -32,11 +32,24 @@ data class DefaultPlayerLayout(
     val density: ModernLayoutDensity,
     val scrollVertical: Boolean,
     /** Reserved only by Wide Waveform, including the Slider input area and visible timestamps. */
-    val progressRegionHeight: Dp = 0.dp
+    val progressRegionHeight: Dp = 0.dp,
+    /** The resolved rectangular foreground uses [artworkSize] for its width. */
+    val immersiveArtworkHeight: Dp? = null
 ) {
+    internal val immersiveStatusBarInset: Dp
+        get() = if (immersiveArtworkHeight != null) safePadding.calculateTopPadding() else 0.dp
+
+    internal val immersiveArtworkViewportPadding: PaddingValues get() = PaddingValues.Absolute(
+        left = safePadding.calculateLeftPadding(LayoutDirection.Ltr),
+        right = safePadding.calculateRightPadding(LayoutDirection.Ltr),
+        bottom = safePadding.calculateBottomPadding() + ModernPlayerDefaults.ContentVerticalPadding
+    )
+
     internal val foregroundPadding: PaddingValues get() = PaddingValues.Absolute(
         safePadding.calculateLeftPadding(LayoutDirection.Ltr) + ModernPlayerDefaults.ContentHorizontalPadding,
-        safePadding.calculateTopPadding() + ModernPlayerDefaults.ContentVerticalPadding,
+        safePadding.calculateTopPadding() + if (immersiveArtworkHeight == null) {
+            ModernPlayerDefaults.ContentVerticalPadding
+        } else 0.dp,
         safePadding.calculateRightPadding(LayoutDirection.Ltr) + ModernPlayerDefaults.ContentHorizontalPadding,
         safePadding.calculateBottomPadding() + ModernPlayerDefaults.ContentVerticalPadding
     )
@@ -161,12 +174,24 @@ internal fun resolveDefaultPlayerLayout(
         else -> DefaultPlayerArrangement.Vertical
     }
     val horizontal = arrangement != DefaultPlayerArrangement.Vertical
-    val verticalReserved = if (useLegacySizing) verticalDefaultReservedHeight(appearance)
+    val immersiveHeight = if (!horizontal && verticalPlan.hasImmersiveArtwork) {
+        val viewport = (height - insets.bottom).coerceAtLeast(0.dp)
+        val safeHeight = (viewport - insets.top).coerceAtLeast(0.dp)
+        // Cap the basis rather than the result so profiles stay distinct on tall tablets.
+        (minOf(1_000.dp, safeHeight) * appearance.artwork.immersiveCoverage.viewportFraction)
+            .coerceAtLeast(insets.top).coerceAtMost(viewport)
+    } else null
+    val verticalReserved = if (immersiveHeight != null) defaultPlayerContentBudget(
+        verticalPlan, defaultPlayerMetadataBudget(verticalPlan, textScale, appearance.metadata),
+        wideSeekHeight, controlHeight(usableWidth), appearance
+    ) else if (useLegacySizing) verticalDefaultReservedHeight(appearance)
         else contentHeight(DefaultPlayerArrangement.Vertical)
     val artwork = if (!hasArtwork) 0.dp else if (horizontal) {
         minOf(albumArtSize * appearance.artwork.size.maximumScale,
             if (wideWaveform) upperHeight else usableHeight,
             usableWidth - gap - minimumDetailsWidth)
+    } else if (immersiveHeight != null) {
+        (width - insets.left - insets.right).coerceAtLeast(0.dp)
     } else if (useLegacySizing) {
         verticalDefaultArtworkSize(width, height, appearance, albumArtSize)
     } else {
@@ -187,14 +212,18 @@ internal fun resolveDefaultPlayerLayout(
         safePadding = PaddingValues.Absolute(insets.left, insets.top, insets.right, insets.bottom),
         minimumDetailsHeight = when {
             wideWaveform -> minimumUpperDetailsHeight
+            immersiveHeight != null -> verticalReserved
             !horizontal && !useLegacySizing -> verticalReserved
             else -> minimumDetailsHeight
         },
         density = appearance.layout.density,
-        scrollVertical = !horizontal && usableHeight < (if (useLegacySizing) {
+        scrollVertical = if (immersiveHeight != null) {
+            height - insets.bottom - ModernPlayerDefaults.ContentVerticalPadding < verticalReserved + immersiveHeight
+        } else !horizontal && usableHeight < (if (useLegacySizing) {
             maxOf(verticalReserved + 112.dp, minimumDetailsHeight + 136.dp)
         } else verticalReserved + (if (hasArtwork) 112.dp else 0.dp)),
-        progressRegionHeight = if (wideWaveform) wideSeekHeight else 0.dp
+        progressRegionHeight = if (wideWaveform) wideSeekHeight else 0.dp,
+        immersiveArtworkHeight = immersiveHeight
     )
 }
 
@@ -234,7 +263,7 @@ private fun defaultPlayerContentBudget(plan: DefaultPlayerRuntimePlan, metadata:
         DefaultPlayerSection.PLAYBACK_CONTROLS -> controls
     } }
     val gaps = sections.zipWithNext().fold(0.dp) { height, (before, after) ->
-        height + playerSectionGapDp(before, after, plan.arrangement, appearance.layout.density)
+        height + playerSectionGapDp(before, after, plan.arrangement, appearance.layout.density, plan.hasImmersiveArtwork)
     }
     return children + gaps + if (sections.lastOrNull() == DefaultPlayerSection.PLAYBACK_CONTROLS) 20.dp else 0.dp
 }

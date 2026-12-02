@@ -21,12 +21,22 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerRegion
@@ -61,7 +71,12 @@ internal fun DefaultPlayerPresentation(
     require(runtimePlan == null || runtimePlan.arrangement == arrangement) {
         "Resolve the runtime plan from the selected arrangement"
     }
-    val customFlow = runtimePlan.isCustomFlow(appearance)
+    val immersive = layout?.immersiveArtworkHeight != null
+    val scrolls = usesDefaultPlayerVerticalScroll(appearance, layout, runtimePlan)
+    val immersiveDetailsViewport = if (immersive && scrolls) {
+        val insetPx = with(LocalDensity.current) { requireNotNull(layout).immersiveStatusBarInset.roundToPx() }
+        if (insetPx > 0) remember(insetPx) { ImmersiveDetailsViewport(insetPx.toFloat()) } else null
+    } else null
     val flexibleGap: @Composable ColumnScope.() -> Unit = {
         when (appearance.layout.density) {
             ModernLayoutDensity.COMPACT -> Spacer(modifier = Modifier.height(16.dp))
@@ -79,14 +94,18 @@ internal fun DefaultPlayerPresentation(
             .fillMaxSize()
             .then(modifier)
             .then(if (layout != null) {
-                Modifier.padding(layout.safePadding)
+                if (immersive) Modifier.padding(layout.immersiveArtworkViewportPadding)
+                else Modifier.padding(layout.safePadding)
+                    .padding(horizontal = ModernPlayerDefaults.ContentHorizontalPadding,
+                        vertical = ModernPlayerDefaults.ContentVerticalPadding)
             } else {
                 Modifier.windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout))
+                    .padding(horizontal = ModernPlayerDefaults.ContentHorizontalPadding,
+                        vertical = ModernPlayerDefaults.ContentVerticalPadding)
             })
-            .padding(
-                horizontal = ModernPlayerDefaults.ContentHorizontalPadding,
-                vertical = ModernPlayerDefaults.ContentVerticalPadding
-            )
+            .then(if (immersiveDetailsViewport == null) Modifier else {
+                Modifier.onGloballyPositioned { immersiveDetailsViewport.coordinates = it }
+            })
     ) {
         if (runtimePlan != null && arrangement != DefaultPlayerArrangement.Vertical) {
             val resolved = requireNotNull(layout)
@@ -197,11 +216,8 @@ internal fun DefaultPlayerPresentation(
             }
             DefaultPlayerArrangement.Vertical -> {
                 Column(
-                    modifier = Modifier.fillMaxSize().then(
-                        if (usesDefaultPlayerVerticalScroll(appearance, layout, runtimePlan)) {
-                            Modifier.verticalScroll(scrollState)
-                        } else Modifier
-                    ),
+                    modifier = Modifier.fillMaxSize()
+                        .then(if (scrolls) Modifier.verticalScroll(scrollState) else Modifier),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (runtimePlan == null) {
@@ -218,7 +234,8 @@ internal fun DefaultPlayerPresentation(
                         Spacer(Modifier.height(20.dp))
                     } else {
                         DefaultPlayerSectionFlow(runtimePlan.sectionsIn(DefaultPlayerRegion.CONTENT), arrangement,
-                            appearance, flexibleGap, artwork, metadata, utilityActions, progress, controls, afterUtilityActions)
+                            appearance, flexibleGap, artwork, metadata, utilityActions, progress, controls, afterUtilityActions,
+                            immersive = immersive, immersiveDetailsViewport = immersiveDetailsViewport)
                     }
                 }
             }
@@ -252,7 +269,9 @@ private fun ColumnScope.DefaultPlayerSectionFlow(
     progress: @Composable () -> Unit,
     controls: @Composable () -> Unit,
     afterUtilityActions: @Composable () -> Unit,
-    controlsWidth: Dp? = null
+    controlsWidth: Dp? = null,
+    immersive: Boolean = false,
+    immersiveDetailsViewport: ImmersiveDetailsViewport? = null
 ) {
     sections.forEachIndexed { index, section ->
         key(section) {
@@ -260,20 +279,50 @@ private fun ColumnScope.DefaultPlayerSectionFlow(
                 VerticalPlayerGap.NONE -> Unit
                 VerticalPlayerGap.UTILITY_PROGRESS -> flexibleGap()
                 else -> Spacer(Modifier.height(playerSectionGapDp(sections[index - 1], section,
-                    arrangement, appearance.layout.density)))
+                    arrangement, appearance.layout.density, immersive)))
             }
-            when (section) {
-                DefaultPlayerSection.ARTWORK -> artwork()
-                DefaultPlayerSection.METADATA -> metadata()
-                DefaultPlayerSection.UTILITY_ACTIONS -> { utilityActions(); afterUtilityActions() }
-                DefaultPlayerSection.PROGRESS -> progress()
-                DefaultPlayerSection.PLAYBACK_CONTROLS -> {
-                    if (controlsWidth == null) controls() else Box(Modifier.width(controlsWidth)) { controls() }
+            val content: @Composable () -> Unit = {
+                when (section) {
+                    DefaultPlayerSection.ARTWORK -> artwork()
+                    DefaultPlayerSection.METADATA -> metadata()
+                    DefaultPlayerSection.UTILITY_ACTIONS -> { utilityActions(); afterUtilityActions() }
+                    DefaultPlayerSection.PROGRESS -> progress()
+                    DefaultPlayerSection.PLAYBACK_CONTROLS -> {
+                        if (controlsWidth == null) controls() else Box(Modifier.width(controlsWidth)) { controls() }
+                    }
                 }
             }
+            if (immersive && section != DefaultPlayerSection.ARTWORK) {
+                Column(Modifier.fillMaxWidth()
+                    .then(immersiveDetailsViewport?.clipDetails() ?: Modifier)
+                    .padding(horizontal = ModernPlayerDefaults.ContentHorizontalPadding)) {
+                    content()
+                }
+            } else content()
         }
     }
     if (sections.lastOrNull() == DefaultPlayerSection.PLAYBACK_CONTROLS) Spacer(Modifier.height(20.dp))
+}
+
+/** Keep details below the reserved input band as they scroll, while allowing decorative art into it. */
+private class ImmersiveDetailsViewport(private val safeTopPx: Float) {
+    var coordinates: LayoutCoordinates? = null
+
+    @Composable
+    fun clipDetails(): Modifier {
+        val clipTop = remember { mutableFloatStateOf(0f) }
+        return Modifier.onGloballyPositioned { section ->
+            val viewport = coordinates
+            if (viewport != null && viewport.isAttached) {
+                clipTop.floatValue = section.localPositionOf(viewport, Offset(0f, safeTopPx)).y.coerceAtLeast(0f)
+            }
+        }.graphicsLayer {
+            val top = clipTop.floatValue.coerceAtMost(size.height)
+            clip = top > 0f
+            shape = if (clip) GenericShape { size, _ -> addRect(Rect(0f, top, size.width, size.height)) }
+            else RectangleShape
+        }
+    }
 }
 
 internal fun playerRegionGap(before: DefaultPlayerSection, after: DefaultPlayerSection,
@@ -285,8 +334,14 @@ internal fun playerRegionGap(before: DefaultPlayerSection, after: DefaultPlayerS
 
 /** Minimum rendered adjacency, also used by the plan-aware sizing budget. */
 internal fun playerSectionGapDp(before: DefaultPlayerSection, after: DefaultPlayerSection,
-    arrangement: DefaultPlayerArrangement, density: ModernLayoutDensity): Dp =
-    when (playerRegionGap(before, after, arrangement)) {
+    arrangement: DefaultPlayerArrangement, density: ModernLayoutDensity, immersive: Boolean = false): Dp =
+    if (immersive && before == DefaultPlayerSection.ARTWORK) {
+        when (density) {
+            ModernLayoutDensity.COMPACT -> 8.dp
+            ModernLayoutDensity.BALANCED -> 12.dp
+            ModernLayoutDensity.RELAXED -> 16.dp
+        }
+    } else when (playerRegionGap(before, after, arrangement)) {
         VerticalPlayerGap.NONE -> 0.dp
         VerticalPlayerGap.ARTWORK_METADATA -> 24.dp
         VerticalPlayerGap.PROGRESS_CONTROLS -> 18.dp

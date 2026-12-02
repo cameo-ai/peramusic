@@ -85,7 +85,9 @@ internal fun DefaultPlayerEditorSectionList(
     val previewExpanded = session.isPreviewExpanded(shell)
     val preferredPreviewScale = session.preferredPreviewScale
     val resizingPreview = session.isResizingPreview
-    val placements = working.layout.sections
+    val placements = working.editorSectionOrder()
+    val artworkLocked = working.hasLockedArtwork
+    val firstMovableIndex = if (artworkLocked) 1 else 0
     val previewChoice = session.previewArrangement
     val arrangement = remember(previewChoice, working) { previewChoice.resolve(working).layout.arrangement }
 
@@ -93,11 +95,11 @@ internal fun DefaultPlayerEditorSectionList(
         session.isResizingPreview || session.preferredPreviewScale != preferredPreviewScale
 
     fun moveIfCrossed(section: DefaultPlayerSection, bounds: Rect) {
-        val current = session.draft?.working?.layout?.sections ?: return
+        val current = session.draft?.working?.editorSectionOrder() ?: return
         val index = current.indexOfFirst { it.section == section }
-        if (index < 0) return
+        if (index < firstMovableIndex) return
         val center = drag.centerY(section) ?: return
-        val above = current.getOrNull(index - 1)?.let { drag.centerY(it.section) }
+        val above = if (index > firstMovableIndex) current[index - 1].let { drag.centerY(it.section) } else null
         val below = current.getOrNull(index + 1)?.let { drag.centerY(it.section) }
         val y = drag.pointerY.coerceIn(bounds.top, bounds.bottom)
         // Check physical order too, since the draft may have updated before rows are placed again.
@@ -117,12 +119,12 @@ internal fun DefaultPlayerEditorSectionList(
                 val seconds = (frame - lastFrame).coerceAtMost(32_000_000L) / 1_000_000_000f
                 lastFrame = frame
                 val bounds = viewport.bounds() ?: break
-                val current = session.draft?.working?.layout?.sections ?: break
+                val current = session.draft?.working?.editorSectionOrder() ?: break
                 val index = current.indexOfFirst { it.section == section }
                 val zone = minOf(edgeSize, bounds.height / 3f)
                 val y = drag.pointerY
                 val proximity = when {
-                    index > 0 && y < bounds.top + zone -> (y - (bounds.top + zone)) / zone
+                    index > firstMovableIndex && y < bounds.top + zone -> (y - (bounds.top + zone)) / zone
                     index in 0 until current.lastIndex && y > bounds.bottom - zone -> (y - (bounds.bottom - zone)) / zone
                     else -> 0f
                 }
@@ -136,7 +138,7 @@ internal fun DefaultPlayerEditorSectionList(
         Modifier.fillMaxWidth()
             .onGloballyPositioned { drag.list = it }
             .pointerInput(
-                drag, targetStatus, previewChoice, previewExpanded, preferredPreviewScale, resizingPreview
+                drag, targetStatus, previewChoice, previewExpanded, preferredPreviewScale, resizingPreview, artworkLocked
             ) {
                 awaitEachGesture {
                     val down = awaitFirstDown(pass = PointerEventPass.Initial)
@@ -144,8 +146,9 @@ internal fun DefaultPlayerEditorSectionList(
                     val list = drag.list?.takeIf { it.isAttached } ?: return@awaitEachGesture
                     val origin = list.localToRoot(down.position)
                     if (viewport.bounds()?.contains(origin) != true) return@awaitEachGesture
-                    val section = drag.handles.entries.firstOrNull { (_, handle) ->
-                        handle.isAttached && handle.boundsInRoot().contains(origin)
+                    val section = drag.handles.entries.firstOrNull { (candidate, handle) ->
+                        (!artworkLocked || candidate != DefaultPlayerSection.ARTWORK) &&
+                            handle.isAttached && handle.boundsInRoot().contains(origin)
                     }?.key ?: return@awaitEachGesture
                     // Claim only handle gestures before the surrounding scrollable processes them.
                     down.consume()
@@ -173,10 +176,12 @@ internal fun DefaultPlayerEditorSectionList(
         placements.forEachIndexed { index, placement ->
             val section = placement.section
             key(section) {
+                val fixedArtwork = artworkLocked && section == DefaultPlayerSection.ARTWORK
                 val label = stringResource(section.editorLabel())
                 val position = stringResource(R.string.default_player_editor_section_position, index + 1, placements.size)
                 val hidden = section.elements.none(working::isVisible)
                 val guidance = when {
+                    fixedArtwork -> stringResource(R.string.default_player_editor_artwork_fixed_at_top)
                     section == DefaultPlayerSection.ARTWORK && arrangement != DefaultPlayerArrangement.Vertical ->
                         stringResource(R.string.default_player_editor_artwork_order_hint)
                     section == DefaultPlayerSection.PROGRESS && arrangement == DefaultPlayerArrangement.WideWaveform ->
@@ -196,7 +201,7 @@ internal fun DefaultPlayerEditorSectionList(
                         .semantics(mergeDescendants = true) { stateDescription = position },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
+                    if (fixedArtwork) Box(Modifier.size(48.dp)) else Box(
                         Modifier.size(48.dp)
                             .onGloballyPositioned { drag.handles[section] = it }
                             .testTag("default_player_editor_drag_${section.id}"),
@@ -227,14 +232,14 @@ internal fun DefaultPlayerEditorSectionList(
                             )
                         }
                     }
-                    IconButton(
+                    if (!fixedArtwork) IconButton(
                         onClick = { session.moveSection(section, -1) },
-                        enabled = index > 0,
+                        enabled = index > firstMovableIndex,
                         modifier = Modifier.size(48.dp).testTag("default_player_editor_move_up_${section.id}")
                     ) {
                         Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.queue_move_up, label))
                     }
-                    IconButton(
+                    if (!fixedArtwork) IconButton(
                         onClick = { session.moveSection(section, 1) },
                         enabled = index < placements.lastIndex,
                         modifier = Modifier.size(48.dp).testTag("default_player_editor_move_down_${section.id}")

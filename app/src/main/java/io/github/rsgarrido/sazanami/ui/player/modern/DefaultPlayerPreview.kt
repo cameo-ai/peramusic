@@ -86,7 +86,9 @@ internal fun DefaultPlayerPreview(
             val artworkSize = layout?.artworkSize
                 ?: verticalDefaultArtworkSize(maxWidth, maxHeight, appearance)
             val palette = data.artworkPalette ?: ModernArtworkPalette.fallback(resolvedStyle.accentColor)
-            ModernPlayerBackground(data.song, resolvedStyle, appearance, palette, statusBarInset)
+            val immersiveHeight = layout?.immersiveArtworkHeight
+            ModernPlayerBackground(data.song, resolvedStyle, appearance, palette,
+                if (immersiveHeight != null) 0.dp else statusBarInset)
             DefaultPlayerPresentation(
                 appearance = appearance,
                 layout = layout,
@@ -99,7 +101,8 @@ internal fun DefaultPlayerPreview(
                         style = resolvedStyle,
                         appearance = appearance.artwork,
                         elevation = appearance.artwork.shadow.elevationDp.dp,
-                        modifier = Modifier.testTag("default_player_preview_artwork")
+                        modifier = Modifier.testTag("default_player_preview_artwork"),
+                        immersiveHeight = immersiveHeight
                     )
                 },
                 metadata = {
@@ -139,6 +142,7 @@ internal fun DefaultPlayerPreview(
                     )
                 }
             )
+            DefaultPlayerImmersiveStatusScrim(appearance, layout?.immersiveStatusBarInset ?: 0.dp)
         }
     }
 }

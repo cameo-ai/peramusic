@@ -68,4 +68,7 @@
     <string name="default_player_editor_show_total">Show duration label</string>
     <string name="default_player_editor_protected_controls">Playback, seeking, More, and Queue Hub are always available.</string>
     <string name="default_player_editor_reset_visibility">Reset visibility</string>
+    <string name="default_player_editor_artwork_fixed_at_top">Fixed at top</string>
+    <string name="default_player_editor_immersive_order_help">The artwork stays at the top in Vertical. The saved artwork order and side still apply in Traditional layouts.</string>
+    <string name="default_player_editor_immersive_fallback">Immersive artwork fades into the background in Vertical layouts. Other layouts use your saved Traditional artwork settings.</string>
 </resources>

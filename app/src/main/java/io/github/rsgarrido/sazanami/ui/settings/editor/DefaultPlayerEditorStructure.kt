@@ -15,6 +15,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -29,6 +30,7 @@ import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerRegion
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
 import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerVisibilityRule
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerArrangement
 
 @Composable
 internal fun DefaultPlayerEditorLayoutControls(
@@ -40,6 +42,14 @@ internal fun DefaultPlayerEditorLayoutControls(
 ) {
     StructureHeading(R.string.default_player_editor_section_order)
     StructureNote(R.string.default_player_editor_section_order_help)
+    if (working.hasLockedArtwork) {
+        StructureNote(R.string.default_player_editor_immersive_order_help)
+        val preview = session.previewArrangement
+        val resolvedArrangement = remember(preview, working) { preview.resolve(working).layout.arrangement }
+        if (resolvedArrangement != DefaultPlayerArrangement.Vertical) {
+            StructureNote(R.string.default_player_editor_immersive_fallback)
+        }
+    }
     DefaultPlayerEditorSectionList(session, working, viewport, shell, targetStatus)
     StructureHeading(R.string.default_player_editor_artwork_placement)
     StructureNote(R.string.default_player_editor_artwork_placement_help)

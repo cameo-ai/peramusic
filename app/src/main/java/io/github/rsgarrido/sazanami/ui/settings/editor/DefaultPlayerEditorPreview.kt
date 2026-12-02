@@ -249,7 +249,7 @@ internal fun EditorPreviewCanvas(
                     statusBarInset = editorPreviewStatusBarHeight
                 )
                 if (working.appearance.showStatusBar) {
-                    EditorSampleStatusBar(working.appearance.background)
+                    EditorSampleStatusBar(working.appearance.background, profile.plan.hasImmersiveArtwork)
                 }
             }
         }
@@ -257,8 +257,8 @@ internal fun EditorPreviewCanvas(
 }
 
 @Composable
-private fun EditorSampleStatusBar(background: ModernBackgroundAppearance) {
-    val foreground = if (defaultPlayerUsesDarkStatusBarIcons(background)) Color.Black else Color.White
+private fun EditorSampleStatusBar(background: ModernBackgroundAppearance, immersiveArtwork: Boolean) {
+    val foreground = if (!immersiveArtwork && defaultPlayerUsesDarkStatusBarIcons(background)) Color.Black else Color.White
     Row(
         Modifier.fillMaxWidth().height(editorPreviewStatusBarHeight)
             .testTag("default_player_editor_sample_status_bar")

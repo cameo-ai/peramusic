@@ -216,6 +216,23 @@ class DefaultPlayerPresetCodecTest {
         }
     }
 
+    @Test fun immersiveArtworkFieldsRoundTripWithDefaultsAndFutureValueProtection() {
+        val inherited = writable(catalogJson(presetRecord("{}"))).catalog.state.selectedPreset.configuration.appearance.artwork
+        assertEquals(ModernPlayerAppearance.Default.artwork, inherited)
+        val fields = """{"artworkPresentation":"immersive","immersiveArtworkCoverage":"extended","immersiveArtworkFade":"long",
+            "artworkShape":"square","artworkBorderThickness":"thick","artworkBorderColorArgb":4279312947}"""
+        val current = writable(catalogJson(presetRecord(fields))).catalog
+        val canonical = DefaultPlayerPresetCodec.encode(current).toString()
+        assertTrue(canonical.contains(""""artworkPresentation":"immersive""""))
+        assertTrue(canonical.contains(""""immersiveArtworkCoverage":"extended""""))
+        assertTrue(canonical.contains(""""immersiveArtworkFade":"long""""))
+        assertEquals(current, writable(canonical).catalog)
+        for (key in listOf("artworkPresentation", "immersiveArtworkCoverage", "immersiveArtworkFade")) {
+            val future = readOnly(catalogJson(presetRecord("""{"$key":"future"}""")))
+            assertEquals(key, DefaultPlayerPresetStorage.Reason.LOSSY_RECOVERY, future.reason)
+        }
+    }
+
     @Test fun transportFieldsAndStylesRoundTripWithCompatibleDefaultsAndUnknownValueProtection() {
         fun check(field: String, values: List<String>, fallback: String, read: (ModernPlayerAppearance) -> String) {
             assertEquals(fallback, read(writable(catalogJson(presetRecord("{}"))).catalog.state.selectedPreset.configuration.appearance))

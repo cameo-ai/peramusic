@@ -60,7 +60,8 @@ internal fun playerSystemBarPolicy(
     lyricsComposed: Boolean,
     appliedDefaultAppearance: ModernPlayerAppearance?,
     defaultWindowAllowed: Boolean,
-    playerDrawsBehindStatusBar: Boolean
+    playerDrawsBehindStatusBar: Boolean,
+    immersiveArtworkUnderStatusBar: Boolean = false
 ): PlayerSystemBarPolicy {
     val ordinary = PlayerSystemBarVisibility.Ordinary
     val lyricsVisible = isLyricsVisible || lyricsComposed
@@ -73,6 +74,7 @@ internal fun playerSystemBarPolicy(
             else -> {
                 val surface = when {
                     !playerDrawsBehindStatusBar -> SystemBarSurface.MODERN_PLAYER_SHELL_TOP
+                    immersiveArtworkUnderStatusBar -> SystemBarSurface.MODERN_PLAYER
                     defaultPlayerUsesDarkStatusBarIcons(appliedDefaultAppearance.background) ->
                         SystemBarSurface.MODERN_PLAYER_LIGHT_TOP
                     else -> SystemBarSurface.MODERN_PLAYER

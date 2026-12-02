@@ -16,13 +16,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -63,13 +66,14 @@ internal fun ModernPlayerArtwork(
     renderArtwork: Boolean = true,
     onViewArtwork: ((Song) -> Unit)? = null,
     decoratePages: Boolean = true,
-    artworkRequestSizePx: Int? = null
+    artworkRequestSizePx: Int? = null,
+    immersiveHeight: Dp? = null
 ) {
     val carouselItems = carouselSongs.items()
 
     Box(
         modifier = modifier
-            .size(artworkSize)
+            .size(artworkSize, immersiveHeight ?: artworkSize)
             .onSizeChanged { size ->
                 carouselState.updateArtworkWidth(size.width)
             }
@@ -86,7 +90,8 @@ internal fun ModernPlayerArtwork(
                 artworkSize = artworkSize,
                 decoratePages = decoratePages,
                 artworkRequestSizePx = artworkRequestSizePx,
-                onViewArtwork = onViewArtwork
+                onViewArtwork = onViewArtwork,
+                immersiveHeight = immersiveHeight
             )
         }
     }
@@ -104,10 +109,11 @@ internal fun ModernPlayerArtworkPages(
     fitFrameProgress: Float = 1f,
     artworkRequestSizePx: Int? = null,
     modifier: Modifier = Modifier,
-    onViewArtwork: ((Song) -> Unit)? = null
+    onViewArtwork: ((Song) -> Unit)? = null,
+    immersiveHeight: Dp? = null
 ) {
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().then(if (immersiveHeight != null) Modifier.clipToBounds() else Modifier),
         contentAlignment = Alignment.Center
     ) {
         carouselItems.forEach { item ->
@@ -140,7 +146,7 @@ internal fun ModernPlayerArtworkPages(
                 } else {
                     null
                 }
-                if (decoratePages) {
+                if (decoratePages && immersiveHeight == null) {
                     ModernPlayerArtworkCard(
                         song = item.song,
                         artworkSize = artworkSize,
@@ -169,7 +175,8 @@ internal fun ModernPlayerArtworkPages(
                         fitFrameProgress = fitFrameProgress,
                         requestSizePx = artworkRequestSizePx,
                         elevation = pageElevation.dp,
-                        modifier = pageModifier
+                        modifier = pageModifier,
+                        immersiveHeight = immersiveHeight
                     )
                 }
             }
@@ -224,9 +231,30 @@ internal fun ModernPlayerArtworkSurface(
     elevation: Dp,
     modifier: Modifier = Modifier,
     fitFrameProgress: Float = 1f,
-    requestSizePx: Int? = null
+    requestSizePx: Int? = null,
+    immersiveHeight: Dp? = null
 ) {
     val clippingPolicy = modernArtworkTransitionClippingPolicy()
+    if (immersiveHeight != null) {
+        val progress = fitFrameProgress.coerceIn(0f, 1f)
+        val shape = RoundedCornerShape(modernImmersiveArtworkCornerRadiusDp(progress).dp)
+        val strength = rememberUpdatedState(progress)
+        val fit = rememberUpdatedState(appearance.fit)
+        val fade = rememberUpdatedState(appearance.immersiveFade)
+        val decorate = remember {
+            { painter: Painter ->
+                ImmersiveArtworkPainter(painter, { fit.value }, { fade.value }, { strength.value })
+            }
+        }
+        Box(
+            modifier.size(artworkSize, immersiveHeight).clip(shape)
+                .background(style.artworkContainerColor.copy(alpha = style.artworkContainerColor.alpha * (1f - progress)))
+        ) {
+            ModernPlayerAlbumImage(song, contentDescription, Modifier.fillMaxSize(),
+                contentScale = ContentScale.FillBounds, requestSizePx = requestSizePx, decoratePainter = decorate)
+        }
+        return
+    }
     val pageShape = RoundedCornerShape(
         modernArtworkMorphCornerRadiusDp(appearance, fitFrameProgress, artworkSize.value).dp
     )
@@ -280,6 +308,9 @@ internal fun modernArtworkMorphCornerRadiusDp(
     expandedRadius = modernArtworkExpandedCornerRadiusDp(appearance, artworkSizeDp),
     progress = transitionProgress
 )
+
+internal fun modernImmersiveArtworkCornerRadiusDp(progress: Float): Float =
+    interpolateMorphCornerRadius(collapsedRadius = 10f, expandedRadius = 0f, progress = progress)
 
 internal fun modernArtworkExpandedCornerRadiusDp(appearance: ModernArtworkAppearance, artworkSizeDp: Float): Float {
     val baseline = appearance.shape.cornerRadiusDp.toFloat()
@@ -409,7 +440,8 @@ internal fun ModernPlayerAlbumImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     transitionDurationMillis: Int = ModernPlayerDefaults.SongTransitionDurationMillis,
-    requestSizePx: Int? = null
+    requestSizePx: Int? = null,
+    decoratePainter: ((Painter) -> Painter)? = null
 ) {
     val context = LocalContext.current
     val artworkIdentity = currentSong.albumArtUri?.toString()?.takeIf(String::isNotBlank)
@@ -446,7 +478,8 @@ internal fun ModernPlayerAlbumImage(
         requestKey = requestPolicy,
         contentDescription = contentDescription,
         modifier = modifier,
-        contentScale = contentScale
+        contentScale = contentScale,
+        decoratePainter = decoratePainter
     )
 }
 

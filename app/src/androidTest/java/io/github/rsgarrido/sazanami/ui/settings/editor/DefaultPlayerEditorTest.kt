@@ -95,6 +95,9 @@ import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderColorMod
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkBorderThickness
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkCornerRounding
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkFit
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkPresentation
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkCoverage
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernImmersiveArtworkFade
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShape
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkShadow
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkSize
@@ -784,6 +787,56 @@ class DefaultPlayerEditorTest {
         // Between the status indicators, above the player content and its artwork shadow.
         assertEquals(Color.White.toArgb(), pixels[pixels.width / 2, bandCenterY].toArgb())
         assertTrue(submissions.isEmpty())
+    }
+
+    @Test fun immersiveEditorLocksTheArtworkRowAcrossFallbackAndRetainsDormantValues() {
+        viewport.value = DpSize(1200.dp, 720.dp)
+        mount()
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Vertical)
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        openAppearanceGroup("artwork")
+        selectAppearance("border_thickness", ModernArtworkBorderThickness.THICK)
+        selectAppearance("artwork_presentation", ModernArtworkPresentation.IMMERSIVE)
+        appearanceChoice("border_thickness", ModernArtworkBorderThickness.THICK).assertDoesNotExist()
+        appearanceChoice("artwork_fit", ModernArtworkFit.CROP).assertExists()
+        val artwork = compose.onNodeWithTag("default_player_preview_artwork", useUnmergedTree = true)
+        selectAppearance("immersive_artwork_coverage", ModernImmersiveArtworkCoverage.COMPACT)
+        val compact = artwork.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        selectAppearance("immersive_artwork_coverage", ModernImmersiveArtworkCoverage.EXTENDED)
+        selectAppearance("immersive_artwork_fade", ModernImmersiveArtworkFade.LONG)
+        val extended = artwork.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(compact.width, extended.width, 1f)
+        assertTrue(extended.height > compact.height)
+        selectCategory(DefaultPlayerEditorCategory.Layout)
+        val section = DefaultPlayerSection.ARTWORK
+        orderHint(section).performScrollTo().assertIsDisplayed()
+        handle(section).assertDoesNotExist()
+        moveUp(section).assertDoesNotExist()
+        moveDown(section).assertDoesNotExist()
+        val canonical = currentOrder()
+        moveDown(DefaultPlayerSection.PROGRESS).performScrollTo().assertIsEnabled().performClick()
+        val reordered = currentOrder()
+        assertEquals(canonical.indexOf(section), reordered.indexOf(section))
+        assertTrue(canonical != reordered)
+        chooseArrangement(DefaultPlayerEditorPreviewArrangement.Balanced)
+        orderHint(section).performScrollTo().assertIsDisplayed()
+        handle(section).assertDoesNotExist()
+        moveDown(section).assertDoesNotExist()
+        assertEquals(reordered, currentOrder())
+        selectCategory(DefaultPlayerEditorCategory.Appearance)
+        selectAppearance("artwork_presentation", ModernArtworkPresentation.TRADITIONAL)
+        appearanceChoice("immersive_artwork_fade", ModernImmersiveArtworkFade.LONG).assertDoesNotExist()
+        appearanceChoice("border_thickness", ModernArtworkBorderThickness.THICK).performScrollTo().assertIsSelected()
+        selectCategory(DefaultPlayerEditorCategory.Layout)
+        handle(section).performScrollTo().assertIsDisplayed()
+        moveUp(section).assertIsEnabled()
+        compose.runOnIdle {
+            val draft = requireNotNull(session.draft)
+            assertEquals(custom.configuration, draft.original)
+            assertEquals(ModernImmersiveArtworkCoverage.EXTENDED, draft.working.appearance.artwork.immersiveCoverage)
+            assertEquals(ModernImmersiveArtworkFade.LONG, draft.working.appearance.artwork.immersiveFade)
+            assertTrue(submissions.isEmpty() && liveCommits.isEmpty())
+        }
     }
 
     @Test fun transportChoicesUpdateTheSharedPreviewAndRetainHiddenTimingIntent() {
