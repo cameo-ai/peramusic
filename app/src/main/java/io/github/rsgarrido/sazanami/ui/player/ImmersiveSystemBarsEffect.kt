@@ -9,6 +9,7 @@ import android.view.Window
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
@@ -100,72 +101,90 @@ internal fun PreserveDialogSystemBarsEffect(window: Window?, presentation: Syste
     }
 }
 
+internal enum class PlayerSystemBarVisibility { Ordinary, StatusBarHidden, Immersive }
+
+/** One visibility owner for the Activity. Policy changes update it in place, including on focus return. */
 @Composable
-fun ImmersiveSystemBarsEffect(
-    isImmersive: Boolean
-) {
+internal fun PlayerSystemBarVisibilityEffect(visibility: PlayerSystemBarVisibility) {
     val view = LocalView.current
-
-    DisposableEffect(
-        isImmersive,
-        view
-    ) {
-        val window = view.context.findActivity()?.window
-
-        if (window == null) {
-            onDispose {}
-        } else {
-            val controller = WindowCompat.getInsetsController(
-                window,
-                view
-            )
-
-            fun applyPolicy() {
-                if (isImmersive) {
-                    controller.systemBarsBehavior =
-                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-
-                    controller.hide(WindowInsetsCompat.Type.systemBars())
-                } else {
-                    controller.show(WindowInsetsCompat.Type.systemBars())
+    val activity = view.context.findActivity() ?: return
+    val window = activity.window
+    val owner = remember(view, window) {
+        PlayerSystemBarVisibilityOwner(WindowCompat.getInsetsController(window, view))
+    }
+    DisposableEffect(owner) {
+        val decor = window.decorView
+        val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
+            if (focused && activity.window === window && decor.isAttachedToWindow) owner.reapply()
+        }
+        var focusObserver: ViewTreeObserver? = null
+        fun removeFocusListener() {
+            val observer = focusObserver ?: return
+            if (observer.isAlive) observer.removeOnWindowFocusChangeListener(focusListener)
+            else decor.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
+            focusObserver = null
+        }
+        fun registerFocusListener() {
+            removeFocusListener()
+            if (decor.isAttachedToWindow) {
+                decor.viewTreeObserver.also {
+                    it.addOnWindowFocusChangeListener(focusListener)
+                    focusObserver = it
                 }
-            }
-
-            val decor = window.decorView
-            val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
-                if (focused && view.context.findActivity()?.window === window && decor.isAttachedToWindow) applyPolicy()
-            }
-            var focusObserver: ViewTreeObserver? = null
-            fun removeFocusListener() {
-                val observer = focusObserver ?: return
-                if (observer.isAlive) observer.removeOnWindowFocusChangeListener(focusListener)
-                else decor.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
-                focusObserver = null
-            }
-            fun registerFocusListener() {
-                removeFocusListener()
-                if (decor.isAttachedToWindow) {
-                    decor.viewTreeObserver.also {
-                        it.addOnWindowFocusChangeListener(focusListener)
-                        focusObserver = it
-                    }
-                }
-            }
-            val attachmentListener = object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) = registerFocusListener()
-                override fun onViewDetachedFromWindow(v: View) = removeFocusListener()
-            }
-            // Follow the Activity decor's observer across attachment, never the Dialog's root.
-            decor.addOnAttachStateChangeListener(attachmentListener)
-            registerFocusListener()
-            applyPolicy()
-
-            onDispose {
-                decor.removeOnAttachStateChangeListener(attachmentListener)
-                removeFocusListener()
-                controller.show(WindowInsetsCompat.Type.systemBars())
             }
         }
+        val attachmentListener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                registerFocusListener()
+                if (activity.window === window && v.hasWindowFocus()) owner.reapply()
+            }
+            override fun onViewDetachedFromWindow(v: View) = removeFocusListener()
+        }
+        // Dialogs keep their own existing policy and never replace this Activity observer.
+        decor.addOnAttachStateChangeListener(attachmentListener)
+        registerFocusListener()
+        onDispose {
+            decor.removeOnAttachStateChangeListener(attachmentListener)
+            removeFocusListener()
+            if (activity.window === window) owner.apply(PlayerSystemBarVisibility.Ordinary)
+        }
+    }
+    SideEffect {
+        if (activity.window === window) owner.apply(visibility)
+    }
+}
+
+private class PlayerSystemBarVisibilityOwner(private val controller: WindowInsetsControllerCompat) {
+    private var applied: PlayerSystemBarVisibility? = null
+
+    fun apply(visibility: PlayerSystemBarVisibility) {
+        if (applied != visibility) update(visibility)
+    }
+
+    fun reapply() {
+        applied?.let(::update)
+    }
+
+    private fun update(visibility: PlayerSystemBarVisibility) {
+        val status = WindowInsetsCompat.Type.statusBars()
+        val system = WindowInsetsCompat.Type.systemBars()
+        when (visibility) {
+            PlayerSystemBarVisibility.Ordinary ->
+                controller.show(if (applied == PlayerSystemBarVisibility.StatusBarHidden) status else system)
+            PlayerSystemBarVisibility.StatusBarHidden -> {
+                // Drop only the former retro owner's requests. Preserve navigation during a
+                // Default preset change and keep the platform's current edge-gesture behavior.
+                if (applied == PlayerSystemBarVisibility.Immersive) {
+                    controller.show(system and status.inv())
+                }
+                controller.hide(status)
+            }
+            PlayerSystemBarVisibility.Immersive -> {
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(system)
+            }
+        }
+        applied = visibility
     }
 }
 

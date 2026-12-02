@@ -30,11 +30,18 @@ internal fun modernArtworkPreloadPolicy(
     appearance: ModernPlayerAppearance,
     playerLayout: DefaultPlayerLayout? = null
 ): ModernArtworkPreloadPolicy {
+    // An opt-in artwork-free layout has no expanded foreground request. Do not turn its
+    // zero allocation into a 1 px preload. Mini, background/palette and morph images have
+    // independent consumers; their live application policy stays with the later adapter.
+    if (playerLayout != null && playerLayout.artworkSize <= 0.dp) {
+        return ModernArtworkPreloadPolicy(targetSizePx = null, exactSize = false)
+    }
     if (viewportWidthPx <= 1 || viewportHeightPx <= 1 || density <= 0f) {
         return ModernArtworkPreloadPolicy(targetSizePx = null, exactSize = false)
     }
 
-    val targetDp = playerLayout?.artworkSize?.value ?: verticalDefaultArtworkSize(
+    val targetDp = playerLayout?.let { maxOf(it.artworkSize, it.immersiveArtworkHeight ?: 0.dp).value }
+        ?: verticalDefaultArtworkSize(
         width = (viewportWidthPx / density).dp,
         height = (viewportHeightPx / density).dp,
         appearance = appearance

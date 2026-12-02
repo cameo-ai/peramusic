@@ -61,9 +61,7 @@ import io.github.rsgarrido.sazanami.mediaaccess.MediaPermissions
 import io.github.rsgarrido.sazanami.mediaaccess.PermissionAccess
 import io.github.rsgarrido.sazanami.ui.MusicRoute
 import io.github.rsgarrido.sazanami.ui.LocalSystemBarSurfaceSetter
-import io.github.rsgarrido.sazanami.ui.SystemBarIconAppearanceEffect
-import io.github.rsgarrido.sazanami.ui.SystemBarSurface
-import io.github.rsgarrido.sazanami.ui.shouldUseDarkSystemBarIcons
+import io.github.rsgarrido.sazanami.ui.rememberSystemBarSurfaceSetter
 import io.github.rsgarrido.sazanami.ui.theme.SazanamiTheme
 import io.github.rsgarrido.sazanami.viewmodel.MusicViewModel
 import kotlinx.coroutines.launch
@@ -280,14 +278,7 @@ class MainActivity : ComponentActivity() {
             val appAppearance by musicViewModel.appAppearance.collectAsStateWithLifecycle()
             val systemIsDark = isSystemInDarkTheme()
             val shellIsDark = appAppearance.isDark(systemIsDark)
-            val systemBarSurface = remember { mutableStateOf(SystemBarSurface.SHELL) }
-            val setSystemBarSurface = remember {
-                { surface: SystemBarSurface -> systemBarSurface.value = surface }
-            }
-            SystemBarIconAppearanceEffect(
-                window = window,
-                darkIcons = shouldUseDarkSystemBarIcons(shellIsDark, systemBarSurface.value)
-            )
+            val setSystemBarSurface = rememberSystemBarSurfaceSetter(window, shellIsDark)
             SazanamiTheme(
                 darkTheme = shellIsDark,
                 appFont = appFont

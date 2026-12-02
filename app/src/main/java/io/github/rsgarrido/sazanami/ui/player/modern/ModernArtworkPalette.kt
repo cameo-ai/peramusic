@@ -16,7 +16,10 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import io.github.rsgarrido.sazanami.data.Song
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
@@ -28,7 +31,9 @@ data class ModernArtworkPalette(
     val secondary: Color,
     val accent: Color,
     val readableForeground: Color,
-    val isFallback: Boolean = false
+    val isFallback: Boolean = false,
+    /** Intrinsic dimensions from the existing decoded drawable, before palette downsampling. */
+    val artworkAspect: Float? = null
 ) {
     companion object {
         fun fallback(appAccent: Color): ModernArtworkPalette {
@@ -89,6 +94,25 @@ internal class BoundedArtworkPaletteCache(
 
     @Synchronized
     internal fun cachedKeys(): Set<String> = values.keys.toSet()
+
+    suspend fun loadMissing(
+        key: String,
+        fallback: () -> ModernArtworkPalette,
+        load: suspend () -> ModernArtworkPalette
+    ): ModernArtworkPalette {
+        get(key)?.let { return it }
+        if (hasFailed(key)) return fallback()
+        val palette = runCatching { load() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
+        currentCoroutineContext().ensureActive()
+        if (palette != null) {
+            put(key, palette)
+            return palette
+        }
+        markFailure(key)
+        return fallback()
+    }
 }
 
 internal class ModernArtworkPaletteRepository private constructor(
@@ -112,8 +136,7 @@ internal class ModernArtworkPaletteRepository private constructor(
         if (cache.hasFailed(key)) return ModernArtworkPalette.fallback(fallbackAccent)
 
         return withContext(Dispatchers.IO) {
-            cache.get(key)?.let { return@withContext it }
-            val palette = runCatching {
+            cache.loadMissing(key, { ModernArtworkPalette.fallback(fallbackAccent) }) {
                 val request = ImageRequest.Builder(context)
                     .data(song.albumArtUri)
                     .size(PALETTE_BITMAP_SIZE)
@@ -126,15 +149,11 @@ internal class ModernArtworkPaletteRepository private constructor(
                     height = PALETTE_BITMAP_SIZE,
                     config = Bitmap.Config.ARGB_8888
                 )
-                extractModernArtworkPalette(bitmap, fallbackAccent)
-            }.getOrNull()
-
-            if (palette == null) {
-                cache.markFailure(key)
-                ModernArtworkPalette.fallback(fallbackAccent)
-            } else {
-                cache.put(key, palette)
-                palette
+                val drawable = result.drawable
+                val aspect = if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+                    drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight
+                } else null
+                extractModernArtworkPalette(bitmap, fallbackAccent).copy(artworkAspect = aspect)
             }
         }
     }
@@ -204,7 +223,13 @@ internal fun completeModernArtworkPaletteRequest(
 internal fun rememberModernArtworkPalette(
     song: Song?,
     fallbackAccent: Color
-): ModernArtworkPalette {
+): ModernArtworkPalette = rememberModernArtworkPaletteLoadState(song, fallbackAccent).displayedPalette
+
+@Composable
+internal fun rememberModernArtworkPaletteLoadState(
+    song: Song?,
+    fallbackAccent: Color
+): ModernArtworkPaletteLoadState {
     val context = LocalContext.current.applicationContext
     val repository = remember(context) { ModernArtworkPaletteRepository.shared(context) }
     val cacheKey = song?.let(::modernArtworkPaletteCacheKey)
@@ -247,7 +272,7 @@ internal fun rememberModernArtworkPalette(
         }
     }
 
-    return loadState.displayedPalette
+    return loadState
 }
 
 internal fun extractModernArtworkPalette(

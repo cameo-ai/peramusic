@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="default_player_presets_title">Preajustes del reproductor</string>
+    <string name="default_player_presets_manage">Gestionar preajustes del reproductor</string>
+    <string name="default_player_presets_active">Preajuste activo: %1$s</string>
+    <string name="default_player_presets_built_in">Preajustes integrados</string>
+    <string name="default_player_presets_custom">Preajustes personalizados</string>
+    <string name="default_player_presets_builtin_actions">Acciones para el preajuste integrado %1$s</string>
+    <string name="default_player_presets_custom_actions">Acciones para el preajuste personalizado %1$s</string>
+    <string name="default_player_presets_empty">Crea un preajuste personalizado para guardar tus ajustes del reproductor.</string>
+    <string name="default_player_presets_create">Crear preajuste</string>
+    <string name="default_player_presets_create_short">Crear</string>
+    <string name="default_player_presets_customize">Personalizar</string>
+    <string name="default_player_presets_customize_copy">Personalizar una copia</string>
+    <string name="default_player_presets_rename">Renombrar preajuste</string>
+    <string name="default_player_presets_save">Guardar nombre</string>
+    <string name="default_player_presets_duplicate">Duplicar preajuste</string>
+    <string name="default_player_presets_copy_name">Copia de %1$s</string>
+    <string name="default_player_presets_copy_name_numbered">Copia %2$d de %1$s</string>
+    <string name="default_player_presets_delete">Eliminar preajuste</string>
+    <string name="default_player_presets_delete_message">¿Eliminar «%1$s»?</string>
+    <string name="default_player_presets_delete_active_message">¿Eliminar «%1$s»? Se activará el preajuste integrado «%2$s».</string>
+    <string name="default_player_presets_name">Nombre del preajuste</string>
+    <string name="default_player_presets_name_blank">Introduce un nombre para el preajuste.</string>
+    <string name="default_player_presets_name_too_long">Usa 40 caracteres o menos.</string>
+    <string name="default_player_presets_name_duplicate">Ya hay un preajuste personalizado con ese nombre.</string>
+    <string name="default_player_presets_name_builtin">Elige un nombre distinto al de los preajustes integrados.</string>
+    <string name="default_player_presets_loading">Cargando preajustes del reproductor…</string>
+    <string name="default_player_presets_read_only">Los preajustes guardados son de solo lectura porque esta versión no puede actualizarlos de forma segura.</string>
+    <string name="default_player_presets_read_failed">No se pudieron cargar los preajustes del reproductor.</string>
+    <string name="default_player_presets_retry">Reintentar</string>
+    <string name="default_player_presets_missing">Este preajuste ya no está disponible.</string>
+    <string name="default_player_presets_replaced">El catálogo de preajustes cambió. Vuelve a abrir el preajuste para continuar.</string>
+    <string name="default_player_presets_source_changed">La configuración guardada del preajuste cambió. Vuelve a abrirlo para continuar.</string>
+    <string name="default_player_presets_unavailable">El almacenamiento de preajustes no está disponible en este momento.</string>
+    <string name="default_player_presets_write_failed">No se pudo guardar el cambio. Inténtalo de nuevo.</string>
+    <string name="default_player_presets_builtin_immutable">Personaliza una copia para modificar un preajuste integrado.</string>
+    <string name="default_player_presets_identity_failed">No se pudo crear el preajuste. Inténtalo de nuevo.</string>
+</resources>

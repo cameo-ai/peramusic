@@ -21,14 +21,25 @@ class IntegratedDirectDiagnosticAccessTest {
             .substringBefore("private suspend fun Context.copyIntegratedDirectReport")
         assertTrue(root.contains("Column(modifier = modifier.fillMaxSize().appShellBackground())"))
         assertTrue(root.contains("Modifier.weight(1f).fillMaxWidth()"))
-        assertEquals(1,Regex("PlayerMorphHost\\(").findAll(root).count())
-        assertTrue(root.indexOf("IntegratedDirectPlaybackBanner(")<root.indexOf("PlayerMorphHost("))
-        assertTrue(Regex("}\\s*BoxWithConstraints\\(").containsMatchIn(root))
+        val viewport = Regex(
+            """\bif\s*\(\s*directStatusVisible\s*\)\s*\{\s*[\w.]*\bIntegratedDirectPlaybackBanner\s*\([^{}]*\)\s*}\s*BoxWithConstraints\s*\("""
+        ).find(root)
+        assertNotNull("The diagnostic banner must be a conditional sibling of the main viewport", viewport)
+        val screenHosts = Regex("""\bMusicScreenPlayerHost\s*\(""").findAll(root).toList()
+        assertEquals("The screen must host its presentation once", 1, screenHosts.size)
+        assertTrue("The screen host must follow the banner in the main viewport",
+            viewport!!.range.last < screenHosts.single().range.first)
+        assertTrue("The screen host must delegate unconditionally and forward its content",
+            Regex(
+                """\bfun\s+MusicScreenPlayerHost\s*\([^{}]*\)\s*\{\s*PlayerMorphHost\s*\([^{}]*\bcontent\s*=\s*content\s*,?\s*\)\s*}"""
+            ).containsMatchIn(presentation))
         assertTrue(presentation.contains("bodyPresentation(bottomContentPadding)"))
         assertTrue(presentation.contains("bottomNavigationContent()"))
         assertFalse(presentation.contains("IntegratedDirectPlaybackBanner"))
         for (phase in IntegratedDirectPhase.entries) {
-            assertFalse("Navigation must not branch on $phase",root.contains("IntegratedDirectPhase.$phase"))
+            val phaseReference = "IntegratedDirectPhase.$phase"
+            assertFalse("Navigation must not branch on $phase",
+                root.contains(phaseReference) || presentation.contains(phaseReference))
             assertFalse("Banner must remain available for $phase",banner.contains("IntegratedDirectPhase.$phase"))
         }
         assertTrue(banner.contains("if(!state.enabled) return"))

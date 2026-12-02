@@ -35,6 +35,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import coil.request.ImageRequest
 import coil.size.Scale
 import io.github.rsgarrido.sazanami.R
+import io.github.rsgarrido.sazanami.data.PlayerTheme
 import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.ui.MusicOverlayState
 import io.github.rsgarrido.sazanami.ui.MusicOverlayDestination
@@ -52,22 +53,28 @@ class NowPlayingArtworkViewerDialogTest {
     private val tilt = ArtworkViewerTiltState()
     private var viewerWindow: Window? = null
     private var viewerView: View? = null
+    private var hostVisibilityRequest: State<PlayerSystemBarVisibility?>? = null
+    private var composedHostVisibility: PlayerSystemBarVisibility? = null
 
     private fun content(
         motion: ArtworkViewerMotionPolicy = ArtworkViewerMotionPolicy(true, false),
-        hostIsImmersive: State<Boolean?>? = null
+        hostVisibility: State<PlayerSystemBarVisibility?>? = null,
+        useLightStatusIcons: Boolean = false
     ) {
+        hostVisibilityRequest = hostVisibility
         val target = song(1)
         val request = NowPlayingArtworkViewerRequest(target, requireNotNull(target.albumArtUri))
         composeRule.setContent {
             MaterialTheme {
-                hostIsImmersive?.value?.let { ImmersiveSystemBarsEffect(isImmersive = it) }
+                val policy = hostVisibility?.value
+                policy?.let { PlayerSystemBarVisibilityEffect(it) }
+                SideEffect { composedHostVisibility = policy }
                 BackHandler { playerBacks++ }
                 Box(Modifier.fillMaxSize().clickable { playerClicks++ })
                 if (visible.value) NowPlayingArtworkViewerDialog(request, {
                     viewerDismissals++
                     visible.value = false
-                }, motion, tilt,
+                }, motion, tilt, useLightStatusIcons = useLightStatusIcons,
                     imageContent = { _, modifier, description, onStatus ->
                         val view = LocalView.current
                         Box(modifier.background(Color.Blue).semantics { contentDescription = description })
@@ -129,8 +136,8 @@ class NowPlayingArtworkViewerDialogTest {
 
     @Test fun dialogPreservesVisibleOrHiddenBarsAndDismissalLeavesThePlayerPresentationIntact() {
         visible.value = false
-        val hostIsImmersive = mutableStateOf<Boolean?>(null)
-        content(hostIsImmersive = hostIsImmersive)
+        val hostVisibility = mutableStateOf<PlayerSystemBarVisibility?>(null)
+        content(hostVisibility = hostVisibility)
         val activityWindow = composeRule.activity.window
         val controller = WindowCompat.getInsetsController(activityWindow, activityWindow.decorView)
         val original = composeRule.runOnIdle {
@@ -147,11 +154,10 @@ class NowPlayingArtworkViewerDialogTest {
             listOf(false, true).forEach { barsVisible ->
                 composeRule.runOnIdle {
                     // Keep the production host policy mounted through Dialog focus and dismissal.
-                    hostIsImmersive.value = !barsVisible
+                    hostVisibility.value = if (barsVisible) PlayerSystemBarVisibility.Ordinary else PlayerSystemBarVisibility.Immersive
                 }
-                waitForSystemBars("activity-before-opening", barsVisible) {
-                    activityWindow.takeIf { it === composeRule.activity.window }
-                }
+                assertSame(activityWindow, composeRule.activity.window)
+                waitForSystemBars("activity-before-opening", barsVisible) { activityWindow }
                 composeRule.runOnIdle {
                     // Verify the production capture independently of the viewer's observed result.
                     // The expected values come from this scenario, not from the reader itself.
@@ -163,7 +169,7 @@ class NowPlayingArtworkViewerDialogTest {
                     visible.value = true
                 }
                 composeRule.onNodeWithTag(ArtworkViewerDialogTag).assertExists()
-                waitForSystemBars("viewer", barsVisible, ::currentViewerWindow)
+                waitForSystemBars("viewer", barsVisible, currentWindow = ::currentViewerWindow)
                 val close = composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.common_close))
                 close.assertIsDisplayed()
                 val root = composeRule.onNodeWithTag(ArtworkViewerDialogTag).fetchSemanticsNode().boundsInRoot
@@ -175,15 +181,14 @@ class NowPlayingArtworkViewerDialogTest {
                 assertTrue(bounds.right <= root.right - (cutout?.safeInsetRight ?: 0))
                 close.performClick()
                 composeRule.onNodeWithTag(ArtworkViewerDialogTag).assertDoesNotExist()
-                waitForSystemBars("activity-after-dismissal", barsVisible) {
-                    activityWindow.takeIf { it === composeRule.activity.window }
-                }
+                assertSame(activityWindow, composeRule.activity.window)
+                waitForSystemBars("activity-after-dismissal", barsVisible) { activityWindow }
                 composeRule.runOnIdle { assertEquals(0, playerClicks); assertEquals(0, playerBacks) }
             }
         } finally {
             composeRule.runOnIdle {
                 visible.value = false
-                hostIsImmersive.value = null
+                hostVisibility.value = null
             }
             // runOnIdle waits for both effects to dispose before restoring fixture-owned state.
             // These cleanup requests do not participate in the restoration assertion above.
@@ -199,29 +204,79 @@ class NowPlayingArtworkViewerDialogTest {
         }
     }
 
+    @Test fun defaultViewerKeepsTheStatusOnlyPolicyAndUsesLightIconsOnItsScrim() {
+        val hostVisibility = mutableStateOf<PlayerSystemBarVisibility?>(PlayerSystemBarVisibility.Ordinary)
+        visible.value = false
+        val activityWindow = composeRule.activity.window
+        val controller = WindowCompat.getInsetsController(activityWindow, activityWindow.decorView)
+        content(hostVisibility = hostVisibility, useLightStatusIcons = true)
+        for (showStatusBar in listOf(true, false)) {
+            composeRule.runOnIdle {
+                hostVisibility.value = if (showStatusBar) PlayerSystemBarVisibility.Ordinary
+                    else PlayerSystemBarVisibility.StatusBarHidden
+                controller.isAppearanceLightStatusBars = true
+            }
+            waitForSystemBars("Default Activity", showStatusBar, navigationVisible = true) { activityWindow }
+            composeRule.runOnIdle { visible.value = true }
+            waitForSystemBars("Default viewer", showStatusBar, navigationVisible = true,
+                currentWindow = ::currentViewerWindow)
+            composeRule.runOnUiThread {
+                val window = requireNotNull(currentViewerWindow())
+                assertFalse(WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars)
+            }
+            composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.common_close)).performClick()
+            composeRule.onNodeWithTag(ArtworkViewerDialogTag).assertDoesNotExist()
+            waitForSystemBars("Default Activity after viewer", showStatusBar, navigationVisible = true) { activityWindow }
+            composeRule.runOnUiThread { assertTrue(controller.isAppearanceLightStatusBars) }
+        }
+    }
+
     private fun waitForSystemBars(
         stage: String,
-        barsVisible: Boolean,
+        statusBarVisible: Boolean,
+        navigationVisible: Boolean = statusBarVisible,
         currentWindow: () -> Window?
     ) {
-        var lastObservation = "No sample"
+        val activityWindow = composeRule.activity.window
+        var firstObservation: String? = null
+        var lastObservation: String? = null
         try {
             composeRule.waitUntil(5_000) {
                 composeRule.runOnUiThread {
                     val window = currentWindow()
-                    val focused = window?.decorView?.hasWindowFocus() == true
+                    val decor = window?.decorView
+                    val focused = decor?.hasWindowFocus() == true
                     val insets = window?.let(::viewAwareWindowInsets)
                     val statusVisible = insets?.isVisible(WindowInsetsCompat.Type.statusBars())
-                    val navigationVisible = insets?.isVisible(WindowInsetsCompat.Type.navigationBars())
-                    lastObservation = "currentWindow=$window focused=$focused readyInsets=${insets != null} " +
-                        "statusVisible=$statusVisible navigationVisible=$navigationVisible"
-                    window != null && focused && insets != null &&
-                        statusVisible == barsVisible && navigationVisible == barsVisible
+                    val observedNavigation = insets?.isVisible(WindowInsetsCompat.Type.navigationBars())
+                    if (window != null && focused && insets != null &&
+                        statusVisible == statusBarVisible && observedNavigation == navigationVisible
+                    ) return@runOnUiThread true
+
+                    val target = when {
+                        window == null -> "unavailable"
+                        window === activityWindow -> "Activity"
+                        window === viewerWindow -> "viewer"
+                        else -> "unexpected"
+                    }
+                    val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+                    val observation = "target=$target window=$window attached=${decor?.isAttachedToWindow} " +
+                        "focused=$focused token=${decor?.windowToken != null} decorIsRoot=${decor != null && decor.rootView === decor} " +
+                        "readyInsets=${insets != null} statusVisible=$statusVisible navigationVisible=$observedNavigation " +
+                        "behavior=${controller?.systemBarsBehavior} darkStatusIcons=${controller?.isAppearanceLightStatusBars} " +
+                        "darkNavigationIcons=${controller?.isAppearanceLightNavigationBars} " +
+                        "requestedActivityPolicy=${hostVisibilityRequest?.value} composedActivityPolicy=$composedHostVisibility " +
+                        "viewerComposed=${viewerView != null} viewerAttached=${viewerView?.isAttachedToWindow}"
+                    if (firstObservation == null) firstObservation = observation
+                    lastObservation = observation
+                    false
                 }
             }
         } catch (timeout: ComposeTimeoutException) {
-            Log.e("SazanamiSystemBarsTest", "$stage expectedStatus=$barsVisible expectedNavigation=$barsVisible; $lastObservation")
-            throw timeout
+            val message = "$stage expectedStatus=$statusBarVisible expectedNavigation=$navigationVisible " +
+                "after 5000 ms\nFirst observation: $firstObservation\nLast observation: $lastObservation"
+            Log.e("SazanamiSystemBarsTest", message)
+            throw AssertionError(message, timeout)
         }
     }
 
@@ -363,7 +418,7 @@ class NowPlayingArtworkViewerDialogTest {
             val scope = rememberCoroutineScope()
             overlay = remember { MusicOverlayState(PlayerMorphState(PlayerPresentation.Expanded, scope),
                 mutableStateOf(null), mutableStateOf(MusicOverlayDestination.ARTWORK_VIEWER)) }
-            NowPlayingArtworkViewerOverlay(overlay, true)
+            NowPlayingArtworkViewerOverlay(overlay, true, PlayerPresentationIdentity.Existing(PlayerTheme.DEFAULT))
         }
         composeRule.runOnIdle { assertFalse(overlay.isArtworkViewerVisible.value); assertNull(overlay.artworkViewerRequest) }
         composeRule.onNodeWithTag(ArtworkViewerDialogTag).assertDoesNotExist()

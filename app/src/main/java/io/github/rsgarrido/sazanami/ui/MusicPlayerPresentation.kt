@@ -65,6 +65,9 @@ import io.github.rsgarrido.sazanami.ui.player.mini.DefaultMiniPlayerMorphCallbac
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultMorphMetadataOwner
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerMorphBounds
+import io.github.rsgarrido.sazanami.ui.player.modern.LiveDefaultPlayerConfiguration
+import io.github.rsgarrido.sazanami.ui.player.modern.shouldShowExpandedWhileMeasuring
+import io.github.rsgarrido.sazanami.ui.player.PlayerMorphHost
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.defaultMorphMetadataOwner
@@ -170,6 +173,8 @@ internal fun prepareMusicPlayerPresentation(
     libraryState: LibraryUiState? = null,
     songSortState: LibrarySortState = LibrarySortState(LibrarySortOption.TITLE, LibrarySortDirection.ASCENDING),
     pocketHorizonNavigationState: PocketHorizonNavigationState = rememberPocketHorizonNavigationState(),
+    liveDefault: LiveDefaultPlayerConfiguration? = null,
+    defaultWindowAllowed: Boolean = true,
 ): @Composable BoxScope.(PlayerEndpointBounds) -> Unit {
     PocketAdvanceNavigationLifecycleEffect(pocketAdvanceNavigationState, playerMorphState, playerPresentation.identity)
     PocketHorizonNavigationLifecycleEffect(pocketHorizonNavigationState, playerMorphState,
@@ -198,6 +203,9 @@ internal fun prepareMusicPlayerPresentation(
         } else null
         CompositionLocalProvider(LocalPocketHorizonRuntime provides horizon) {
         val defaultMorphBounds = rememberMusicPlayerDefaultMorphBounds(playerEndpointBounds)
+        // Configure before even the mini ownership check reads geometry. The host has the
+        // same structure in its layoutBoundary and keeps its endpoint owner.
+        liveDefault?.let { defaultMorphBounds.configure(it.structure) }
         val classicMorphBounds = rememberMusicPlayerClassicMorphBounds(playerPresentationEpoch)
         val classicWheelMenuState = rememberMusicPlayerClassicWheelMenuState(
             selectedPlayerTheme,
@@ -248,7 +256,9 @@ internal fun prepareMusicPlayerPresentation(
             selectedPlayerTheme == PlayerTheme.DEFAULT &&
                     defaultMorphMetadataOwner(
                         isMorphActive = !playerMorphState.isCollapsedAndIdle,
-                        geometryReady = defaultMorphGeometry != null
+                        geometryReady = defaultMorphGeometry != null ||
+                            (shouldComposePlayerOverlays && currentSong != null &&
+                                shouldShowExpandedWhileMeasuring(liveDefault, playerMorphState))
                     ) == DefaultMorphMetadataOwner.Morph
         val classicWheelShellGeometry = resolveClassicWheelMorphGeometry(
             playerMorphState.progress,
@@ -560,6 +570,8 @@ internal fun prepareMusicPlayerPresentation(
                 playerEndpointBounds = playerEndpointBounds,
                 defaultMorphBounds = defaultMorphBounds,
                 defaultPlayerLayout = defaultPlayerLayout,
+                liveDefault = liveDefault,
+                defaultWindowAllowed = defaultWindowAllowed,
                 classicMorphBounds = classicMorphBounds,
                 classicWheelMenuState = classicWheelMenuState,
                 pocketAdvanceNavigationState = pocketAdvanceNavigationState,
@@ -586,7 +598,25 @@ internal fun prepareMusicPlayerPresentation(
     }
 }
 
-// Each call keeps its own remember group. Theme/menu resets must never replace these bounds.
+/** Layout revisions reposition existing endpoints. Presentation changes own the lifetime epoch. */
+@Composable
+internal fun MusicScreenPlayerHost(
+    morphState: PlayerMorphState,
+    modifier: Modifier,
+    presentationEpoch: Long,
+    shellLayout: MusicShellLayout,
+    liveDefault: LiveDefaultPlayerConfiguration?,
+    content: @Composable BoxScope.(PlayerEndpointBounds) -> Unit
+) {
+    PlayerMorphHost(
+        morphState = morphState,
+        modifier = modifier,
+        measurementIdentity = presentationEpoch,
+        layoutBoundary = shellLayout to liveDefault?.layoutBoundary,
+        content = content
+    )
+}
+
 @Composable
 internal fun rememberMusicPlayerDefaultMorphBounds(
     endpointBounds: PlayerEndpointBounds? = null

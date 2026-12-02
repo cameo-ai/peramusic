@@ -112,12 +112,12 @@ import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokenOverrides
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokens
 import io.github.rsgarrido.sazanami.ui.player.theme.customizationOptions
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerPresetEditorCommit
+import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerPresetManagementAction
+import io.github.rsgarrido.sazanami.ui.settings.applyManagementAction
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -159,17 +159,8 @@ class MusicViewModel(
     private var refreshOpenHistoryReconciliation: () -> Unit = {}
 
     private val appPreferencesRepository = AppPreferencesRepository.getInstance(appContext)
-    private val modernAppearanceActions = Channel<suspend () -> Unit>(Channel.UNLIMITED)
-
-    private fun enqueueModernAppearanceAction(action: suspend () -> Unit) {
-        modernAppearanceActions.trySend(action).getOrThrow()
-    }
-
-    init {
-        viewModelScope.launch {
-            for (action in modernAppearanceActions) action()
-        }
-    }
+    private val defaultPlayerPresets = appPreferencesRepository.defaultPlayerPresets
+    internal val defaultPlayerPresetAuthority = DefaultPlayerPresetAuthority(defaultPlayerPresets, viewModelScope)
     private val tagEditorRepository = TagEditorRepository()
     private val batchMetadataExecutor = BatchMetadataExecutor(
         resolver = LibraryBatchTargetResolver(),
@@ -333,8 +324,7 @@ class MusicViewModel(
             pocketHorizonAppearance = preferences.pocketHorizonAppearance,
             themeTokens = selectedTheme.defaultTokens().applyOverrides(overrides),
             modernArtworkTransitionStyle = preferences.modernArtworkTransitionStyle,
-            modernPlayerAppearance = preferences.modernPlayerAppearance,
-            activeModernAppearanceChoice = preferences.activeModernAppearanceChoice,
+            legacyModernPlayerAppearance = preferences.modernPlayerAppearance,
             modernLandscapeLayout = preferences.modernLandscapeLayout,
             replayGainMode = preferences.replayGainMode,
             isLoaded = preferences.isLoaded
@@ -461,63 +451,15 @@ class MusicViewModel(
         }
     }
 
-    fun selectModernLandscapeLayout(layout: io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout) {
-        enqueueModernAppearanceAction { appPreferencesRepository.setModernLandscapeLayout(layout) }
+    fun selectModernLandscapeLayout(layout: ModernLandscapeLayout) {
+        viewModelScope.launch { appPreferencesRepository.setModernLandscapeLayout(layout) }
     }
 
-    fun selectModernSeekbarStyle(style: ModernSeekbarStyle) {
-        enqueueModernAppearanceAction { appPreferencesRepository.setModernSeekbarStyle(style) }
-    }
+    internal suspend fun changeDefaultPlayerPreset(action: DefaultPlayerPresetManagementAction, replacementEpoch: Long) =
+        defaultPlayerPresets.applyManagementAction(action, replacementEpoch)
 
-    fun selectModernAppearanceChoice(choice: ModernAppearanceChoice) {
-        enqueueModernAppearanceAction {
-            appPreferencesRepository.selectModernAppearanceChoice(choice)
-        }
-    }
-
-    fun editModernPlayerAppearance(transform: (ModernPlayerAppearance) -> ModernPlayerAppearance) {
-        enqueueModernAppearanceAction {
-            appPreferencesRepository.editModernPlayerAppearance(transform)
-        }
-    }
-
-    fun selectModernWaveformSize(size: io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformSize) {
-        enqueueModernAppearanceAction { appPreferencesRepository.setModernWaveformSize(size) }
-    }
-
-    fun selectModernWaveformDensity(
-        density: io.github.rsgarrido.sazanami.ui.player.modern.ModernWaveformDensity
-    ) {
-        enqueueModernAppearanceAction { appPreferencesRepository.setModernWaveformDensity(density) }
-    }
-
-    fun selectModernSeekbarColorMode(
-        mode: io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarColorMode
-    ) {
-        enqueueModernAppearanceAction { appPreferencesRepository.setModernSeekbarColorMode(mode) }
-    }
-
-    fun selectModernBackgroundStyle(
-        style: io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
-    ) {
-        enqueueModernAppearanceAction { appPreferencesRepository.setModernBackgroundStyle(style) }
-    }
-
-    fun selectModernBlurStrength(
-        strength: io.github.rsgarrido.sazanami.ui.player.modern.ModernBlurStrength
-    ) {
-        enqueueModernAppearanceAction { appPreferencesRepository.setModernBlurStrength(strength) }
-    }
-
-    fun selectModernDimmingStrength(
-        strength: io.github.rsgarrido.sazanami.ui.player.modern.ModernDimmingStrength
-    ) {
-        enqueueModernAppearanceAction { appPreferencesRepository.setModernDimmingStrength(strength) }
-    }
-
-    fun resetModernPlayerAppearance() {
-        enqueueModernAppearanceAction { appPreferencesRepository.resetModernPlayerAppearance() }
-    }
+    internal suspend fun commitDefaultPlayerPresetEditor(request: DefaultPlayerPresetEditorCommit) =
+        defaultPlayerPresets.commitEditor(request)
 
     fun updatePlayerThemeTokenOverride(
         playerTheme: PlayerTheme,
@@ -1447,6 +1389,8 @@ class MusicViewModel(
                     val restoreResult = backupRepository.restoreBackup(backup) {
                         databaseCommitted = true
                     }
+                    // Restart observation if an earlier storage read failed. The restored catalog is already committed.
+                    defaultPlayerPresetAuthority.retry()
                     playbackController.finishBackupRestore(databaseCommitted = true)
                     boundaryFinished = true
                     libraryController.refreshAfterBackupRestore()

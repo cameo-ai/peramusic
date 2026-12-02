@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -109,14 +111,18 @@ import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokens
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
 import io.github.rsgarrido.sazanami.ui.theme.SazanamiAccent
 import io.github.rsgarrido.sazanami.ui.player.rememberPlayerLyricsTransitionState
-import io.github.rsgarrido.sazanami.ui.player.modern.defaultPlayerLayout
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerConfigurationSnapshot
+import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerArrangement
+import io.github.rsgarrido.sazanami.ui.player.modern.defaultPlayerInsets
+import io.github.rsgarrido.sazanami.ui.player.modern.rememberLiveDefaultPlayerConfiguration
+import io.github.rsgarrido.sazanami.ui.player.modern.resolveDefaultPlayerLayout
+import io.github.rsgarrido.sazanami.ui.settings.editor.LocalDefaultPlayerEditorInitialArrangement
+import io.github.rsgarrido.sazanami.ui.state.LocalDirectSeekGestureEnvironment
 import io.github.rsgarrido.sazanami.ui.player.pockethorizon.rememberPocketHorizonNavigationState
 import io.github.rsgarrido.sazanami.ui.state.PlaybackUiState
 import io.github.rsgarrido.sazanami.ui.state.LibraryUiState
-import io.github.rsgarrido.sazanami.ui.player.PlayerMorphHost
 import io.github.rsgarrido.sazanami.ui.player.PlayerPresentationIdentity
 import io.github.rsgarrido.sazanami.ui.player.resolvePlayerPresentation
 import io.github.rsgarrido.sazanami.ui.player.tabletLandscapePlayerCandidate
@@ -306,12 +312,8 @@ internal fun MusicScreen(
     selectedModernArtworkTransitionStyle: ModernArtworkTransitionStyle,
     onModernArtworkTransitionStyleSelected: (ModernArtworkTransitionStyle) -> Unit,
     selectedModernPlayerAppearance: ModernPlayerAppearance,
-    activeModernAppearanceChoice: ModernAppearanceChoice,
     selectedModernLandscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED,
     onModernLandscapeLayoutSelected: (ModernLandscapeLayout) -> Unit = {},
-    onModernAppearanceChoiceSelected: (ModernAppearanceChoice) -> Unit,
-    onModernPlayerAppearanceEdited: ((ModernPlayerAppearance) -> ModernPlayerAppearance) -> Unit,
-    onResetModernPlayerAppearance: () -> Unit,
     selectedReplayGainMode: ReplayGainMode,
     onReplayGainModeSelected: (ReplayGainMode) -> Unit,
     selectedAudioOffloadPreference: AudioOffloadPreference,
@@ -344,7 +346,10 @@ internal fun MusicScreen(
     reconciliationActions: ListeningHistoryReconciliationUiActions,
     spotifyImportActions: SpotifyImportUiActions,
     playbackState: PlaybackUiState? = null,
-    libraryState: LibraryUiState? = null
+    libraryState: LibraryUiState? = null,
+    // The full committed request from the selected preset or the storage fallback.
+    committedDefaultPlayerConfiguration: DefaultPlayerConfigurationSnapshot,
+    liveSeekObserverModifier: Modifier = Modifier
 ) {
     val appShellAccent = rememberAppShellAccent(
         playerTheme = selectedPlayerTheme,
@@ -356,6 +361,8 @@ internal fun MusicScreen(
         val direct by io.github.rsgarrido.sazanami.player.IntegratedDirectPlaybackBridge.state.collectAsState()
         direct.enabled
     } else false
+    val diagnosticTopInsets = WindowInsets.statusBarsIgnoringVisibility
+        .union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
     // Resolve against the very same viewport that hosts both endpoints, including the USB banner.
     CompositionLocalProvider(
         LocalAppShellAccent provides appShellAccent,
@@ -365,12 +372,12 @@ internal fun MusicScreen(
     Column(modifier = modifier.fillMaxSize().appShellBackground()) {
         if (directStatusVisible) {
             io.github.rsgarrido.sazanami.ui.settings.IntegratedDirectPlaybackBanner(
-                modifier = Modifier.statusBarsPadding()
+                modifier = Modifier.windowInsetsPadding(diagnosticTopInsets)
             )
         }
         BoxWithConstraints(
             modifier = Modifier.weight(1f).fillMaxWidth().then(
-                if (directStatusVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                if (directStatusVisible) Modifier.consumeWindowInsets(diagnosticTopInsets)
                 else Modifier
             )
         ) {
@@ -433,6 +440,10 @@ internal fun MusicScreen(
     )
     var isFolderScreenVisible by overlayState.isFolderScreenVisible
     var isSettingsScreenVisible by overlayState.isSettingsScreenVisible
+    val seekEnvironment = LocalDirectSeekGestureEnvironment.current
+    LaunchedEffect(isSettingsScreenVisible, seekEnvironment) {
+        if (isSettingsScreenVisible) seekEnvironment?.cancel()
+    }
     var isTipsHelpScreenVisible by overlayState.isTipsHelpScreenVisible
     var isAboutScreenVisible by overlayState.isAboutScreenVisible
     var isDiagnosticsScreenVisible by overlayState.isDiagnosticsScreenVisible
@@ -470,7 +481,7 @@ internal fun MusicScreen(
     val playerDensity = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val persistentInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).let {
-        if (directStatusVisible) it.exclude(WindowInsets.statusBars) else it
+        if (directStatusVisible) it.exclude(diagnosticTopInsets) else it
     }
     val insetLeft = persistentInsets.getLeft(playerDensity, layoutDirection)
     val insetRight = persistentInsets.getRight(playerDensity, layoutDirection)
@@ -522,7 +533,7 @@ internal fun MusicScreen(
     NowPlayingTrackInfoOverlay(overlayState, canPresentNowPlayingMore)
     val canPresentArtworkViewer = canPresentNowPlayingMore && supportsNowPlayingArtworkViewer(resolvedPlayerPresentation.identity)
     val onViewArtwork = rememberNowPlayingArtworkViewerOpener(currentSong, overlayState, lyricsTransitionState, canPresentArtworkViewer)
-    NowPlayingArtworkViewerOverlay(overlayState, canPresentArtworkViewer)
+    NowPlayingArtworkViewerOverlay(overlayState, canPresentArtworkViewer, resolvedPlayerPresentation.identity)
     val nowPlayingMoreTarget = overlayState.currentNowPlayingMoreTarget(currentSong)
         ?.takeIf { canPresentNowPlayingMore }
     LaunchedEffect(
@@ -1248,13 +1259,8 @@ internal fun MusicScreen(
         onResetPlayerThemeTokenOverrides = onResetPlayerThemeTokenOverrides,
         selectedModernArtworkTransitionStyle = selectedModernArtworkTransitionStyle,
         onModernArtworkTransitionStyleSelected = onModernArtworkTransitionStyleSelected,
-        selectedModernPlayerAppearance = selectedModernPlayerAppearance,
-        activeModernAppearanceChoice = activeModernAppearanceChoice,
         selectedModernLandscapeLayout = selectedModernLandscapeLayout,
         onModernLandscapeLayoutSelected = onModernLandscapeLayoutSelected,
-        onModernAppearanceChoiceSelected = onModernAppearanceChoiceSelected,
-        onModernPlayerAppearanceEdited = onModernPlayerAppearanceEdited,
-        onResetModernPlayerAppearance = onResetModernPlayerAppearance,
         selectedReplayGainMode = selectedReplayGainMode,
         onReplayGainModeSelected = onReplayGainModeSelected,
         selectedAudioOffloadPreference = selectedAudioOffloadPreference,
@@ -1417,10 +1423,21 @@ internal fun MusicScreen(
                 val shellLayout = musicShellLayout(
                     maxWidth, maxHeight, topInsetAlreadyReserved = directStatusVisible
                 )
-                val defaultLayout = defaultPlayerLayout(
-                    maxWidth, maxHeight, selectedModernPlayerAppearance,
-                    topInsetAlreadyReserved = directStatusVisible,
-                    preferredLandscapeLayout = selectedModernLandscapeLayout
+                val playerInsets = defaultPlayerInsets(topInsetAlreadyReserved = directStatusVisible)
+                val liveDefault = rememberLiveDefaultPlayerConfiguration(
+                    identity = resolvedPlayerPresentation.identity,
+                    committed = committedDefaultPlayerConfiguration,
+                    morph = playerMorphState,
+                    width = maxWidth,
+                    height = maxHeight,
+                    insets = playerInsets,
+                    preferredLandscapeLayout = selectedModernLandscapeLayout,
+                    currentSong = currentSong,
+                    previousSong = previousPreviewSong,
+                    nextSong = nextPreviewSong,
+                    onPreviousClick = onPreviousClick,
+                    onNextClick = onNextClick,
+                    composePlayerOverlays = shouldComposePlayerOverlays
                 )
                 val targetBottomContentPadding = shellLayout.bottomContentPadding(
                     compactNavigationBarInset = navigationBarInset,
@@ -1467,7 +1484,7 @@ internal fun MusicScreen(
                     artistSortState = selectedArtistSortState,
                     albumSortState = selectedAlbumSortState,
                     playerPresentationEpoch = playerBoundary.epoch,
-                    playerPresentationInputEnabled = playerBoundary.inputEnabled,
+                    playerPresentationInputEnabled = playerBoundary.inputEnabled && !isSettingsScreenVisible,
                     selectedModernArtworkTransitionStyle = selectedModernArtworkTransitionStyle,
                     selectedModernPlayerAppearance = selectedModernPlayerAppearance,
                     playerMorphState = playerMorphState,
@@ -1507,18 +1524,30 @@ internal fun MusicScreen(
                     onTrackInfoClick = onTrackInfoClick,
                     onViewArtwork = onViewArtwork,
                     shellLayout = shellLayout,
-                    defaultPlayerLayout = defaultLayout,
+                    liveDefault = liveDefault,
+                    // Full-screen shell destinations already suppress the normal mini-player.
+                    defaultWindowAllowed = shouldShowBottomMiniPlayer,
                 )
-                PlayerMorphHost(
-                    morphState = playerMorphState,
-                    modifier = Modifier.fillMaxSize(),
-                    measurementIdentity = playerBoundary.epoch,
-                    layoutBoundary = shellLayout to
-                        defaultLayout.takeIf {
-                            resolvedPlayerPresentation.identity == PlayerPresentationIdentity.Existing(PlayerTheme.DEFAULT)
-                        }
-                ) { playerEndpointBounds ->
-                    playerPresentation(playerEndpointBounds)
+                val editorArrangement = if (isSettingsScreenVisible) {
+                    liveDefault?.layout?.arrangement ?: resolveDefaultPlayerLayout(
+                        maxWidth, maxHeight, playerInsets, playerDensity.fontScale,
+                        committedDefaultPlayerConfiguration.appearance,
+                        preferredLandscapeLayout = selectedModernLandscapeLayout,
+                        layoutConfiguration = committedDefaultPlayerConfiguration.layout
+                    ).arrangement
+                } else DefaultPlayerArrangement.Vertical
+                CompositionLocalProvider(LocalDefaultPlayerEditorInitialArrangement provides editorArrangement) {
+                    MusicScreenPlayerHost(
+                        morphState = playerMorphState,
+                        modifier = Modifier.fillMaxSize().then(
+                            if (isSettingsScreenVisible) Modifier else liveSeekObserverModifier
+                        ),
+                        presentationEpoch = playerBoundary.epoch,
+                        shellLayout = shellLayout,
+                        liveDefault = liveDefault
+                    ) { playerEndpointBounds ->
+                        playerPresentation(playerEndpointBounds)
+                    }
                 }
             }
         }

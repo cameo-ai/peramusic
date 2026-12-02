@@ -4,6 +4,12 @@ import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import io.github.rsgarrido.sazanami.data.Song
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -66,6 +72,28 @@ class ModernArtworkPaletteTest {
         cache.put("missing", palette)
         assertFalse(cache.hasFailed("missing"))
         assertEquals(palette, cache.get("missing"))
+    }
+
+    @Test
+    fun cancelledArtworkLoadDoesNotCacheFailureAndCanBeRetried() = runBlocking {
+        val cache = BoundedArtworkPaletteCache(maximumSize = 2)
+        val fallback = { ModernArtworkPalette.fallback(Color.Cyan) }
+        val started = CompletableDeferred<Unit>()
+        val attempt = launch {
+            cache.loadMissing("cover", fallback) {
+                started.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        withTimeout(5_000) { started.await() }
+        attempt.cancelAndJoin()
+        assertFalse(cache.hasFailed("cover"))
+        assertEquals(null, cache.get("cover"))
+
+        val palette = extractModernArtworkPalette(intArrayOf(0xFFE33A32.toInt()), Color.Cyan)
+            .copy(artworkAspect = 1.25f)
+        assertEquals(palette, cache.loadMissing("cover", fallback) { palette })
+        assertEquals(palette, cache.get("cover"))
     }
 
     @Test

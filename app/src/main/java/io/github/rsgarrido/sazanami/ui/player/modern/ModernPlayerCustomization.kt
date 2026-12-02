@@ -101,17 +101,26 @@ enum class ModernSeekbarStyle(
         storageValue = "wave_line",
         displayName = "Wave Line",
         description = "A smooth line that follows the track's waveform."
-    );
+    ),
+    STEPPED_RAIL("stepped_rail", "Stepped Rail", "A continuous rail with alternating tall and short steps."),
+    DOT_TRAIL("dot_trail", "Dot Trail", "A trail of dots that fills continuously."),
+    WAVEFORM_HORIZON("waveform_horizon", "Waveform Horizon", "A smooth waveform rising from a flat baseline.");
 
     val usesWaveformData: Boolean
         get() = when (this) {
             WAVEFORM_PREVIEW, WAVEFORM_PEAKS, WAVEFORM_GLOW,
-            CONTINUOUS_WAVEFORM, WAVE_LINE -> true
-            CLASSIC_BAR, SLIM_LINE, THICK_CAPSULE, SEGMENTED -> false
+            CONTINUOUS_WAVEFORM, WAVE_LINE, WAVEFORM_HORIZON -> true
+            CLASSIC_BAR, SLIM_LINE, THICK_CAPSULE, SEGMENTED, STEPPED_RAIL, DOT_TRAIL -> false
         }
 
     val usesContinuousPath: Boolean
-        get() = this == CONTINUOUS_WAVEFORM || this == WAVE_LINE
+        get() = this == CONTINUOUS_WAVEFORM || this == WAVE_LINE || this == WAVEFORM_HORIZON
+
+    internal val legacyProjection: ModernSeekbarStyle get() = when (this) {
+        STEPPED_RAIL, DOT_TRAIL -> SEGMENTED
+        WAVEFORM_HORIZON -> CONTINUOUS_WAVEFORM
+        else -> this
+    }
 
     companion object {
         fun fromStorageValue(storageValue: String?): ModernSeekbarStyle {
@@ -208,7 +217,17 @@ enum class ModernBackgroundStyle(
         "True black for a focused OLED-friendly background.",
         supportsBlur = false,
         supportsDimming = false
+    ),
+    CUSTOM_GRADIENT(
+        "custom_gradient",
+        "Custom Gradient",
+        "A gradient using two saved colors.",
+        supportsBlur = false,
+        supportsDimming = false
     );
+
+    internal val legacyProjection: ModernBackgroundStyle
+        get() = if (this == CUSTOM_GRADIENT) ALBUM_GRADIENT else this
 
     companion object {
         fun fromStorageValue(storageValue: String?): ModernBackgroundStyle =
@@ -251,14 +270,18 @@ data class ModernSeekbarAppearance(
     val style: ModernSeekbarStyle = ModernSeekbarStyle.WAVEFORM_PREVIEW,
     val waveformSize: ModernWaveformSize = ModernWaveformSize.STANDARD,
     val waveformDensity: ModernWaveformDensity = ModernWaveformDensity.BALANCED,
-    val colorMode: ModernSeekbarColorMode = ModernSeekbarColorMode.WHITE
+    val colorMode: ModernSeekbarColorMode = ModernSeekbarColorMode.WHITE,
+    val durationDisplay: ModernDurationDisplay = ModernDurationDisplay.TOTAL,
+    val timingSize: ModernTimingSize = ModernTimingSize.STANDARD,
+    val timingPlacement: ModernTimingPlacement = ModernTimingPlacement.BELOW
 )
 
 data class ModernBackgroundAppearance(
     val style: ModernBackgroundStyle = ModernBackgroundStyle.BLURRED_ARTWORK,
     val blurStrength: ModernBlurStrength = ModernBlurStrength.MEDIUM,
     val dimmingStrength: ModernDimmingStrength = ModernDimmingStrength.MEDIUM,
-    val solidColorArgb: Long = DEFAULT_MODERN_SOLID_COLOR_ARGB
+    val solidColorArgb: Long = DEFAULT_MODERN_SOLID_COLOR_ARGB,
+    val gradient: ModernCustomGradientAppearance = ModernCustomGradientAppearance()
 )
 
 enum class ModernArtworkShape(
@@ -270,6 +293,8 @@ enum class ModernArtworkShape(
     SUBTLE_ROUNDED("subtle_rounded", "Subtle Rounded", 10),
     ROUNDED("rounded", "Rounded", 30),
     EXTRA_ROUNDED("extra_rounded", "Extra Rounded", 48);
+
+    internal val supportsCornerRounding: Boolean get() = cornerRadiusDp > 0
 
     companion object {
         fun fromStorageValue(storageValue: String?): ModernArtworkShape =
@@ -322,14 +347,29 @@ data class ModernArtworkAppearance(
     val shape: ModernArtworkShape = ModernArtworkShape.ROUNDED,
     val size: ModernArtworkSize = ModernArtworkSize.STANDARD,
     val fit: ModernArtworkFit = ModernArtworkFit.CROP,
-    val shadow: ModernArtworkShadow = ModernArtworkShadow.SOFT
+    val shadow: ModernArtworkShadow = ModernArtworkShadow.SOFT,
+    val cornerRounding: ModernArtworkCornerRounding = ModernArtworkCornerRounding.STANDARD,
+    val borderThickness: ModernArtworkBorderThickness = ModernArtworkBorderThickness.OFF,
+    val borderColorMode: ModernArtworkBorderColorMode = ModernArtworkBorderColorMode.ADAPTIVE,
+    val borderColorArgb: Long = DEFAULT_MODERN_ARTWORK_BORDER_COLOR_ARGB,
+    val presentation: ModernArtworkPresentation = ModernArtworkPresentation.TRADITIONAL,
+    val immersiveCoverage: ModernImmersiveArtworkCoverage = ModernImmersiveArtworkCoverage.BALANCED,
+    val immersiveFade: ModernImmersiveArtworkFade = ModernImmersiveArtworkFade.MEDIUM,
+    val immersiveTrackDetailsPlacement: ModernImmersiveTrackDetailsPlacement =
+        ModernImmersiveTrackDetailsPlacement.BELOW_ARTWORK
 )
 
 enum class ModernControlStyle(val storageValue: String, val displayName: String) {
     MINIMAL("minimal", "Minimal"),
     GLASS("glass", "Glass"),
     TONAL("tonal", "Tonal"),
-    OUTLINE("outline", "Outline");
+    OUTLINE("outline", "Outline"),
+    KEYCAPS("keycaps", "Keycaps"),
+    CAPSULE("capsule", "Capsule");
+
+    internal val hasAdditionalSurface: Boolean get() = this == KEYCAPS || this == CAPSULE
+
+    internal val legacyProjection: ModernControlStyle get() = if (hasAdditionalSurface) TONAL else this
 
     companion object {
         fun fromStorageValue(storageValue: String?): ModernControlStyle =
@@ -368,7 +408,9 @@ enum class ModernControlAccent(val storageValue: String, val displayName: String
 data class ModernControlAppearance(
     val style: ModernControlStyle = ModernControlStyle.GLASS,
     val size: ModernControlSize = ModernControlSize.STANDARD,
-    val accent: ModernControlAccent = ModernControlAccent.WHITE
+    val accent: ModernControlAccent = ModernControlAccent.WHITE,
+    val emphasis: ModernPlayPauseEmphasis = ModernPlayPauseEmphasis.STANDARD,
+    val distribution: ModernControlDistribution = ModernControlDistribution.STANDARD
 )
 
 enum class ModernLayoutDensity(
@@ -408,7 +450,9 @@ data class ModernPlayerAppearance(
     val background: ModernBackgroundAppearance = ModernBackgroundAppearance(),
     val artwork: ModernArtworkAppearance = ModernArtworkAppearance(),
     val controls: ModernControlAppearance = ModernControlAppearance(),
-    val layout: ModernLayoutAppearance = ModernLayoutAppearance()
+    val layout: ModernLayoutAppearance = ModernLayoutAppearance(),
+    val showStatusBar: Boolean = true,
+    val metadata: ModernMetadataAppearance = ModernMetadataAppearance()
 ) {
     companion object {
         val Default = ModernPlayerAppearance()
@@ -512,7 +556,4 @@ enum class ModernAppearanceChoice(@StringRes val labelRes: Int) {
 const val DEFAULT_MODERN_SOLID_COLOR_ARGB: Long = 0xFF17191F
 
 fun sanitizeModernSolidColorArgb(value: Long?): Long =
-    value
-        ?.takeIf { it in 0L..0xFFFFFFFFL }
-        ?.let { it or 0xFF000000L }
-        ?: DEFAULT_MODERN_SOLID_COLOR_ARGB
+    normalizeModernOpaqueColor(value, DEFAULT_MODERN_SOLID_COLOR_ARGB)

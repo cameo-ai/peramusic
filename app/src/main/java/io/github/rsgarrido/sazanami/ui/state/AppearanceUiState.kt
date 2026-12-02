@@ -11,10 +11,8 @@ import io.github.rsgarrido.sazanami.ui.library.LibraryViewCategory
 import io.github.rsgarrido.sazanami.ui.library.LibraryTab
 import io.github.rsgarrido.sazanami.ui.library.viewCategory
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernSeekbarStyle
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokens
 import io.github.rsgarrido.sazanami.ui.player.theme.defaultTokens
 
@@ -26,15 +24,11 @@ data class PlayerAppearanceUiState(
     val themeTokens: PlayerThemeTokens = PlayerTheme.DEFAULT.defaultTokens(),
     val modernArtworkTransitionStyle: ModernArtworkTransitionStyle =
         ModernArtworkTransitionStyle.SLIDE,
-    val modernPlayerAppearance: ModernPlayerAppearance = ModernPlayerAppearance.Default,
-    val activeModernAppearanceChoice: ModernAppearanceChoice = ModernAppearanceChoice.MY_PLAYER,
+    val legacyModernPlayerAppearance: ModernPlayerAppearance = ModernPlayerAppearance.Default,
     val modernLandscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED,
     val replayGainMode: ReplayGainMode = ReplayGainMode.OFF,
     val isLoaded: Boolean = false
-) {
-    val modernSeekbarStyle: ModernSeekbarStyle
-        get() = modernPlayerAppearance.seekbar.style
-}
+)
 
 data class LibraryCategoryAppearance(
     val viewMode: LibraryViewMode = LibraryViewMode.LIST,

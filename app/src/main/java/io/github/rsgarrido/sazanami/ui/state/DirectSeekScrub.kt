@@ -1,6 +1,9 @@
 package io.github.rsgarrido.sazanami.ui.state
 
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 /** Rendering preview only; never changes the authoritative progress flow or listening evidence. */
 internal val LocalDirectSeekPreview = compositionLocalOf<Int?> { null }
@@ -9,7 +12,7 @@ internal data class DirectScrubAuthority(val enabled: Boolean,val generation: Lo
 
 /** One bounded gesture. A MediaSession seek, track/mode change or lost capability cancels its commit. */
 internal class DirectSeekScrub {
-    private var down=false
+    private var down by mutableStateOf(false)
     private var origin: DirectScrubAuthority?=null
     private var cancelled=false
     private var target: Int?=null
@@ -46,6 +49,7 @@ internal class DirectSeekDispatch(private val authority: ()->DirectScrubAuthorit
     private var observedAuthority=authority()
     private var publishing=false
     val directGesture get()=scrub.directGesture
+    val hasActiveDirectSeek get()=scrub.active && scrub.directGesture
     fun begin() {
         observe()
         check(begun<Long.MAX_VALUE)

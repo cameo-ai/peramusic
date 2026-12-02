@@ -54,9 +54,7 @@ import io.github.rsgarrido.sazanami.ui.library.SearchCategory
 import io.github.rsgarrido.sazanami.ui.navigation.MainDestination
 import io.github.rsgarrido.sazanami.ui.navigation.PlaybackLaunchContext
 import io.github.rsgarrido.sazanami.ui.navigation.capturePlaybackLaunchContext
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.theme.defaultTokens
 import io.github.rsgarrido.sazanami.ui.playlist.PlaylistSnackbarActions
 import io.github.rsgarrido.sazanami.ui.queue.QueueSnackbarActions
@@ -583,11 +581,6 @@ class MusicBodyPresentationTest {
                 onResetPlayerThemeTokenOverrides = {},
                 selectedModernArtworkTransitionStyle = ModernArtworkTransitionStyle.SLIDE,
                 onModernArtworkTransitionStyleSelected = {},
-                selectedModernPlayerAppearance = ModernPlayerAppearance.Default,
-                activeModernAppearanceChoice = ModernAppearanceChoice.MY_PLAYER,
-                onModernAppearanceChoiceSelected = {},
-                onModernPlayerAppearanceEdited = {},
-                onResetModernPlayerAppearance = {},
                 selectedReplayGainMode = ReplayGainMode.OFF,
                 onReplayGainModeSelected = {},
                 selectedAudioOffloadPreference = AudioOffloadPreference.DISABLED,

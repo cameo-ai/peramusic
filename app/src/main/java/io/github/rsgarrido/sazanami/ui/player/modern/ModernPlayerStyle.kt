@@ -34,7 +34,8 @@ data class ModernPlayerStyle(
     val accentColor: Color,
     val artworkShape: Shape,
     val primaryControlShape: Shape,
-    val modeControlShape: Shape
+    val modeControlShape: Shape,
+    val gradientContrastBackground: Color? = null
 )
 
 object ModernPlayerDefaults {

@@ -125,7 +125,8 @@ internal fun RetainedArtworkImage(
     alignment: Alignment = Alignment.Center,
     placeholder: Painter? = null,
     error: Painter? = null,
-    fallback: Painter? = error
+    fallback: Painter? = error,
+    decoratePainter: ((Painter) -> Painter)? = null
 ) {
     val controller = remember { RetainedArtworkController<Painter>() }
     val request = controller.begin(artworkIdentity, requestKey)
@@ -138,7 +139,7 @@ internal fun RetainedArtworkImage(
         contentScale = contentScale,
         transform = { state ->
             val retained = controller.state.displayedArtwork
-            when (state) {
+            val visible = when (state) {
                 is AsyncImagePainter.State.Loading -> retained?.let { artwork ->
                     state.copy(painter = artwork.value)
                 } ?: placeholder?.let { painter ->
@@ -156,10 +157,19 @@ internal fun RetainedArtworkImage(
 
                 else -> state
             }
+            // Retain the decoded painter before applying any presentation-local drawing.
+            val decorate = decoratePainter
+            if (decorate != null && state is AsyncImagePainter.State.Success) controller.complete(request, state.painter)
+            if (decorate == null) visible else when (visible) {
+                is AsyncImagePainter.State.Loading -> visible.copy(painter = visible.painter?.let(decorate))
+                is AsyncImagePainter.State.Success -> visible.copy(painter = decorate(visible.painter))
+                is AsyncImagePainter.State.Error -> visible.copy(painter = visible.painter?.let(decorate))
+                else -> visible
+            }
         },
         onState = { state ->
             when (state) {
-                is AsyncImagePainter.State.Success -> controller.complete(request, state.painter)
+                is AsyncImagePainter.State.Success -> if (decoratePainter == null) controller.complete(request, state.painter)
                 is AsyncImagePainter.State.Error -> controller.fail(request)
                 else -> Unit
             }

@@ -12,10 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -28,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -44,15 +44,16 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.lerp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.layout
 import kotlin.math.roundToInt
 
 data class DefaultPlayerMorphVisualState(
@@ -60,7 +61,9 @@ data class DefaultPlayerMorphVisualState(
     val backgroundAlpha: Float,
     val metadataAlpha: Float,
     val controlsAlpha: Float,
-    val expensiveContentActive: Boolean
+    val expensiveContentActive: Boolean,
+    /** The expanded slots draw and expose the persistent elements when they own the endpoint. */
+    val expandedOwnsPersistentContent: Boolean = false
 )
 
 @Composable
@@ -81,10 +84,19 @@ internal fun DefaultPlayerMorph(
     artworkGestureModifier: Modifier = Modifier,
     onViewArtwork: ((Song) -> Unit)? = null,
     persistentContentPadding: PaddingValues? = null,
+    // Opt-in hosts can retain the settled expanded surface until matching geometry is ready.
+    showExpandedWhileMeasuring: Boolean = false,
+    keepExpandedScrollEndpoint: Boolean = false,
+    immersiveLayout: DefaultPlayerLayout? = null,
     expandedContent: @Composable (DefaultPlayerMorphVisualState) -> Unit
 ) {
     val safeProgress = progress.coerceIn(0f, 1f)
     val ready = geometry != null
+    // Accessibility scroll-to-item requires the real action to be a descendant of the scroll
+    // container. A floating sibling cannot scroll an offscreen destination into view.
+    val immersive = immersiveLayout?.immersiveArtworkHeight != null
+    val expandedEndpoint = (keepExpandedScrollEndpoint || immersive) && safeProgress == 1f
+    val expandedFallback = !ready && (expandedEndpoint || showExpandedWhileMeasuring && safeProgress > 0f)
     val visualState = DefaultPlayerMorphVisualState(
         isReady = ready,
         backgroundAlpha = if (ready) {
@@ -93,36 +105,35 @@ internal fun DefaultPlayerMorph(
                 DefaultPlayerMorphSpec.BackgroundRevealStart,
                 DefaultPlayerMorphSpec.BackgroundRevealEnd
             )
-        } else {
-            0f
-        },
+        } else if (expandedFallback) 1f else 0f,
         metadataAlpha = if (ready) {
             morphProgressWindow(
                 safeProgress,
                 DefaultPlayerMorphSpec.MetadataRevealStart,
                 DefaultPlayerMorphSpec.MetadataRevealEnd
             )
-        } else {
-            0f
-        },
+        } else if (expandedFallback) 1f else 0f,
         controlsAlpha = if (ready) {
             morphProgressWindow(
                 safeProgress,
                 DefaultPlayerMorphSpec.ControlsRevealStart,
                 DefaultPlayerMorphSpec.ControlsRevealEnd
             )
-        } else {
-            0f
-        },
-        expensiveContentActive = ready && shouldRunDefaultExpandedWork(safeProgress)
+        } else if (expandedFallback) 1f else 0f,
+        expensiveContentActive = expandedFallback || ready && shouldRunDefaultExpandedWork(safeProgress),
+        expandedOwnsPersistentContent = expandedFallback || expandedEndpoint
     )
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = if (ready) 1f else 0f }
+                .graphicsLayer { alpha = if (ready || expandedFallback) 1f else 0f }
                 .drawWithContent {
+                    if (expandedFallback) {
+                        drawContent()
+                        return@drawWithContent
+                    }
                     val surface = geometry?.surface ?: return@drawWithContent
                     val radius = interpolateMorphCornerRadius(
                         collapsedRadius = 18.dp.toPx(),
@@ -149,56 +160,61 @@ internal fun DefaultPlayerMorph(
                         lerpColor(
                             MaterialTheme.colorScheme.surfaceContainerHighest,
                             style.backgroundColor,
-                            safeProgress
+                            if (expandedFallback) 1f else safeProgress
                         )
                     )
             )
             expandedContent(visualState)
         }
 
-        if (geometry != null) {
-            // Only the short-window scroll fallback clips persistent visuals with its viewport.
+        if (geometry != null && !expandedEndpoint) {
+            // Clip floating elements to the scroll viewport while they travel.
             // The clip changes neither the logical host origin nor endpoint rectangle coordinates.
-            val density = LocalDensity.current
-            val direction = LocalLayoutDirection.current
-            val foregroundClip = remember(persistentContentPadding, density, direction) {
-                persistentContentPadding?.let { padding ->
-                    with(density) {
-                        val left = padding.calculateLeftPadding(direction).toPx()
-                        val top = padding.calculateTopPadding().toPx()
-                        val right = padding.calculateRightPadding(direction).toPx()
-                        val bottom = padding.calculateBottomPadding().toPx()
-                        GenericShape { size, _ ->
-                            addRect(Rect(left, top, maxOf(left, size.width - right),
-                                maxOf(top, size.height - bottom)))
-                        }
-                    }
-                }
-            }
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                shape = foregroundClip ?: RectangleShape
-                clip = foregroundClip != null
-            }) {
-                DefaultMorphArtwork(
+            val floatingArtwork: @Composable () -> Unit = {
+                val artworkAlpha = defaultMorphSourceAlpha(geometry.artworkHasDestination, safeProgress)
+                if (artworkAlpha > 0f) DefaultMorphArtwork(
                     carouselPresentation = carouselPresentation,
                     transitionStyle = artworkTransitionStyle,
                     bounds = geometry.artwork,
-                    progress = safeProgress,
+                    progress = if (geometry.artworkHasDestination) safeProgress else 0f,
                     style = style,
                     appearance = appearance.artwork,
                     expandedArtworkRequestSizePx = expandedArtworkRequestSizePx,
-                    gestureModifier = artworkGestureModifier,
-                    onViewArtwork = onViewArtwork
+                    gestureModifier = if (geometry.artworkHasDestination) artworkGestureModifier else Modifier,
+                    onViewArtwork = onViewArtwork.takeIf { geometry.artworkHasDestination },
+                    contentAlpha = artworkAlpha,
+                    sourceOnly = !geometry.artworkHasDestination,
+                    immersive = immersive && geometry.artworkHasDestination,
+                    trackDetailsFraction = immersiveLayout?.let { layout ->
+                        val height = layout.immersiveArtworkHeight?.value ?: 0f
+                        if (height > 0f) layout.immersiveTrackDetailsInset.value / height else 0f
+                    } ?: 0f
                 )
-                DefaultMorphTitleArtist(
+            }
+            if (immersive) {
+                Box(Modifier.fillMaxSize().clipFloatingContent(immersiveLayout?.immersiveArtworkViewportPadding),
+                    contentAlignment = AbsoluteAlignment.TopLeft) { floatingArtwork() }
+            }
+            Box(
+                Modifier.fillMaxSize().clipFloatingContent(persistentContentPadding),
+                contentAlignment = AbsoluteAlignment.TopLeft
+            ) {
+                if (!immersive) floatingArtwork()
+                val metadataHasDestination = geometry.metadataVisibility.hasDestination
+                val metadataAlpha = defaultMorphSourceAlpha(metadataHasDestination, safeProgress)
+                if (metadataAlpha > 0f) DefaultMorphTitleArtist(
                     carouselPresentation = carouselPresentation,
                     transitionStyle = artworkTransitionStyle,
                     bounds = geometry.text,
-                    progress = safeProgress,
+                    progress = if (metadataHasDestination) safeProgress else 0f,
                     style = style,
                     layoutAppearance = appearance.layout,
-                    onOpenArtistClick = onOpenArtistClick,
-                    gestureModifier = metadataGestureModifier
+                    metadataAppearance = appearance.metadata,
+                    onOpenArtistClick = onOpenArtistClick.takeIf { metadataHasDestination },
+                    gestureModifier = if (metadataHasDestination) metadataGestureModifier else Modifier,
+                    visibility = if (metadataHasDestination) geometry.metadataVisibility else DefaultMorphMetadataVisibility(),
+                    contentAlpha = metadataAlpha,
+                    sourceOnly = !metadataHasDestination
                 )
                 DefaultMorphPlayPause(
                     isPlaying = isPlaying,
@@ -211,6 +227,40 @@ internal fun DefaultPlayerMorph(
                 )
             }
         }
+        if (ready || expandedFallback) {
+            DefaultPlayerImmersiveStatusScrim(appearance, immersiveLayout?.immersiveStatusBarInset ?: 0.dp,
+                if (expandedFallback) 1f else morphProgressWindow(safeProgress, .82f, 1f),
+                modifier = Modifier.drawWithContent {
+                    val surface = geometry?.surface
+                    if (expandedFallback || surface == null) drawContent() else {
+                        clipRect(surface.left, surface.top, surface.right, surface.bottom) {
+                            this@drawWithContent.drawContent()
+                        }
+                    }
+                })
+        }
+    }
+}
+
+@Composable
+private fun Modifier.clipFloatingContent(padding: PaddingValues?): Modifier {
+    if (padding == null) return this
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val bounds = remember(padding, density, direction) {
+        with(density) {
+            val left = padding.calculateLeftPadding(direction).toPx()
+            val top = padding.calculateTopPadding().toPx()
+            val right = padding.calculateRightPadding(direction).toPx()
+            val bottom = padding.calculateBottomPadding().toPx()
+            GenericShape { size, _ ->
+                addRect(Rect(left, top, maxOf(left, size.width - right), maxOf(top, size.height - bottom)))
+            }
+        }
+    }
+    return graphicsLayer {
+        shape = bounds
+        clip = true
     }
 }
 
@@ -224,7 +274,11 @@ private fun DefaultMorphArtwork(
     appearance: ModernArtworkAppearance,
     expandedArtworkRequestSizePx: Int?,
     gestureModifier: Modifier,
-    onViewArtwork: ((Song) -> Unit)?
+    onViewArtwork: ((Song) -> Unit)?,
+    contentAlpha: Float = 1f,
+    sourceOnly: Boolean = false,
+    immersive: Boolean = false,
+    trackDetailsFraction: Float = 0f
 ) {
     val density = LocalDensity.current
     val clippingPolicy = modernArtworkTransitionClippingPolicy()
@@ -232,7 +286,9 @@ private fun DefaultMorphArtwork(
         modifier = Modifier
             .placeInHostBounds(bounds)
             .then(gestureModifier)
+            .suppressDefaultMorphSemantics(sourceOnly && contentAlpha < 1f)
             .graphicsLayer {
+                alpha = contentAlpha
                 clip = clippingPolicy.clipTransitionViewportToRestingBounds
             }
     ) {
@@ -248,7 +304,9 @@ private fun DefaultMorphArtwork(
             appearance = appearance,
             fitFrameProgress = progress,
             artworkRequestSizePx = expandedArtworkRequestSizePx,
-            onViewArtwork = onViewArtwork.takeIf { progress == 1f }
+            onViewArtwork = onViewArtwork.takeIf { progress == 1f },
+            immersiveHeight = if (immersive) with(density) { bounds.height.coerceAtLeast(1f).toDp() } else null,
+            immersiveTrackDetailsInset = if (immersive) with(density) { bounds.height.toDp() * trackDetailsFraction } else 0.dp
         )
     }
 }
@@ -261,23 +319,31 @@ private fun DefaultMorphTitleArtist(
     progress: Float,
     style: ModernPlayerStyle,
     layoutAppearance: ModernLayoutAppearance,
+    metadataAppearance: ModernMetadataAppearance,
     onOpenArtistClick: (() -> Unit)?,
-    gestureModifier: Modifier
+    gestureModifier: Modifier,
+    visibility: DefaultMorphMetadataVisibility = DefaultMorphMetadataVisibility(),
+    contentAlpha: Float = 1f,
+    sourceOnly: Boolean = false
 ) {
     val useCenteredAlignment =
         layoutAppearance.metadataAlignment == ModernMetadataAlignment.CENTER && progress >= 0.72f
+    val typography = MaterialTheme.typography
+    val expandedText = resolveModernMetadataTextStyles(typography, metadataAppearance)
     val titleStyle = lerp(
-        MaterialTheme.typography.titleMedium,
-        MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+        typography.titleMedium,
+        expandedText.title,
         progress
     )
     val artistStyle = lerp(
-        MaterialTheme.typography.bodySmall,
-        MaterialTheme.typography.titleMedium,
+        typography.bodySmall,
+        expandedText.artist,
         progress
     )
     Box(
-        modifier = Modifier.placeInHostBounds(bounds),
+        modifier = Modifier.placeInHostBounds(bounds)
+            .then(if (contentAlpha != 1f) Modifier.graphicsLayer { alpha = contentAlpha } else Modifier)
+            .suppressDefaultMorphSemantics(sourceOnly && contentAlpha < 1f),
         contentAlignment = if (useCenteredAlignment) Alignment.TopCenter else Alignment.TopStart
     ) {
         carouselPresentation.songs.items().forEach { item ->
@@ -319,7 +385,9 @@ private fun DefaultMorphTitleArtist(
                         Alignment.Start
                     }
                 ) {
-                    Text(
+                    val titleAlpha = defaultMorphSourceAlpha(visibility.title, progress)
+                    val artistAlpha = defaultMorphSourceAlpha(visibility.artist, progress)
+                    if (titleAlpha > 0f) Text(
                 text = item.song.title.ifBlank { stringResource(R.string.player_unknown_title) },
                         style = titleStyle,
                         color = lerpColor(
@@ -330,21 +398,30 @@ private fun DefaultMorphTitleArtist(
                         maxLines = if (progress < 0.55f) 1 else 2,
                         textAlign = if (useCenteredAlignment) TextAlign.Center else TextAlign.Start,
                         modifier = Modifier.fillMaxWidth()
+                            .fadeMetadataChild(titleAlpha)
+                            .suppressDefaultMorphSemantics(!visibility.title && progress > 0f)
                     )
-                    Spacer(modifier = Modifier.height((6f * progress).dp))
-                    Text(
+                    if (titleAlpha > 0f && artistAlpha > 0f) Spacer(
+                        modifier = Modifier.height(
+                            (metadataAppearance.spacing.titleArtistGapDp * progress * minOf(titleAlpha, artistAlpha)).dp
+                        )
+                    )
+                    if (artistAlpha > 0f) Text(
                 text = item.song.artist.ifBlank { stringResource(R.string.player_unknown_artist) },
                         style = artistStyle,
                         color = lerpColor(
                             MaterialTheme.colorScheme.onSurfaceVariant,
-                            style.secondaryContentColor,
+                            metadataAppearance.secondaryEmphasis.resolveColor(style.secondaryContentColor, style.contentColor),
                             progress
                         ),
                         maxLines = 1,
                         textAlign = if (useCenteredAlignment) TextAlign.Center else TextAlign.Start,
-                        modifier = Modifier.artistNavigationClick(
+                        modifier = Modifier
+                            .fadeMetadataChild(artistAlpha)
+                            .suppressDefaultMorphSemantics(!visibility.artist && progress > 0f)
+                            .artistNavigationClick(
                             onOpenArtistClick.takeIf {
-                                item.isCurrent && progress == 1f &&
+                                visibility.artist && item.isCurrent && progress == 1f &&
                                         carouselPresentation.state.offsetX == 0f
                             }
                         )
@@ -366,7 +443,7 @@ private fun DefaultMorphPlayPause(
     artworkPalette: ModernArtworkPalette
 ) {
     val expandedSurfaceAlpha = morphProgressWindow(progress, 0.20f, 0.72f)
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = modernPrimaryControlMorphShape(appearance.style, progress)
     val accentColor by animateColorAsState(
         targetValue = resolveModernControlAccentColor(appearance, artworkPalette, style),
         animationSpec = tween(ModernPlayerDefaults.BackgroundTransitionDurationMillis),
@@ -413,6 +490,13 @@ private fun DefaultMorphPlayPause(
             color = accentColor.copy(alpha = 0.9f * expandedSurfaceAlpha),
             shape = shape
         )
+        ModernControlStyle.KEYCAPS, ModernControlStyle.CAPSULE ->
+            modernAdditionalPrimaryControlSurface(appearance.style, style, accentColor, expandedSurfaceAlpha, shape)
+    }
+    val legacyIcon = appearance.emphasis == ModernPlayPauseEmphasis.STANDARD &&
+        appearance.distribution == ModernControlDistribution.STANDARD && !appearance.style.hasAdditionalSurface
+    val destinationIconDp = if (legacyIcon) 50f else with(LocalDensity.current) {
+        appearance.primaryIconSizeDp(minOf(bounds.width, bounds.height).toDp().value)
     }
     Box(
         modifier = Modifier
@@ -429,18 +513,24 @@ private fun DefaultMorphPlayPause(
                 contentDescription = stringResource(if (playbackPlayPauseShowsPause(isPlaying)) R.string.player_pause else R.string.player_play),
                 tint = lerpColor(
                     MaterialTheme.colorScheme.onSurface,
-                    if (appearance.style == ModernControlStyle.TONAL) {
-                        modernContrastingForeground(accentColor)
-                    } else {
-                        accentColor
-                    },
+                    appearance.style.primaryIconColor(style, accentColor),
                     progress
                 ),
-                modifier = Modifier.size((24f + 26f * progress).dp)
+                modifier = Modifier.size((24f + (destinationIconDp - 24f) * progress).dp)
             )
         }
     }
 }
+
+// Keep the combined group continuous when only one destination child survives. Its fading
+// sibling's occupied height and gap approach zero before it leaves composition at progress 1.
+// The ordinary two-child path adds no modifiers and retains its original measurements.
+private fun Modifier.fadeMetadataChild(fraction: Float): Modifier =
+    if (fraction == 1f) this else graphicsLayer { alpha = fraction; clip = true }
+        .layout { measurable, constraints ->
+            val child = measurable.measure(constraints)
+            layout(child.width, (child.height * fraction).roundToInt()) { child.place(0, 0) }
+        }
 
 internal fun Modifier.hiddenFromDefaultMorph(hidden: Boolean): Modifier =
     if (!hidden) {
@@ -460,7 +550,7 @@ private fun Modifier.placeInHostBounds(
     val density = LocalDensity.current
     return with(density) {
         this@placeInHostBounds
-            .offset {
+            .absoluteOffset {
                 IntOffset(
                     x = bounds.left.roundToInt(),
                     y = bounds.top.roundToInt()

@@ -113,8 +113,45 @@ class UsbNativeSeekTest {
         assertFalse(ui.contains("scrub.end(scrubAuthority())"));assertTrue(ui.contains("LocalDirectSeekPreview provides seekPreview"))
         assertTrue(ui.contains("LocalDirectSeekGestureEnvironment provides seekGestures"))
         val slider=source("java/io/github/rsgarrido/sazanami/ui/player/modern/ModernPlayerSeekBar.kt")
-        assertEquals(2,Regex("onValueChangeFinished = gesture::finish").findAll(slider).count())
-        assertTrue(slider.contains("sliderState.onValueChange={gesture.change(it.toInt())}"))
+        // Scope the wiring guards to each function and ignore formatting, including line breaks.
+        fun functionSource(text: String, name: String): String {
+            val function = text.split(Regex("""\bfun\s+""")).singleOrNull {
+                Regex("""^${Regex.escape(name)}\s*\(""").containsMatchIn(it)
+            }
+            assertNotNull("Expected one $name declaration", function)
+            return function!!
+        }
+        fun compact(text: String)=text.replace(Regex("""\s+"""), "")
+        val inputs=source("java/io/github/rsgarrido/sazanami/ui/player/modern/ModernSeekbarInput.kt")
+        val liveSource=functionSource(inputs,"rememberLiveModernSeekbarInput")
+        val live=compact(liveSource)
+        assertTrue("Live seeks must retain the transaction owner",
+            live.contains("valgesture=rememberDirectSeekGestureControl(onSeekChange)"))
+        assertTrue("Slider values must reach the transaction owner",
+            live.contains("sliderState.onValueChange={gesture.change(it.toInt())}"))
+        assertEquals("The shared live binding must finish through its transaction owner",1,
+            Regex("""sliderState\s*\.\s*onValueChangeFinished\s*=\s*gesture\s*::\s*finish\b""")
+                .findAll(liveSource).count())
+        assertTrue("The returned binding must expose the state carrying those callbacks",
+            live.substringAfter("returnModernSeekbarInput(", "").contains("state=sliderState"))
+        val wrapper=compact(functionSource(slider,"ModernPlayerSeekBar"))
+        assertTrue("The live wrapper must supply its seek callback through the live binding",
+            Regex("""ModernPlayerSeekBarContent\(.*inputFactory=\{(\w+),(\w+)->rememberLiveModernSeekbarInput\(\1,\2,onSeekChange\)\}""")
+                .containsMatchIn(wrapper))
+        val content=compact(functionSource(slider,"ModernPlayerSeekBarContent"))
+        for(name in listOf("ClassicSeekbar","VisualSeekbar")) {
+            val calls=Regex("""\b$name\((.*?)\)""").findAll(content).toList()
+            assertTrue("Shared content must render $name",calls.isNotEmpty())
+            assertTrue("Every $name call must forward the supplied input factory",
+                calls.all {it.value.contains("inputFactory=inputFactory")})
+            val implementation=compact(functionSource(slider,name))
+            assertTrue("$name must create its binding inside the selected slider branch",
+                implementation.contains("valinput=inputFactory(safePosition,safeDuration)"))
+            val materialSlider=implementation.substringAfter("Slider(", "")
+            for(argument in listOf("state=input.state","interactionSource=input.interactions","modifier=input.modifier")) {
+                assertTrue("$name must use the supplied $argument",materialSlider.contains(argument))
+            }
+        }
         assertTrue(source("java/io/github/rsgarrido/sazanami/player/PlaybackController.kt").contains("IntegratedDirectPlaybackBridge.seek(position.toLong())"))
         assertEquals(508,UsbIsoNativeStats.fields.size);assertEquals(17,UsbIsoNativeStats.controlFields.size);assertEquals(37,UsbIsoNativeStats.seekFields.size)
         assertEquals(53,UsbFlacSourceEvidence.fields.size)

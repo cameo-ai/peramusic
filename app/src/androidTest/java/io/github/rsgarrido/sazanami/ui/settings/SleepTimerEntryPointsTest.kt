@@ -34,9 +34,7 @@ import io.github.rsgarrido.sazanami.ui.player.PlayerPresentation
 import io.github.rsgarrido.sazanami.ui.player.nowPlayingActions
 import io.github.rsgarrido.sazanami.ui.player.performNowPlayingAction
 import io.github.rsgarrido.sazanami.ui.player.rememberPlayerMorphState
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokens
 import io.github.rsgarrido.sazanami.ui.state.SLEEP_TIMER_OPTIONS_MINUTES
 import io.github.rsgarrido.sazanami.ui.state.displayText
@@ -146,10 +144,6 @@ class SleepTimerEntryPointsTest {
                     onResetPlayerThemeTokenOverrides = {},
                     selectedModernArtworkTransitionStyle = ModernArtworkTransitionStyle.SLIDE,
                     onModernArtworkTransitionStyleSelected = {},
-                    selectedModernPlayerAppearance = ModernPlayerAppearance.Default,
-                    activeModernAppearanceChoice = ModernAppearanceChoice.DEFAULT,
-                    onModernAppearanceChoiceSelected = {}, onModernPlayerAppearanceEdited = {},
-                    onResetModernPlayerAppearance = {}, previewSong = null,
                     selectedReplayGainMode = ReplayGainMode.OFF, onReplayGainModeSelected = {},
                     selectedAudioOffloadPreference = AudioOffloadPreference.DISABLED,
                     onAudioOffloadPreferenceSelected = {}

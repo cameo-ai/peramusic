@@ -69,7 +69,11 @@ internal fun rememberNowPlayingArtworkViewerOpener(
 
 /** Loading, animation and gestures compose outside the large player-content lambda. */
 @Composable
-internal fun NowPlayingArtworkViewerOverlay(overlayState: MusicOverlayState, canPresent: Boolean) {
+internal fun NowPlayingArtworkViewerOverlay(
+    overlayState: MusicOverlayState,
+    canPresent: Boolean,
+    presentation: PlayerPresentationIdentity
+) {
     val request = overlayState.artworkViewerRequest
     val visible = overlayState.isArtworkViewerVisible.value
     val allowed = canPresent && LocalSongRatingUi.current.state.dialog == null
@@ -78,7 +82,8 @@ internal fun NowPlayingArtworkViewerOverlay(overlayState: MusicOverlayState, can
     }
     if (request != null && visible && allowed) {
         key(request) {
-            NowPlayingArtworkViewerDialog(request, onDismiss = { overlayState.dismissArtworkViewer(request) })
+            NowPlayingArtworkViewerDialog(request, onDismiss = { overlayState.dismissArtworkViewer(request) },
+                useLightStatusIcons = presentation == PlayerPresentationIdentity.Existing(PlayerTheme.DEFAULT))
         }
     }
 }

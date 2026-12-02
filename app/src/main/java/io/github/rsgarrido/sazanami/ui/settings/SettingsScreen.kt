@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -49,11 +51,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.width
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import io.github.rsgarrido.sazanami.data.preferences.CrossfadePreferences
 import io.github.rsgarrido.sazanami.data.preferences.AppFont
 import io.github.rsgarrido.sazanami.data.preferences.AppAppearance
+import io.github.rsgarrido.sazanami.data.preferences.DefaultPlayerPresetStorage
 import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.data.FolderSelectionMode
 import io.github.rsgarrido.sazanami.data.PlayerTheme
@@ -62,7 +69,6 @@ import io.github.rsgarrido.sazanami.data.PocketAdvanceAppearance
 import io.github.rsgarrido.sazanami.data.PocketAdvanceConsoleFinish
 import io.github.rsgarrido.sazanami.data.PocketAdvanceLcdPalette
 import io.github.rsgarrido.sazanami.data.PocketAdvanceControlsFinish
-import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.player.audio.AudioOffloadPreference
 import io.github.rsgarrido.sazanami.player.replaygain.ReplayGainMode
 import io.github.rsgarrido.sazanami.ui.AppShellIcons
@@ -75,9 +81,12 @@ import io.github.rsgarrido.sazanami.ui.state.LibraryRefreshSummary
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.descriptionRes
 import io.github.rsgarrido.sazanami.ui.player.modern.labelRes
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernLandscapeLayout
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
+import io.github.rsgarrido.sazanami.ui.settings.editor.DefaultPlayerEditor
+import io.github.rsgarrido.sazanami.ui.settings.editor.DefaultPlayerEditorDestination
+import io.github.rsgarrido.sazanami.ui.settings.editor.DefaultPlayerEditorDraft
+import io.github.rsgarrido.sazanami.ui.settings.editor.LocalDefaultPlayerEditorInitialArrangement
+import io.github.rsgarrido.sazanami.ui.player.modern.localizedLabel
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokenField
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokens
 import io.github.rsgarrido.sazanami.ui.player.theme.customizationOptions
@@ -131,14 +140,8 @@ fun SettingsScreen(
     onResetPlayerThemeTokenOverrides: (PlayerTheme) -> Unit,
     selectedModernArtworkTransitionStyle: ModernArtworkTransitionStyle,
     onModernArtworkTransitionStyleSelected: (ModernArtworkTransitionStyle) -> Unit,
-    selectedModernPlayerAppearance: ModernPlayerAppearance,
-    activeModernAppearanceChoice: ModernAppearanceChoice,
     selectedModernLandscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED,
     onModernLandscapeLayoutSelected: (ModernLandscapeLayout) -> Unit = {},
-    onModernAppearanceChoiceSelected: (ModernAppearanceChoice) -> Unit,
-    onModernPlayerAppearanceEdited: ((ModernPlayerAppearance) -> ModernPlayerAppearance) -> Unit,
-    onResetModernPlayerAppearance: () -> Unit,
-    previewSong: Song?,
     selectedReplayGainMode: ReplayGainMode,
     onReplayGainModeSelected: (ReplayGainMode) -> Unit,
     selectedAudioOffloadPreference: AudioOffloadPreference,
@@ -167,23 +170,42 @@ fun SettingsScreen(
     var isAudioOffloadDialogVisible by remember { mutableStateOf(false) }
     var isThemeCustomizationDialogVisible by remember { mutableStateOf(false) }
     var isArtworkTransitionDialogVisible by remember { mutableStateOf(false) }
-    var isDefaultPlayerCustomizationVisible by remember { mutableStateOf(false) }
+    var isDefaultPlayerPresetsVisible by rememberSaveable { mutableStateOf(false) }
+    var isDefaultPlayerLandscapeLayoutVisible by rememberSaveable { mutableStateOf(false) }
     var isEmbeddedArtworkOnlyDialogVisible by remember { mutableStateOf(false) }
     val homePinUi = LocalHomePinUi.current
     val folderArtworkUi = LocalFolderArtworkUi.current
     val context = LocalContext.current
+    val presetSettings = LocalDefaultPlayerPresetSettings.current
 
-    if (isDefaultPlayerCustomizationVisible) {
-        DefaultPlayerCustomizationScreen(
-            appearance = selectedModernPlayerAppearance,
-            activeChoice = activeModernAppearanceChoice,
-            landscapeLayout = selectedModernLandscapeLayout,
-            onLandscapeLayoutSelected = onModernLandscapeLayoutSelected,
-            previewSong = previewSong,
-            onChoiceSelected = onModernAppearanceChoiceSelected,
-            onAppearanceEdited = onModernPlayerAppearanceEdited,
-            onReset = onResetModernPlayerAppearance,
-            onBackClick = { isDefaultPlayerCustomizationVisible = false },
+    if (isDefaultPlayerPresetsVisible && presetSettings != null) {
+        val owner = checkNotNull(LocalView.current.findViewTreeViewModelStoreOwner())
+        val editor = remember(owner) { ViewModelProvider(owner)[DefaultPlayerEditorDestination::class.java] }
+        val resources = LocalResources.current
+        val session = editor.session
+        if (session != null) {
+            DefaultPlayerEditor(
+                session = session,
+                storage = presetSettings.storage,
+                onClose = { editor.close(session) },
+                modifier = modifier
+            )
+            return
+        }
+        val initialArrangement = LocalDefaultPlayerEditorInitialArrangement.current
+        DefaultPlayerPresetManagementScreen(
+            storage = presetSettings.storage,
+            onOperation = presetSettings.onOperation,
+            onCustomize = { id, epoch ->
+                val preset = (presetSettings.storage as? DefaultPlayerPresetStorage.Writable)
+                    ?.takeIf { it.replacementEpoch == epoch }?.catalog?.state?.resolve(id)
+                if (preset != null) {
+                    val draft = DefaultPlayerEditorDraft.open(preset, preset.displayName(resources), epoch)
+                    editor.open(draft, initialArrangement, presetSettings.onEditorCommit)
+                }
+            },
+            onBackClick = { isDefaultPlayerPresetsVisible = false },
+            onRetryInitialization = presetSettings.onRetry,
             modifier = modifier
         )
         return
@@ -546,12 +568,32 @@ fun SettingsScreen(
                 SettingsDivider()
 
                 SettingsRow(
-                    title = stringResource(R.string.settings_customize_default_player),
-                    summary = stringResource(R.string.settings_customize_default_player_summary),
-                    icon = AppShellIcons.Palette,
-                    onClick = { isDefaultPlayerCustomizationVisible = true },
-                    navigationContentDescription = stringResource(R.string.settings_customize_default_player)
+                    title = stringResource(R.string.modern_landscape_layout),
+                    summary = selectedModernLandscapeLayout.localizedLabel(),
+                    icon = AppShellIcons.ListView,
+                    onClick = { isDefaultPlayerLandscapeLayoutVisible = true },
+                    navigationContentDescription = stringResource(R.string.modern_landscape_layout)
                 )
+
+                if (presetSettings != null) {
+                    SettingsDivider()
+                    SettingsRow(
+                        title = stringResource(R.string.default_player_presets_title),
+                        summary = when (val storage = presetSettings.storage) {
+                            is DefaultPlayerPresetStorage.Writable -> stringResource(
+                                R.string.default_player_presets_active,
+                                storage.catalog.state.selectedPreset.displayName()
+                            )
+                            is DefaultPlayerPresetStorage.ReadOnly -> stringResource(R.string.default_player_presets_read_only)
+                            is DefaultPlayerPresetStorage.ReadFailed -> stringResource(R.string.default_player_presets_read_failed)
+                            null, DefaultPlayerPresetStorage.Uninitialized -> stringResource(R.string.default_player_presets_loading)
+                        },
+                        icon = AppShellIcons.Palette,
+                        onClick = { isDefaultPlayerPresetsVisible = true },
+                        emphasizeSummary = presetSettings.storage is DefaultPlayerPresetStorage.Writable,
+                        navigationContentDescription = stringResource(R.string.default_player_presets_manage)
+                    )
+                }
             }
 
             if (themeCustomizationOptions.isNotEmpty()) {
@@ -956,6 +998,40 @@ fun SettingsScreen(
         )
     }
 
+    if (isDefaultPlayerLandscapeLayoutVisible && selectedPlayerTheme == PlayerTheme.DEFAULT) {
+        AlertDialog(
+            onDismissRequest = { isDefaultPlayerLandscapeLayoutVisible = false },
+            title = { Text(stringResource(R.string.modern_landscape_layout)) },
+            text = {
+                Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.modern_landscape_layout_description))
+                    for (layout in ModernLandscapeLayout.entries) {
+                        val selected = selectedModernLandscapeLayout == layout
+                        Row(
+                            modifier = Modifier.fillMaxWidth().selectable(
+                                selected = selected,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    onModernLandscapeLayoutSelected(layout)
+                                    isDefaultPlayerLandscapeLayoutVisible = false
+                                }
+                            ).padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = selected, onClick = null)
+                            Text(layout.localizedLabel(), Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { isDefaultPlayerLandscapeLayoutVisible = false }) {
+                    Text(stringResource(R.string.settings_close))
+                }
+            }
+        )
+    }
+
     if (isPlayerThemeDialogVisible) {
         AlertDialog(
             onDismissRequest = {
@@ -1017,6 +1093,7 @@ fun SettingsScreen(
         )
     }
 }
+
 
 @Composable
 private fun appAppearanceLabel(appearance: AppAppearance): String = when (appearance) {

@@ -29,6 +29,9 @@ import io.github.rsgarrido.sazanami.ui.state.LocalPlaybackStatus
 import io.github.rsgarrido.sazanami.ui.state.resolve
 import androidx.compose.ui.platform.LocalResources
 import io.github.rsgarrido.sazanami.viewmodel.MusicViewModel
+import io.github.rsgarrido.sazanami.ui.settings.DefaultPlayerPresetSettings
+import io.github.rsgarrido.sazanami.ui.settings.LocalDefaultPlayerPresetSettings
+import io.github.rsgarrido.sazanami.ui.state.committedDefaultPlayerConfiguration
 import io.github.rsgarrido.sazanami.ui.state.displayText
 import io.github.rsgarrido.sazanami.ui.playlist.rememberPlaylistExportActions
 import io.github.rsgarrido.sazanami.ui.playlist.rememberPlaylistImportActions
@@ -93,6 +96,7 @@ internal fun MusicRoute(
     val sleepTimerUiState by musicViewModel.sleepTimerUiState.collectAsStateWithLifecycle()
     val playerAppearanceUiState by
     musicViewModel.playerAppearanceUiState.collectAsStateWithLifecycle()
+    val defaultPlayerPresetStorage by musicViewModel.defaultPlayerPresetAuthority.storage.collectAsStateWithLifecycle()
     val appFont by musicViewModel.appFont.collectAsStateWithLifecycle()
     val appAppearance by musicViewModel.appAppearance.collectAsStateWithLifecycle()
     val libraryAppearanceUiState by
@@ -146,7 +150,7 @@ internal fun MusicRoute(
         }
     }
     // Global cancellation only. Each actual seek control owns completion; pointer-up never commits a Slider.
-    val scrubModifier=modifier.pointerInput(seekGestures) {
+    val liveSeekObserverModifier = Modifier.pointerInput(seekGestures) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
             seekGestures.pointerSequence()
@@ -317,6 +321,12 @@ internal fun MusicRoute(
     }
 
     CompositionLocalProvider(
+        LocalDefaultPlayerPresetSettings provides DefaultPlayerPresetSettings(
+            storage = defaultPlayerPresetStorage,
+            onOperation = musicViewModel::changeDefaultPlayerPreset,
+            onEditorCommit = musicViewModel::commitDefaultPlayerPresetEditor,
+            onRetry = musicViewModel.defaultPlayerPresetAuthority::retry
+        ),
         LocalSongRatingUi provides SongRatingUiEnvironment(
             state = songRatingUiState,
             filter = libraryUiState.songRatingFilter,
@@ -476,7 +486,8 @@ internal fun MusicRoute(
             },
             onClearPlaybackQueueMessage = musicViewModel::clearPlaybackQueueMessage,
             snackbarHostState = snackbarHostState,
-            modifier = scrubModifier,
+            modifier = modifier,
+            liveSeekObserverModifier = liveSeekObserverModifier,
             libraryFolders = libraryUiState.folders,
             folderSelectionMode = libraryUiState.folderSelectionMode,
             selectedLibraryFolders = libraryUiState.selectedFolders,
@@ -700,13 +711,12 @@ internal fun MusicRoute(
                 playerAppearanceUiState.modernArtworkTransitionStyle,
             onModernArtworkTransitionStyleSelected =
                 musicViewModel::selectModernArtworkTransitionStyle,
-            selectedModernPlayerAppearance = playerAppearanceUiState.modernPlayerAppearance,
-            activeModernAppearanceChoice = playerAppearanceUiState.activeModernAppearanceChoice,
+            selectedModernPlayerAppearance = playerAppearanceUiState.legacyModernPlayerAppearance,
+            committedDefaultPlayerConfiguration = defaultPlayerPresetStorage.committedDefaultPlayerConfiguration(
+                playerAppearanceUiState.legacyModernPlayerAppearance
+            ),
             selectedModernLandscapeLayout = playerAppearanceUiState.modernLandscapeLayout,
             onModernLandscapeLayoutSelected = musicViewModel::selectModernLandscapeLayout,
-            onModernAppearanceChoiceSelected = musicViewModel::selectModernAppearanceChoice,
-            onModernPlayerAppearanceEdited = musicViewModel::editModernPlayerAppearance,
-            onResetModernPlayerAppearance = musicViewModel::resetModernPlayerAppearance,
             selectedReplayGainMode = playerAppearanceUiState.replayGainMode,
             onReplayGainModeSelected = { replayGainMode ->
                 musicViewModel.selectReplayGainMode(replayGainMode)

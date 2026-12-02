@@ -14,8 +14,6 @@ import io.github.rsgarrido.sazanami.data.preferences.AppPreferencesRepository
 import io.github.rsgarrido.sazanami.player.audio.AudioOffloadPreference
 import io.github.rsgarrido.sazanami.player.replaygain.ReplayGainMode
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernAppearanceChoice
-import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import io.github.rsgarrido.sazanami.ui.player.theme.PlayerThemeTokens
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -84,12 +82,6 @@ class EqualizerSettingsNavigationTest {
                         selectedModernArtworkTransitionStyle =
                             ModernArtworkTransitionStyle.SLIDE,
                         onModernArtworkTransitionStyleSelected = {},
-                        selectedModernPlayerAppearance = ModernPlayerAppearance.Default,
-                        activeModernAppearanceChoice = ModernAppearanceChoice.DEFAULT,
-                        onModernAppearanceChoiceSelected = {},
-                        onModernPlayerAppearanceEdited = {},
-                        onResetModernPlayerAppearance = {},
-                        previewSong = null,
                         selectedReplayGainMode =
                             ReplayGainMode.OFF,
                         onReplayGainModeSelected = {},
@@ -167,12 +159,6 @@ class EqualizerSettingsNavigationTest {
                     onResetPlayerThemeTokenOverrides = {},
                     selectedModernArtworkTransitionStyle = ModernArtworkTransitionStyle.SLIDE,
                     onModernArtworkTransitionStyleSelected = {},
-                    selectedModernPlayerAppearance = ModernPlayerAppearance.Default,
-                    activeModernAppearanceChoice = ModernAppearanceChoice.DEFAULT,
-                    onModernAppearanceChoiceSelected = {},
-                    onModernPlayerAppearanceEdited = {},
-                    onResetModernPlayerAppearance = {},
-                    previewSong = null,
                     selectedReplayGainMode = ReplayGainMode.OFF,
                     onReplayGainModeSelected = {},
                     selectedAudioOffloadPreference = AudioOffloadPreference.DISABLED,

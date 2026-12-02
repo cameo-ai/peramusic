@@ -69,6 +69,7 @@ internal fun NowPlayingArtworkViewerDialog(
     onDismiss: () -> Unit,
     motionPolicy: ArtworkViewerMotionPolicy? = null,
     tiltState: ArtworkViewerTiltState? = null,
+    useLightStatusIcons: Boolean = false,
     imageContent: @Composable (ImageRequest, Modifier, String, (ArtworkViewerLoadStatus) -> Unit) -> Unit = { model, modifier, description, onStatus ->
         ArtworkViewerCoilImage(model, modifier, description, onStatus)
     }
@@ -91,7 +92,9 @@ internal fun NowPlayingArtworkViewerDialog(
     val rotationX by animateFloatAsState(if (tiltEnabled) tilt.rotationX else 0f, tiltSpec, label = "artworkTiltX")
     val rotationY by animateFloatAsState(if (tiltEnabled) tilt.rotationY else 0f, tiltSpec, label = "artworkTiltY")
     val pane = stringResource(R.string.player_artwork_viewer)
-    val playerBars = rememberPlayerSystemBarPresentation(request)
+    val sourceBars = rememberPlayerSystemBarPresentation(request)
+    // The viewer draws a dark scrim over a possibly light Default Player. It still inherits visibility.
+    val playerBars = if (useLightStatusIcons) sourceBars?.copy(lightStatusBars = false) else sourceBars
 
     Dialog(onDismissRequest = close, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false

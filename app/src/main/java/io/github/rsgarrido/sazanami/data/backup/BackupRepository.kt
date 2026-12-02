@@ -33,6 +33,7 @@ import io.github.rsgarrido.sazanami.data.home.sanitizeHomePins
 import io.github.rsgarrido.sazanami.player.replaygain.ReplayGainMode
 import io.github.rsgarrido.sazanami.data.preferences.AppPreferencesRepository
 import io.github.rsgarrido.sazanami.data.preferences.AppPreferencesState
+import io.github.rsgarrido.sazanami.data.preferences.StoredDefaultPlayerPresets
 import io.github.rsgarrido.sazanami.data.preferences.AppAppearance
 import io.github.rsgarrido.sazanami.data.preferences.CrossfadePreferences
 import io.github.rsgarrido.sazanami.data.local.AppDatabase
@@ -103,7 +104,7 @@ class BackupRepository(
     private val visualAssetStore = VisualAssetStore(this.context)
 
     suspend fun createBackup(): AppBackup = withContext(Dispatchers.IO) {
-        val appPreferences = appPreferencesRepository.awaitLoadedState()
+        val (appPreferences, presetPayload) = appPreferencesRepository.snapshotForBackup()
         val canonical = canonicalHistoryRepository.exportWithRatings()
         val backup = AppBackup(
             schemaVersion = AppBackupJson.CURRENT_SCHEMA_VERSION,
@@ -164,7 +165,8 @@ class BackupRepository(
                 showNotCountedPlays = appPreferences.showNotCountedPlays,
                 equalizer = appPreferences
                     .equalizerPreferences
-                    .toBackupEqualizerPreferences()
+                    .toBackupEqualizerPreferences(),
+                defaultPlayerPresets = BackupDefaultPlayerPresets.Present(presetPayload)
             ).withMyPlayerAppearance(appPreferences)
         )
         val payloads = collectVisualAssetPayloads(
@@ -206,6 +208,10 @@ class BackupRepository(
         onDatabaseCommitted: () -> Unit = {}
     ): BackupRestoreResult =
         withContext(Dispatchers.IO) {
+                // Validate independently of the import parser before any destructive restore work.
+                val presetCatalog = backup.preferences.requirePresetCatalog(
+                    allowLegacy = backup.schemaVersion < AppBackupJson.FIRST_PRESET_SCHEMA_VERSION
+                )
                 val summary = summarizeRestore(backup)
                 val validatedHistory = ListeningHistoryBackupValidator.validate(
                     backup.requiredCanonicalListeningHistory()
@@ -251,7 +257,7 @@ class BackupRepository(
                         assignment.assetReference
                     )
                 }
-                restorePreferences(backup.preferences, restoredPlaylistIds)
+                restorePreferences(backup.preferences, restoredPlaylistIds, presetCatalog)
 
                 BackupRestoreResult(
                     favoriteCount = summary.favoriteCount,
@@ -440,7 +446,8 @@ class BackupRepository(
 
     private suspend fun restorePreferences(
         preferences: BackupPreferences,
-        restoredPlaylistIds: Map<Long, Long>
+        restoredPlaylistIds: Map<Long, Long>,
+        presetCatalog: StoredDefaultPlayerPresets
     ) {
         val overrides = PlayerTheme.entries.mapNotNull { theme ->
             val backup = preferences.playerThemeTokenOverrides[theme.id] ?: return@mapNotNull null
@@ -531,7 +538,8 @@ class BackupRepository(
                     preferences.equalizer
                         .toEqualizerPreferencesState(),
                 isLoaded = true
-            )
+            ),
+            presetCatalog
         )
     }
 
@@ -560,11 +568,11 @@ internal fun BackupPreferences.withMyPlayerAppearance(state: AppPreferencesState
     return copy(
         modernActiveAppearanceChoice = state.activeModernAppearanceChoice.name,
         modernLandscapeLayout = state.modernLandscapeLayout.storageValue,
-        modernSeekbarStyle = myPlayer.seekbar.style.storageValue,
+        modernSeekbarStyle = myPlayer.seekbar.style.legacyProjection.storageValue,
         modernWaveformSize = myPlayer.seekbar.waveformSize.storageValue,
         modernWaveformDensity = myPlayer.seekbar.waveformDensity.storageValue,
         modernSeekbarColorMode = myPlayer.seekbar.colorMode.storageValue,
-        modernBackgroundStyle = myPlayer.background.style.storageValue,
+        modernBackgroundStyle = myPlayer.background.style.legacyProjection.storageValue,
         modernBlurStrength = myPlayer.background.blurStrength.storageValue,
         modernDimmingStrength = myPlayer.background.dimmingStrength.storageValue,
         modernSolidColorArgb = sanitizeModernSolidColorArgb(myPlayer.background.solidColorArgb),
@@ -572,7 +580,7 @@ internal fun BackupPreferences.withMyPlayerAppearance(state: AppPreferencesState
         modernArtworkSize = myPlayer.artwork.size.storageValue,
         modernArtworkFit = myPlayer.artwork.fit.storageValue,
         modernArtworkShadow = myPlayer.artwork.shadow.storageValue,
-        modernControlStyle = myPlayer.controls.style.storageValue,
+        modernControlStyle = myPlayer.controls.style.legacyProjection.storageValue,
         modernControlSize = myPlayer.controls.size.storageValue,
         modernControlAccent = myPlayer.controls.accent.storageValue,
         modernLayoutDensity = myPlayer.layout.density.storageValue,
@@ -583,13 +591,13 @@ internal fun BackupPreferences.withMyPlayerAppearance(state: AppPreferencesState
 
 internal fun BackupPreferences.toMyPlayerAppearance(): ModernPlayerAppearance = ModernPlayerAppearance(
     seekbar = ModernSeekbarAppearance(
-        style = ModernSeekbarStyle.fromStorageValue(modernSeekbarStyle),
+        style = ModernSeekbarStyle.fromStorageValue(modernSeekbarStyle).legacyProjection,
         waveformSize = ModernWaveformSize.fromStorageValue(modernWaveformSize),
         waveformDensity = ModernWaveformDensity.fromStorageValue(modernWaveformDensity),
         colorMode = ModernSeekbarColorMode.fromStorageValue(modernSeekbarColorMode)
     ),
     background = ModernBackgroundAppearance(
-        style = ModernBackgroundStyle.fromStorageValue(modernBackgroundStyle),
+        style = ModernBackgroundStyle.fromStorageValue(modernBackgroundStyle).legacyProjection,
         blurStrength = ModernBlurStrength.fromStorageValue(modernBlurStrength),
         dimmingStrength = ModernDimmingStrength.fromStorageValue(modernDimmingStrength),
         solidColorArgb = sanitizeModernSolidColorArgb(modernSolidColorArgb)
@@ -601,7 +609,7 @@ internal fun BackupPreferences.toMyPlayerAppearance(): ModernPlayerAppearance = 
         shadow = ModernArtworkShadow.fromStorageValue(modernArtworkShadow)
     ),
     controls = ModernControlAppearance(
-        style = ModernControlStyle.fromStorageValue(modernControlStyle),
+        style = ModernControlStyle.fromStorageValue(modernControlStyle).legacyProjection,
         size = ModernControlSize.fromStorageValue(modernControlSize),
         accent = ModernControlAccent.fromStorageValue(modernControlAccent)
     ),

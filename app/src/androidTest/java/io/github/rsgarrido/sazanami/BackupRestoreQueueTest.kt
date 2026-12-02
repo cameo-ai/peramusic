@@ -138,6 +138,7 @@ class BackupRestoreQueueTest {
     }
 
     private fun replacementBackup() = AppBackup(
+        schemaVersion = 18,
         createdAt = 2,
         canonicalListeningHistory = BackupListeningHistoryV2(
             identities = listOf(

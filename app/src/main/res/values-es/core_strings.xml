@@ -131,8 +131,6 @@
     <string name="pocket_advance_controls_deep_navy">Azul marino</string>
     <string name="settings_artwork_transition_style">Transición de portada</string>
     <string name="settings_choose_artwork_transition_style">Elegir transición de portada</string>
-    <string name="settings_customize_default_player">Personalizar reproductor predeterminado</string>
-    <string name="settings_customize_default_player_summary">Apariencia, controles y distribución</string>
     <string name="settings_customize_theme_colors">Personalizar colores del tema</string>
     <string name="settings_history_section">Historial de escucha</string>
     <string name="settings_import_history">Importar historial de escucha</string>

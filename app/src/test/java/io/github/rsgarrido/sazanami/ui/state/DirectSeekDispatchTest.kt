@@ -5,6 +5,26 @@ import org.junit.Test
 
 /** Exercises the same dispatch adapter used by real controls, including release before queued Slider callbacks. */
 class DirectSeekDispatchTest {
+    @Test fun activityTracksTheTransactionThroughReleaseCompletionAndDisposal() {
+        val environment = DirectSeekGestureEnvironment({ DirectScrubAuthority(true, 1, 0, true) }) {}
+        val seeks = mutableListOf<Int>()
+        val control = DirectSeekGestureControl(environment) { seeks += it }
+        assertFalse(environment.hasActiveDirectSeek)
+        control.beginDirectTouch()
+        control.sampleDirectTouch(50_000)
+        control.releaseDirectTouch()
+        assertTrue(environment.hasActiveDirectSeek)
+        control.completeDirectTouch()
+        assertFalse(environment.hasActiveDirectSeek) // The last control reference still exists.
+        assertEquals(listOf(50_000), seeks)
+        control.beginDirectTouch()
+        control.sampleDirectTouch(60_000)
+        assertTrue(environment.hasActiveDirectSeek)
+        control.dispose()
+        assertFalse(environment.hasActiveDirectSeek)
+        assertEquals(listOf(50_000), seeks)
+    }
+
     @Test fun actualControlAdapterOwnsReleaseAndDiscardsDelayedSdkChangesAndCompletions() {
         var authority=DirectScrubAuthority(true,7,0,true)
         val requests=mutableListOf<Int>();var preview: Int?=null

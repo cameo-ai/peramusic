@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
@@ -27,6 +29,7 @@ import io.github.rsgarrido.sazanami.ui.player.ExpandedPlayerThemeHost
 import io.github.rsgarrido.sazanami.ui.player.PlayerLyricsTransitionState
 import io.github.rsgarrido.sazanami.ui.player.PlayerLyricsGestureRegion
 import io.github.rsgarrido.sazanami.ui.player.PlayerMorphState
+import io.github.rsgarrido.sazanami.ui.player.PlayerPresentation
 import io.github.rsgarrido.sazanami.ui.player.isDedicatedLandscape
 import io.github.rsgarrido.sazanami.ui.player.PlayerEndpointBounds
 import io.github.rsgarrido.sazanami.ui.player.PlayerPresentationIdentity
@@ -35,6 +38,8 @@ import io.github.rsgarrido.sazanami.ui.player.WarmCurrentSongWaveform
 import io.github.rsgarrido.sazanami.ui.player.shouldLoadExpandedPlayerWaveform
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerLayout
 import io.github.rsgarrido.sazanami.ui.player.modern.DefaultPlayerMorphBounds
+import io.github.rsgarrido.sazanami.ui.player.modern.defaultMorphTravelDistance
+import io.github.rsgarrido.sazanami.ui.player.modern.rememberDefaultPlayerScrollBoundaryDrag
 import io.github.rsgarrido.sazanami.ui.player.classicwheel.ClassicWheelMorphBounds
 import io.github.rsgarrido.sazanami.ui.player.pocketadvance.PocketAdvanceNavigationState
 import io.github.rsgarrido.sazanami.ui.player.pocketadvance.rememberPocketAdvanceNavigationState
@@ -46,9 +51,10 @@ import io.github.rsgarrido.sazanami.ui.player.pocketdisc.PocketDiscMorphBounds
 import io.github.rsgarrido.sazanami.ui.player.pocketadvance.PocketAdvancePlayerMorphBounds
 import io.github.rsgarrido.sazanami.ui.player.lyricsVisualAlpha
 import io.github.rsgarrido.sazanami.ui.player.playerVisualAlpha
-import io.github.rsgarrido.sazanami.ui.player.ImmersiveSystemBarsEffect
+import io.github.rsgarrido.sazanami.ui.player.PlayerSystemBarVisibilityEffect
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernArtworkTransitionStyle
 import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
+import io.github.rsgarrido.sazanami.ui.player.modern.LiveDefaultPlayerConfiguration
 import io.github.rsgarrido.sazanami.controller.PlaybackQueueHubUiState
 import io.github.rsgarrido.sazanami.ui.state.PlaybackProgress
 import io.github.rsgarrido.sazanami.ui.state.PlaybackProgressUiState
@@ -60,7 +66,7 @@ import io.github.rsgarrido.sazanami.ui.player.pocketadvance.pocketAdvanceLyricsC
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
-fun MusicScreenOverlays(
+internal fun MusicScreenOverlays(
     playerMorphState: PlayerMorphState,
     isLyricsVisible: Boolean,
     lyricsTransitionState: PlayerLyricsTransitionState,
@@ -121,18 +127,26 @@ fun MusicScreenOverlays(
     pocketAdvanceNavigationState: PocketAdvanceNavigationState = rememberPocketAdvanceNavigationState(),
     isLibraryReady: Boolean = true,
     artistSortState: LibrarySortState = LibrarySortState(LibrarySortOption.NAME, LibrarySortDirection.ASCENDING),
-    albumSortState: LibrarySortState = LibrarySortState(LibrarySortOption.TITLE, LibrarySortDirection.ASCENDING)
+    albumSortState: LibrarySortState = LibrarySortState(LibrarySortOption.TITLE, LibrarySortDirection.ASCENDING),
+    liveDefault: LiveDefaultPlayerConfiguration? = null,
+    defaultWindowAllowed: Boolean = true
 ) {
     val isPlayerExpanded = playerMorphState.shouldComposeExpanded
     val setSystemBarSurface = LocalSystemBarSurfaceSetter.current
-    val systemBarSurface = playerSystemBarSurface(
+    val barPolicy = playerSystemBarPolicy(
         presentation = playerPresentation.identity,
         isExpanded = isPlayerExpanded,
+        settledExpanded = playerMorphState.settledPresentation == PlayerPresentation.Expanded,
         hasSong = currentSong != null,
-        lyricsVisible = isLyricsVisible || lyricsTransitionState.lyricsComposed
+        isLyricsVisible = isLyricsVisible,
+        lyricsComposed = lyricsTransitionState.lyricsComposed,
+        appliedDefaultAppearance = liveDefault?.applied?.appearance,
+        defaultWindowAllowed = defaultWindowAllowed,
+        playerDrawsBehindStatusBar = (liveDefault?.layout?.safePadding?.calculateTopPadding() ?: 0.dp) > 0.dp,
+        immersiveArtworkUnderStatusBar = (liveDefault?.layout?.immersiveStatusBarInset ?: 0.dp) > 0.dp
     )
-    DisposableEffect(setSystemBarSurface, systemBarSurface) {
-        setSystemBarSurface(systemBarSurface)
+    SideEffect { setSystemBarSurface(barPolicy.surface) }
+    DisposableEffect(setSystemBarSurface) {
         onDispose { setSystemBarSurface(SystemBarSurface.SHELL) }
     }
     val lyricsGestureRegion = remember(playerPresentation.identity) {
@@ -140,20 +154,14 @@ fun MusicScreenOverlays(
     }
     val shouldWarmCurrentWaveform = shouldLoadExpandedPlayerWaveform(
         presentation = playerPresentation.identity,
-        modernSeekbarStyle = selectedModernPlayerAppearance.seekbar.style
+        modernSeekbarStyle = (liveDefault?.applied?.appearance ?: selectedModernPlayerAppearance).seekbar.style
     )
     WarmCurrentSongWaveform(
         currentSong = currentSong,
         shouldWarm = shouldWarmCurrentWaveform
     )
 
-    ImmersiveSystemBarsEffect(
-        isImmersive = shouldUseImmersivePlayerSystemBars(
-            playerPresentation.identity,
-            isPlayerExpanded,
-            isLyricsVisible
-        )
-    )
+    PlayerSystemBarVisibilityEffect(barPolicy.visibility)
 
     val premeasureDedicatedPlayer = playerPresentation.identity.isDedicatedLandscape
     if ((isPlayerExpanded || premeasureDedicatedPlayer) && currentSong != null) {
@@ -170,17 +178,26 @@ fun MusicScreenOverlays(
             ?.takeIf { count -> count > 0 }
             ?: fallbackActiveQueueCount
 
-        val expandedInputBlocked = shouldBlockExpandedPlayerInput(
-            lyricsOwnsInput = lyricsTransitionState.lyricsOwnsInput,
+        val playerInputBlocked = shouldBlockExpandedPlayerInput(
+            lyricsOwnsInput = false,
             isNowPlayingMorePresented = isNowPlayingMorePresented,
             isArtworkViewerVisible = isArtworkViewerVisible
         ) || (isPlayerExpanded && !playerPresentationInputEnabled)
+        val expandedInputBlocked = playerInputBlocked || lyricsTransitionState.lyricsOwnsInput
+        val defaultScrollState = if (liveDefault != null) rememberScrollState() else null
+        val scrollBoundaryDrag = if (liveDefault?.usesVerticalScroll == true && defaultScrollState != null) {
+            rememberDefaultPlayerScrollBoundaryDrag(
+                defaultScrollState, playerMorphState, lyricsTransitionState,
+                inputEnabled = !playerInputBlocked
+            ) { defaultMorphTravelDistance(playerEndpointBounds, defaultMorphBounds) }
+        } else Modifier
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 // Alpha/disabled clickable nodes alone still participate in pointer hit testing.
                 // Keep the warm, measured endpoint behind the real app and mini while collapsed.
                 .zIndex(if (premeasureDedicatedPlayer && !isPlayerExpanded) -1f else 0f)
+                .then(scrollBoundaryDrag)
                 .graphicsLayer {
                     val progress = lyricsTransitionState.progress
                     translationY = -56.dp.toPx() * progress
@@ -203,6 +220,8 @@ fun MusicScreenOverlays(
                     modernArtworkTransitionStyle = selectedModernArtworkTransitionStyle,
                     modernPlayerAppearance = selectedModernPlayerAppearance,
                     defaultPlayerLayout = defaultPlayerLayout,
+                    liveDefault = liveDefault,
+                    defaultPlayerScrollState = defaultScrollState,
                     isVisualizerWorkAllowed = shouldAllowExpandedPlayerVisualizerWork(
                         isLyricsVisible = isLyricsVisible,
                         isExpandedUpNextSheetVisible = isExpandedUpNextSheetVisible,

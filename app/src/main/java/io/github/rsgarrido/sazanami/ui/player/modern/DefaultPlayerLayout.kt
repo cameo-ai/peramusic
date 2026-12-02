@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerElement
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerLayoutConfiguration
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerRegion
+import io.github.rsgarrido.sazanami.player.customization.DefaultPlayerSection
 
 enum class DefaultPlayerArrangement { Vertical, Balanced, WideWaveform }
 
@@ -20,6 +23,7 @@ enum class DefaultPlayerArrangement { Vertical, Balanced, WideWaveform }
 @Immutable
 data class DefaultPlayerLayout(
     val arrangement: DefaultPlayerArrangement,
+    /** Zero only for an intentionally artwork-free, opt-in layout; not an image request size. */
     val artworkSize: Dp,
     val detailsWidth: Dp,
     val regionGap: Dp,
@@ -27,12 +31,27 @@ data class DefaultPlayerLayout(
     val minimumDetailsHeight: Dp,
     val density: ModernLayoutDensity,
     val scrollVertical: Boolean,
-    /** Reserved only by Wide Waveform, including the Slider interaction area and timestamps. */
-    val progressRegionHeight: Dp = 0.dp
+    /** Reserved only by Wide Waveform, including the Slider input area and visible timestamps. */
+    val progressRegionHeight: Dp = 0.dp,
+    /** The resolved rectangular foreground uses [artworkSize] for its width. */
+    val immersiveArtworkHeight: Dp? = null,
+    /** The distance from the artwork's lower edge to the start of Track details. */
+    val immersiveTrackDetailsInset: Dp = 0.dp
 ) {
+    internal val immersiveStatusBarInset: Dp
+        get() = if (immersiveArtworkHeight != null) safePadding.calculateTopPadding() else 0.dp
+
+    internal val immersiveArtworkViewportPadding: PaddingValues get() = PaddingValues.Absolute(
+        left = safePadding.calculateLeftPadding(LayoutDirection.Ltr),
+        right = safePadding.calculateRightPadding(LayoutDirection.Ltr),
+        bottom = safePadding.calculateBottomPadding() + ModernPlayerDefaults.ContentVerticalPadding
+    )
+
     internal val foregroundPadding: PaddingValues get() = PaddingValues.Absolute(
         safePadding.calculateLeftPadding(LayoutDirection.Ltr) + ModernPlayerDefaults.ContentHorizontalPadding,
-        safePadding.calculateTopPadding() + ModernPlayerDefaults.ContentVerticalPadding,
+        safePadding.calculateTopPadding() + if (immersiveArtworkHeight == null) {
+            ModernPlayerDefaults.ContentVerticalPadding
+        } else 0.dp,
         safePadding.calculateRightPadding(LayoutDirection.Ltr) + ModernPlayerDefaults.ContentHorizontalPadding,
         safePadding.calculateBottomPadding() + ModernPlayerDefaults.ContentVerticalPadding
     )
@@ -59,12 +78,18 @@ internal fun verticalDefaultArtworkSize(
 )
 
 private fun verticalDefaultReservedHeight(appearance: ModernPlayerAppearance): Dp =
-    210.dp + appearance.controls.size.primarySizeDp.dp +
+    210.dp + appearance.controls.preferredPrimarySizeDp.dp +
         (if (appearance.seekbar.style.usesWaveformData) {
             (appearance.seekbar.waveformSize.trackHeightDp + 36).dp
-        } else 64.dp) + appearance.layout.density.minimumFlexibleGapDp.dp +
+        } else 64.dp) + (20f * (appearance.seekbar.timingSize.scale - 1f)).dp +
+        appearance.layout.density.minimumFlexibleGapDp.dp +
         (if (appearance.layout.showAudioQualityBadge) 36.dp else 0.dp)
 
+/**
+ * [layoutConfiguration] is already normalized intent, opt-in for isolated adapters until live
+ * application is integrated. Resolve geometry first, then derive the runtime plan for its selected
+ * arrangement from the SAME snapshot. Neither resolution nor fallback writes canonical intent.
+ */
 internal fun resolveDefaultPlayerLayout(
     width: Dp,
     height: Dp,
@@ -72,45 +97,78 @@ internal fun resolveDefaultPlayerLayout(
     fontScale: Float = 1f,
     appearance: ModernPlayerAppearance = ModernPlayerAppearance.Default,
     albumArtSize: Dp = ModernPlayerDefaults.MaximumArtworkSize,
-    preferredLandscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED
+    preferredLandscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED,
+    layoutConfiguration: DefaultPlayerLayoutConfiguration? = null,
+    fittedArtworkAspect: Float? = null
 ): DefaultPlayerLayout {
+    // Explicit compatibility boundary. Trailing artwork alone doesn't change legacy budgets.
+    val legacy = layoutConfiguration == null || layoutConfiguration.hiddenElements.isEmpty() &&
+        layoutConfiguration.sections.map { it.section } == DefaultPlayerSection.entries
+    val snapshot = DefaultPlayerConfigurationSnapshot(appearance,
+        layoutConfiguration ?: DefaultPlayerLayoutConfiguration.legacyEquivalent())
+    fun plan(arrangement: DefaultPlayerArrangement) = DefaultPlayerRuntimePlan.from(snapshot, arrangement)
+    val verticalPlan = plan(DefaultPlayerArrangement.Vertical)
+    val hasArtwork = verticalPlan.hasArtwork
     val textScale = fontScale.coerceAtLeast(1f)
     val usableWidth = (width - insets.left - insets.right - 32.dp).coerceAtLeast(0.dp)
     val usableHeight = (height - insets.top - insets.bottom - 24.dp).coerceAtLeast(0.dp)
+    val showElapsed = verticalPlan.isVisible(DefaultPlayerElement.ELAPSED_TIME)
+    val showDuration = verticalPlan.isVisible(DefaultPlayerElement.TOTAL_TIME)
+    val timingSize = appearance.seekbar.timingSize
+    // Keep the established budgets for existing recipes. Large text and a larger primary may
+    // require the same appearance-only overflow path as metadata sizing.
+    val useLegacySizing = legacy && appearance.metadata.size == ModernMetadataSize.STANDARD &&
+        appearance.metadata.spacing == ModernMetadataSpacing.STANDARD &&
+        appearance.controls.emphasis == ModernPlayPauseEmphasis.STANDARD &&
+        timingSize == ModernTimingSize.STANDARD &&
+        !timingLabelsStack(usableWidth, textScale, timingSize, showElapsed, showDuration)
     val gap = when (appearance.layout.density) {
         ModernLayoutDensity.COMPACT -> 24.dp
         ModernLayoutDensity.BALANCED -> 32.dp
         ModernLayoutDensity.RELAXED -> 40.dp
     }
     // Four secondary targets plus the primary, with at least 12 dp between each target.
-    val minimumControlsWidth = (appearance.controls.size.primarySizeDp +
-        4 * appearance.controls.size.modeContainerSizeDp + 48).dp
+    val minimumControlsWidth = (appearance.controls.preferredControlWidthDp + 48f).dp
     val minimumDetailsWidth = maxOf(360.dp * textScale, minimumControlsWidth)
     // Two title lines, artist, album, optional quality badge, actions, seek/times and transport.
     // Budget worst-case metadata, not the current song: changing tracks cannot select a layout.
-    val metadataHeight = 108.dp * textScale + 9.dp +
-        (if (appearance.layout.showAudioQualityBadge) 22.dp + 16.dp * textScale else 0.dp)
-    val seekHeight = maxOf(48.dp,
+    val metadataHeight = if (useLegacySizing) {
+        108.dp * textScale + 9.dp + (if (appearance.layout.showAudioQualityBadge) 22.dp + 16.dp * textScale else 0.dp)
+    } else {
+        defaultPlayerMetadataBudget(verticalPlan, textScale, appearance.metadata)
+    }
+    val trackHeight = maxOf(48.dp,
         if (appearance.seekbar.style.usesWaveformData) appearance.seekbar.waveformSize.trackHeightDp.dp
-        else 48.dp) + 20.dp * textScale
-    val minimumDetailsHeight = metadataHeight + 48.dp +
-        appearance.layout.density.minimumFlexibleGapDp.dp + seekHeight + 18.dp +
-        appearance.controls.size.primarySizeDp.dp + 20.dp
-    val balanced = albumArtSize * appearance.artwork.size.maximumScale >= 240.dp &&
-        usableWidth >= maxOf(760.dp, 240.dp + gap + minimumDetailsWidth) &&
+        else 48.dp)
+    fun seekHeight(width: Dp) = trackHeight + timingLabelsHeight(width, textScale, timingSize, showElapsed, showDuration)
+    val balancedSeekHeight = seekHeight(minimumDetailsWidth)
+    val wideSeekHeight = seekHeight(usableWidth)
+    fun controlHeight(width: Dp) = resolveModernControlRowLayout(appearance.controls, width.value).primarySizeDp.dp
+    fun contentHeight(arrangement: DefaultPlayerArrangement): Dp = defaultPlayerContentBudget(
+        plan(arrangement), metadataHeight,
+        if (arrangement == DefaultPlayerArrangement.Vertical) wideSeekHeight else balancedSeekHeight,
+        controlHeight(if (arrangement == DefaultPlayerArrangement.Vertical) usableWidth else minimumDetailsWidth),
+        appearance)
+    val minimumDetailsHeight = if (!useLegacySizing) contentHeight(DefaultPlayerArrangement.Balanced) else metadataHeight + 48.dp +
+        appearance.layout.density.minimumFlexibleGapDp.dp + balancedSeekHeight + 18.dp +
+        appearance.controls.preferredPrimarySizeDp.dp + 20.dp
+    val minimumHorizontalWidth = maxOf(760.dp,
+        minimumDetailsWidth + (if (hasArtwork) 240.dp + gap else 0.dp))
+    val balanced = (!hasArtwork || albumArtSize * appearance.artwork.size.maximumScale >= 240.dp) &&
+        usableWidth >= minimumHorizontalWidth &&
         usableWidth >= usableHeight * 1.15f &&
-        usableHeight >= maxOf(320.dp, minimumDetailsHeight)
+        usableHeight >= maxOf(if (hasArtwork) 320.dp else 0.dp, minimumDetailsHeight)
     // The lower progress area is reserved before sizing the upper artwork/details row. Use the
     // rendered Compact gap (16 dp), without changing Balanced's established eligibility budget.
     val upperFlexibleGap = if (appearance.layout.density == ModernLayoutDensity.COMPACT) 16.dp
         else appearance.layout.density.minimumFlexibleGapDp.dp
-    val minimumUpperDetailsHeight = metadataHeight + 48.dp + upperFlexibleGap +
-        appearance.controls.size.primarySizeDp.dp + 20.dp
-    val upperHeight = (usableHeight - seekHeight - gap).coerceAtLeast(0.dp)
-    val minimumWideHeight = maxOf(240.dp, minimumUpperDetailsHeight) + seekHeight + gap
+    val minimumUpperDetailsHeight = if (!useLegacySizing) contentHeight(DefaultPlayerArrangement.WideWaveform) else metadataHeight + 48.dp + upperFlexibleGap +
+        appearance.controls.preferredPrimarySizeDp.dp + 20.dp
+    val upperHeight = (usableHeight - wideSeekHeight - gap).coerceAtLeast(0.dp)
+    val minimumWideHeight = maxOf(if (hasArtwork) 240.dp else 0.dp, minimumUpperDetailsHeight) + wideSeekHeight + gap
     val wideWaveform = preferredLandscapeLayout == ModernLandscapeLayout.WIDE_WAVEFORM &&
-        albumArtSize * appearance.artwork.size.maximumScale >= 240.dp &&
-        usableWidth >= maxOf(760.dp, 240.dp + gap + minimumDetailsWidth) &&
+        (!hasArtwork || albumArtSize * appearance.artwork.size.maximumScale >= 240.dp) &&
+        usableWidth >= minimumHorizontalWidth &&
         usableWidth >= usableHeight * 1.15f &&
         usableHeight >= minimumWideHeight
     val arrangement = when {
@@ -119,46 +177,119 @@ internal fun resolveDefaultPlayerLayout(
         else -> DefaultPlayerArrangement.Vertical
     }
     val horizontal = arrangement != DefaultPlayerArrangement.Vertical
-    val artwork = if (horizontal) {
+    val immersive = !horizontal && verticalPlan.hasImmersiveArtwork
+    val metadataBudget = if (immersive) defaultPlayerMetadataBudget(verticalPlan, textScale, appearance.metadata)
+        else 0.dp
+    val verticalReserved = if (immersive) defaultPlayerContentBudget(
+        verticalPlan, metadataBudget, wideSeekHeight, controlHeight(usableWidth), appearance
+    ) else if (useLegacySizing) verticalDefaultReservedHeight(appearance)
+        else contentHeight(DefaultPlayerArrangement.Vertical)
+    val immersiveWidth = (width - insets.left - insets.right).coerceAtLeast(0.dp)
+    val immersiveComposition = if (immersive) resolveImmersiveArtworkComposition(
+        width = immersiveWidth,
+        viewportHeight = height - insets.bottom,
+        topInset = insets.top,
+        detailsBudget = verticalReserved,
+        metadataBudget = metadataBudget,
+        belowArtworkGap = playerSectionGapDp(DefaultPlayerSection.ARTWORK, DefaultPlayerSection.METADATA,
+            arrangement, appearance.layout.density, immersive = true),
+        appearance = appearance.artwork,
+        overlapEligible = verticalPlan.trackDetailsFollowArtwork &&
+            appearance.artwork.immersiveTrackDetailsPlacement == ModernImmersiveTrackDetailsPlacement.OVER_FADE,
+        fittedArtworkAspect = fittedArtworkAspect
+    ) else null
+    val artwork = if (!hasArtwork) 0.dp else if (horizontal) {
         minOf(albumArtSize * appearance.artwork.size.maximumScale,
             if (wideWaveform) upperHeight else usableHeight,
             usableWidth - gap - minimumDetailsWidth)
-    } else verticalDefaultArtworkSize(width, height, appearance, albumArtSize)
+    } else if (immersive) {
+        immersiveWidth
+    } else if (useLegacySizing) {
+        verticalDefaultArtworkSize(width, height, appearance, albumArtSize)
+    } else {
+        // Keep the artwork preference's height basis. The plan already reserves the actual
+        // control width's resolved height and the visible timing/metadata budget below.
+        val artworkHeightBasis = if (legacy) height else usableHeight
+        val preferredArtworkSize = minOf(albumArtSize * appearance.artwork.size.maximumScale,
+            artworkHeightBasis * appearance.artwork.size.maximumHeightFraction)
+        minOf(preferredArtworkSize, usableWidth.coerceAtLeast(1.dp),
+            (usableHeight - verticalReserved).coerceAtLeast(112.dp))
+    }
     return DefaultPlayerLayout(
         arrangement = arrangement,
         artworkSize = artwork,
-        detailsWidth = if (horizontal) minOf(520.dp * textScale, usableWidth - artwork - gap) else 0.dp,
+        detailsWidth = if (horizontal) minOf(maxOf(520.dp * textScale, minimumControlsWidth),
+            usableWidth - artwork - (if (hasArtwork) gap else 0.dp)) else 0.dp,
         regionGap = gap,
         safePadding = PaddingValues.Absolute(insets.left, insets.top, insets.right, insets.bottom),
-        minimumDetailsHeight = if (wideWaveform) minimumUpperDetailsHeight else minimumDetailsHeight,
+        minimumDetailsHeight = when {
+            wideWaveform -> minimumUpperDetailsHeight
+            immersive -> verticalReserved
+            !horizontal && !useLegacySizing -> verticalReserved
+            else -> minimumDetailsHeight
+        },
         density = appearance.layout.density,
-        scrollVertical = !horizontal && usableHeight <
-            maxOf(verticalDefaultReservedHeight(appearance) + 112.dp, minimumDetailsHeight + 136.dp),
-        progressRegionHeight = if (wideWaveform) seekHeight else 0.dp
+        scrollVertical = immersiveComposition?.scrolls ?: (!horizontal && usableHeight < (if (useLegacySizing) {
+            maxOf(verticalReserved + 112.dp, minimumDetailsHeight + 136.dp)
+        } else verticalReserved + (if (hasArtwork) 112.dp else 0.dp))),
+        progressRegionHeight = if (wideWaveform) wideSeekHeight else 0.dp,
+        immersiveArtworkHeight = immersiveComposition?.artworkHeight,
+        immersiveTrackDetailsInset = immersiveComposition?.trackDetailsInset ?: 0.dp
     )
+}
+
+/** Default Material line heights used by the existing leaves: two title lines, artist, album.
+ * Budgets are independent of song contents and asynchronous badge data. Full legacy arithmetic
+ * remains above, including its historic Compact gap and portrait pre-inset calculation.
+ */
+internal fun defaultPlayerMetadataBudget(
+    plan: DefaultPlayerRuntimePlan,
+    fontScale: Float,
+    appearance: ModernMetadataAppearance = ModernMetadataAppearance()
+): Dp {
+    val systemScale = fontScale.coerceAtLeast(1f)
+    val textScale = systemScale * appearance.size.scale
+    val title = plan.isVisible(DefaultPlayerElement.TITLE)
+    val artist = plan.isVisible(DefaultPlayerElement.ARTIST)
+    val album = plan.isVisible(DefaultPlayerElement.ALBUM)
+    val text = title || artist || album
+    return (if (title) 64.dp * textScale else 0.dp) +
+        (if (artist) 24.dp * textScale else 0.dp) +
+        (if (album) 20.dp * textScale else 0.dp) +
+        (if (title && artist) appearance.spacing.titleArtistGapDp.dp else 0.dp) +
+        (if (album && (title || artist)) appearance.spacing.albumGapDp.dp else 0.dp) +
+        (if (plan.isVisible(DefaultPlayerElement.AUDIO_QUALITY))
+            16.dp * systemScale + 10.dp + (if (text) 12.dp else 0.dp) else 0.dp)
+}
+
+/** Sum surviving sections and the SAME minimum adjacency tokens used by the dispatcher. */
+private fun defaultPlayerContentBudget(plan: DefaultPlayerRuntimePlan, metadata: Dp,
+    progress: Dp, controls: Dp, appearance: ModernPlayerAppearance): Dp {
+    val sections = plan.sectionsIn(DefaultPlayerRegion.CONTENT)
+    val children = sections.fold(0.dp) { height, section -> height + when (section) {
+        DefaultPlayerSection.ARTWORK -> 0.dp // Budgeted independently from the remaining Vertical flow.
+        DefaultPlayerSection.METADATA -> metadata
+        DefaultPlayerSection.UTILITY_ACTIONS -> 48.dp
+        DefaultPlayerSection.PROGRESS -> progress
+        DefaultPlayerSection.PLAYBACK_CONTROLS -> controls
+    } }
+    val gaps = sections.zipWithNext().fold(0.dp) { height, (before, after) ->
+        height + playerSectionGapDp(before, after, plan.arrangement, appearance.layout.density, plan.hasImmersiveArtwork)
+    }
+    return children + gaps + if (sections.lastOrNull() == DefaultPlayerSection.PLAYBACK_CONTROLS) 20.dp else 0.dp
 }
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-internal fun defaultPlayerLayout(
-    width: Dp,
-    height: Dp,
-    appearance: ModernPlayerAppearance,
-    topInsetAlreadyReserved: Boolean = false,
-    preferredLandscapeLayout: ModernLandscapeLayout = ModernLandscapeLayout.BALANCED
-): DefaultPlayerLayout {
+internal fun defaultPlayerInsets(topInsetAlreadyReserved: Boolean): DefaultPlayerInsets {
     val density = LocalDensity.current
     val safeInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
-    val insets = with(density) {
+    return with(density) {
         DefaultPlayerInsets(
             safeInsets.getLeft(this, LayoutDirection.Ltr).toDp(),
             if (topInsetAlreadyReserved) 0.dp else safeInsets.getTop(this).toDp(),
             safeInsets.getRight(this, LayoutDirection.Ltr).toDp(),
             safeInsets.getBottom(this).toDp()
         )
-    }
-    return remember(width, height, insets, density.fontScale, appearance, preferredLandscapeLayout) {
-        resolveDefaultPlayerLayout(width, height, insets, density.fontScale, appearance,
-            preferredLandscapeLayout = preferredLandscapeLayout)
     }
 }

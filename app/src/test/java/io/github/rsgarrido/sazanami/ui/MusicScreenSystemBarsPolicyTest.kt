@@ -5,9 +5,14 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.rsgarrido.sazanami.ui.player.SystemBarPresentation
 import io.github.rsgarrido.sazanami.ui.player.PlayerPresentationIdentity
+import io.github.rsgarrido.sazanami.ui.player.PlayerSystemBarVisibility.Immersive
+import io.github.rsgarrido.sazanami.ui.player.PlayerSystemBarVisibility.Ordinary
+import io.github.rsgarrido.sazanami.ui.player.PlayerSystemBarVisibility.StatusBarHidden
 import io.github.rsgarrido.sazanami.ui.player.resolvePlayerPresentation
 import io.github.rsgarrido.sazanami.ui.player.theme.defaultTokens
 import io.github.rsgarrido.sazanami.ui.player.applySystemBarPresentation
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernBackgroundStyle
+import io.github.rsgarrido.sazanami.ui.player.modern.ModernPlayerAppearance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,6 +22,63 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 
 class MusicScreenSystemBarsPolicyTest {
+    @Test fun defaultStatusBarFollowsTheAppliedAppearanceOnlyWhileOwningTheWindow() {
+        val hidden = ModernPlayerAppearance.Default.copy(showStatusBar = false)
+        fun policy(expanded: Boolean = true, settled: Boolean = true, settings: Boolean = false,
+            lyrics: Boolean = false, song: Boolean = true, appearance: ModernPlayerAppearance = hidden) =
+            playerSystemBarPolicy(PlayerPresentationIdentity.Existing(PlayerTheme.DEFAULT), expanded, settled,
+                song, isLyricsVisible = false, lyricsComposed = lyrics, appliedDefaultAppearance = appearance,
+                defaultWindowAllowed = !settings, playerDrawsBehindStatusBar = true)
+
+        assertEquals(PlayerSystemBarPolicy(StatusBarHidden, SystemBarSurface.MODERN_PLAYER), policy())
+        assertEquals(Ordinary, policy(appearance = hidden.copy(showStatusBar = true)).visibility)
+        assertEquals(Ordinary, policy(expanded = false).visibility)
+        assertEquals(Ordinary, policy(settled = false).visibility)
+        assertEquals(PlayerSystemBarPolicy(Ordinary, SystemBarSurface.SHELL), policy(settings = true))
+        assertEquals(PlayerSystemBarPolicy(Ordinary, SystemBarSurface.SHELL), policy(song = false))
+        assertEquals(PlayerSystemBarPolicy(Ordinary, SystemBarSurface.LYRICS), policy(lyrics = true))
+        assertEquals(StatusBarHidden, policy().visibility)
+    }
+
+    @Test fun resolvedRetroOverrideKeepsImmersionWithEitherDefaultPreference() {
+        for (identity in listOf(PlayerPresentationIdentity.PocketAdvance, PlayerPresentationIdentity.PocketHorizon,
+            PlayerPresentationIdentity.Existing(PlayerTheme.CLASSIC_WHEEL))) {
+            for (showStatusBar in listOf(false, true)) {
+                fun policy(lyrics: Boolean) = playerSystemBarPolicy(identity, isExpanded = true, settledExpanded = true,
+                    hasSong = true, isLyricsVisible = lyrics, lyricsComposed = lyrics,
+                    appliedDefaultAppearance = ModernPlayerAppearance.Default.copy(showStatusBar = showStatusBar),
+                    defaultWindowAllowed = true, playerDrawsBehindStatusBar = true)
+                assertEquals(Immersive, policy(lyrics = false).visibility)
+                assertEquals(Ordinary, policy(lyrics = true).visibility)
+            }
+        }
+    }
+
+    @Test fun lightPlayerBackgroundAndShellBandOverrideStatusIconsIndependentlyOfNavigation() {
+        val appearance = ModernPlayerAppearance.Default
+        val light = appearance.copy(background = appearance.background.copy(
+            style = ModernBackgroundStyle.SOLID_COLOR, solidColorArgb = 0xFFFFFFFFL))
+        fun policy(playerOwnsBand: Boolean, immersiveForeground: Boolean = false) = playerSystemBarPolicy(
+            PlayerPresentationIdentity.Existing(PlayerTheme.DEFAULT), true, true, true,
+            isLyricsVisible = false, lyricsComposed = false, appliedDefaultAppearance = light,
+            defaultWindowAllowed = true, playerDrawsBehindStatusBar = playerOwnsBand,
+            immersiveArtworkUnderStatusBar = immersiveForeground
+        )
+        val player = policy(true).surface
+        assertTrue(shouldUseDarkStatusBarIcons(shellIsDark = true, player))
+        assertFalse(shouldUseDarkSystemBarIcons(shellIsDark = false, player))
+        val immersive = policy(true, immersiveForeground = true)
+        assertEquals(Ordinary, immersive.visibility)
+        assertFalse(shouldUseDarkStatusBarIcons(shellIsDark = true, immersive.surface))
+        assertFalse(shouldUseDarkSystemBarIcons(shellIsDark = false, immersive.surface))
+        val shellBand = policy(false).surface
+        assertFalse(shouldUseDarkStatusBarIcons(shellIsDark = true, shellBand))
+        assertTrue(shouldUseDarkStatusBarIcons(shellIsDark = false, shellBand))
+        assertFalse(shouldUseDarkSystemBarIcons(shellIsDark = false, shellBand))
+        assertFalse(shouldUseDarkStatusBarIcons(shellIsDark = false, SystemBarSurface.LYRICS))
+        assertTrue(shouldUseDarkStatusBarIcons(shellIsDark = false, SystemBarSurface.SHELL))
+    }
+
     @Test fun `pocket advance owns its expanded system bar surface and yields to lyrics`() {
         val identity = PlayerPresentationIdentity.PocketAdvance
         assertEquals(SystemBarSurface.SHELL, playerSystemBarSurface(identity, false, true, false))
