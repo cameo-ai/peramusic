@@ -12,6 +12,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -28,6 +30,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso.pressBack
 import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.controller.ListeningHistoryReconciliationUiState
 import io.github.rsgarrido.sazanami.controller.SpotifyImportUiState
@@ -53,6 +56,9 @@ import io.github.rsgarrido.sazanami.ui.home.ResolvedHomePin
 import io.github.rsgarrido.sazanami.ui.home.rememberResolvedHomePins
 import io.github.rsgarrido.sazanami.ui.library.FolderBrowseScrollStateHolder
 import io.github.rsgarrido.sazanami.ui.library.LibrarySelectionUiEnvironment
+import io.github.rsgarrido.sazanami.ui.library.LibrarySortDirection
+import io.github.rsgarrido.sazanami.ui.library.LibrarySortOption
+import io.github.rsgarrido.sazanami.ui.library.LibrarySortState
 import io.github.rsgarrido.sazanami.ui.library.LibraryTab
 import io.github.rsgarrido.sazanami.ui.library.LocalLibrarySelectionUi
 import io.github.rsgarrido.sazanami.ui.library.SearchCategory
@@ -169,6 +175,52 @@ class MusicBodyPresentationTest {
         }
         composeRule.onNodeWithContentDescription(text(R.string.library_search_clear)).performClick()
         composeRule.runOnIdle { assertEquals("", fixture.navigation.searchQuery.value) }
+    }
+
+    @Test
+    fun allDateAddedOrderDrivesPlaybackAndRestoresIndependentlyOfAdded() {
+        val fixture = Fixture(dateAddedById = mapOf(1L to 100L, 2L to 300L, 3L to 200L))
+        val (oldest, newest, middle) = fixture.songs
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { fixture.Content() }
+        composeRule.runOnIdle { fixture.navigation.mainDestination.value = MainDestination.LIBRARY }
+
+        val organize = text(R.string.library_organize_title)
+        val oldestFirst = text(R.string.library_sort_oldest_first)
+        val newestFirst = text(R.string.library_sort_newest_first)
+
+        composeRule.onNodeWithContentDescription(organize).performClick()
+        composeRule.onNodeWithText(text(R.string.library_sort_date_added)).performScrollTo().performClick()
+        composeRule.onNodeWithText(oldestFirst).performScrollTo().assertIsSelected()
+        composeRule.onNodeWithText(newestFirst).performScrollTo().performClick()
+        composeRule.onNodeWithText(text(R.string.library_organize_clear_filters))
+            .performScrollTo().assertIsDisplayed()
+        pressBack()
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onAllNodesWithText(newest.title)[0].performClick()
+        composeRule.runOnIdle {
+            assertEquals(
+                LibrarySortState(LibrarySortOption.DATE_ADDED, LibrarySortDirection.DESCENDING),
+                fixture.navigation.selectedSongSortState.value
+            )
+            assertEquals(listOf(newest, middle, oldest), fixture.playedSongs)
+            assertEquals(PlaybackLaunchContext.LibrarySection(LibraryTab.SONGS), fixture.launches.last())
+            fixture.navigation.selectedLibraryTab.value = LibraryTab.RECENTLY_ADDED
+        }
+
+        composeRule.onNodeWithContentDescription(organize).performClick()
+        composeRule.onNodeWithText(newestFirst).performScrollTo().assertIsSelected()
+        composeRule.onNodeWithText(oldestFirst).performScrollTo().performClick()
+        pressBack()
+        composeRule.onAllNodesWithText(oldest.title)[0].performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf(oldest, middle, newest), fixture.playedSongs)
+            fixture.navigation.selectedLibraryTab.value = LibraryTab.SONGS
+        }
+
+        composeRule.onAllNodesWithText(newest.title)[0].performClick()
+        composeRule.runOnIdle { assertEquals(listOf(newest, middle, oldest), fixture.playedSongs) }
     }
 
     @Test
@@ -400,12 +452,13 @@ class MusicBodyPresentationTest {
         composeRule.setContent { fixture.Content() }
     }
 
-    private class Fixture {
+    private class Fixture(dateAddedById: Map<Long, Long> = emptyMap()) {
         val songs = (1L..3L).map { id ->
             Song(id, "Boundary track $id", "Boundary artist", "Boundary album", id.toInt(),
                 60_000L, Uri.parse("content://media/external/audio/media/$id"),
                 "/storage/emulated/0/Music/$id.mp3", "/storage/emulated/0/Music", null,
-                volumeName = "external_primary", relativePath = "Music/")
+                volumeName = "external_primary", relativePath = "Music/",
+                dateAddedEpochSeconds = dateAddedById[id] ?: 0L)
         }
         val playlist = Playlist(42L, "Boundary playlist", songs.size)
         val playlistSongs = songs.mapIndexed { index, song ->

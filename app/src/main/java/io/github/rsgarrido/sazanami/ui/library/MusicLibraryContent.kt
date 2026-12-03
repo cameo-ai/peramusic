@@ -387,7 +387,8 @@ internal fun MusicLibraryContent(
                 io.github.rsgarrido.sazanami.ui.sortSongsForLibrary(
                     searchedSongs,
                     selectedSongSortState.option,
-                    selectedSongSortState.direction
+                    selectedSongSortState.direction,
+                    keepDateAddedInputOrderOnExactTies = true
                 )
             }
             val scrollStates = rememberLibrarySortScrollStates(selectedSongSortState)

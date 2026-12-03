@@ -1,5 +1,6 @@
 package io.github.rsgarrido.sazanami.ui.library
 
+import androidx.compose.runtime.saveable.SaverScope
 import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.ui.state.LibraryAppearanceUiState
 import io.github.rsgarrido.sazanami.ui.state.LibraryCategoryAppearance
@@ -7,6 +8,7 @@ import io.github.rsgarrido.sazanami.ui.state.gridColumnCountFor
 import io.github.rsgarrido.sazanami.ui.state.modeFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,8 +54,16 @@ class LibraryCollectionModelTest {
         val favoriteOptions = librarySortOptionsFor(LibraryTab.FAVORITES)
         assertFalse(LibrarySortOption.RATING in allOptions)
         assertTrue(LibrarySortOption.RATING in ratedOptions)
-        assertFalse(LibrarySortOption.DATE_ADDED in allOptions)
-        assertTrue(LibrarySortOption.YEAR in allOptions)
+        assertEquals(
+            listOf(
+                LibrarySortOption.TITLE,
+                LibrarySortOption.ARTIST,
+                LibrarySortOption.ALBUM,
+                LibrarySortOption.YEAR,
+                LibrarySortOption.DATE_ADDED
+            ),
+            allOptions
+        )
         assertFalse(LibrarySortOption.DATE_ADDED in ratedOptions)
         assertFalse(LibrarySortOption.YEAR in ratedOptions)
         assertFalse(LibrarySortOption.DATE_ADDED in favoriteOptions)
@@ -133,6 +143,41 @@ class LibraryCollectionModelTest {
             LibrarySortDirection.ASCENDING,
             titleAscending.select(LibrarySortOption.ARTIST).direction
         )
+    }
+
+    @Test
+    fun sortStateSavesEnumNamesAndRestoresBothDateAddedDirections() {
+        val scope = object : SaverScope {
+            override fun canBeSaved(value: Any): Boolean = true
+        }
+        LibrarySortDirection.entries.forEach { direction ->
+            val state = LibrarySortState(LibrarySortOption.DATE_ADDED, direction)
+            val saved = requireNotNull(with(LibrarySortStateSaver) { scope.save(state) })
+
+            assertEquals(listOf("DATE_ADDED", direction.name), saved)
+            assertEquals(state, LibrarySortStateSaver.restore(saved))
+        }
+    }
+
+    @Test
+    fun sortStateRestoresExistingNamesAndLetsOwnersDefaultForUnknownValues() {
+        listOf(
+            LibrarySortOption.TITLE,
+            LibrarySortOption.ARTIST,
+            LibrarySortOption.ALBUM,
+            LibrarySortOption.YEAR,
+            LibrarySortOption.RATING,
+            LibrarySortOption.NAME,
+            LibrarySortOption.SONG_COUNT
+        ).forEach { option ->
+            assertEquals(
+                LibrarySortState(option, LibrarySortDirection.DESCENDING),
+                LibrarySortStateSaver.restore(listOf(option.name, "DESCENDING"))
+            )
+        }
+        assertNull(LibrarySortStateSaver.restore(listOf("UNSUPPORTED", "ASCENDING")))
+        assertNull(LibrarySortStateSaver.restore(listOf("DATE_ADDED", "UNSUPPORTED")))
+        assertNull(LibrarySortStateSaver.restore(listOf("DATE_ADDED")))
     }
 
     @Test

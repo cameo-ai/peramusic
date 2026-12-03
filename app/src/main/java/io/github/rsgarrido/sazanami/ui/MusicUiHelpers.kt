@@ -116,7 +116,8 @@ fun sortSongsForLibrary(
     songs: List<Song>,
     sortOption: LibrarySortOption,
     sortDirection: LibrarySortDirection = LibrarySortDirection.ASCENDING,
-    ratingsByReferenceKey: Map<String, Int> = emptyMap()
+    ratingsByReferenceKey: Map<String, Int> = emptyMap(),
+    keepDateAddedInputOrderOnExactTies: Boolean = false
 ): List<Song> {
     val resolvedDiscNumbers = if (
         sortOption == LibrarySortOption.ARTIST || sortOption == LibrarySortOption.ALBUM
@@ -235,7 +236,8 @@ fun sortSongsForLibrary(
                     right.title,
                     LibrarySortDirection.ASCENDING
                 ).takeUnless { it == 0 }
-                ?: left.id.compareTo(right.id)
+                ?: left.id.compareTo(right.id).takeIf { it != 0 || keepDateAddedInputOrderOnExactTies }
+                ?: left.membershipKey().compareTo(right.membershipKey())
         }
     }
 }
