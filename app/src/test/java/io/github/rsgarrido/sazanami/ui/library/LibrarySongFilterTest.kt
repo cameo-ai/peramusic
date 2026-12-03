@@ -3,6 +3,7 @@ package io.github.rsgarrido.sazanami.ui.library
 import android.net.Uri
 import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.data.UNKNOWN_GENRE_KEY
+import io.github.rsgarrido.sazanami.ui.sortSongsForLibrary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -69,6 +70,30 @@ class LibrarySongFilterTest {
             )
         )
         assertEquals(songs, filterSongsForLibraryMetadata(songs, LibrarySongFilterState()))
+    }
+
+    @Test
+    fun dateAddedSortOrdersAllEligibleSongsWithOrWithoutMetadataFilters() {
+        val older = song(1, genres = listOf("Punk"), year = 1994).copy(dateAddedEpochSeconds = 100L)
+        val newer = song(2, genres = listOf(" pUnK "), year = 1994).copy(dateAddedEpochSeconds = 200L)
+        val unknown = song(3, genres = listOf("Punk"), year = 1994)
+        val otherGenre = song(4, genres = listOf("Rock"), year = 1994).copy(dateAddedEpochSeconds = 300L)
+        val otherYear = song(5, genres = listOf("Punk"), year = 2004).copy(dateAddedEpochSeconds = 400L)
+        val songs = listOf(unknown, otherGenre, older, otherYear, newer)
+        val filter = LibrarySongFilterState(
+            genre = LibraryGenreFilter("known:punk", "Punk"),
+            year = LibraryYearFilter.Exact(1994)
+        )
+        val sort = LibrarySortState(LibrarySortOption.DATE_ADDED, LibrarySortDirection.DESCENDING)
+
+        fun sortedSongs(filterState: LibrarySongFilterState): List<Song> = sortSongsForLibrary(
+            filterSongsForLibraryMetadata(songs, filterState),
+            sort.option,
+            sort.direction
+        )
+
+        assertEquals(listOf(newer, older, unknown), sortedSongs(filter))
+        assertEquals(listOf(otherYear, otherGenre, newer, older, unknown), sortedSongs(filter.clear()))
     }
 
     @Test

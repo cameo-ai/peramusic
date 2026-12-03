@@ -1,6 +1,9 @@
 package io.github.rsgarrido.sazanami.data
 
 import android.net.Uri
+import io.github.rsgarrido.sazanami.ui.library.LibrarySortDirection
+import io.github.rsgarrido.sazanami.ui.library.LibrarySortOption
+import io.github.rsgarrido.sazanami.ui.sortSongsForLibrary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -25,6 +28,25 @@ class LibraryRefreshEngineTest {
         assertEquals(1, result.reusedCount)
         assertSame(cached.albumArtUri, result.songs.single().albumArtUri)
         assertEquals(5L, result.songs.single().dateAddedEpochSeconds)
+    }
+
+    @Test
+    fun dateAddedSortAgreesForCachedAndRefreshedSongs() {
+        val older = song(1, title = "Alpha", path = "Older/", added = 1_700_000_000L)
+        val newer = song(2, title = "Zulu", path = "Newer/", added = 1_700_000_100L)
+        val cached = listOf(older, newer)
+        val refreshed = LibraryRefreshEngine.refresh(
+            cachedSongs = cached,
+            indexSongs = listOf(newer, older.copy(dateAddedEpochSeconds = 0L, dateModifiedEpochSeconds = 2L))
+        ) { it }.songs
+
+        fun sortedIds(songs: List<Song>): List<Long> = sortSongsForLibrary(
+            songs, LibrarySortOption.DATE_ADDED, LibrarySortDirection.DESCENDING
+        ).map(Song::id)
+
+        assertEquals(listOf(2L, 1L), sortedIds(cached))
+        assertEquals(sortedIds(cached), sortedIds(refreshed))
+        assertEquals(older.dateAddedEpochSeconds, refreshed.single { it.id == older.id }.dateAddedEpochSeconds)
     }
 
     @Test

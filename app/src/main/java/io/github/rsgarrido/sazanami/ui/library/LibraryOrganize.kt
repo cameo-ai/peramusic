@@ -190,6 +190,7 @@ private fun OrganizeMainContent(
     onOpenGenre: () -> Unit,
     onOpenYear: () -> Unit
 ) {
+    val dateAddedSort = sortState.option == LibrarySortOption.DATE_ADDED
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -218,6 +219,7 @@ private fun OrganizeMainContent(
                         onClick = {
                             onSortStateChanged(sortState.select(option))
                         },
+                        maxLines = if (option == LibrarySortOption.DATE_ADDED) Int.MAX_VALUE else 2,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -234,6 +236,7 @@ private fun OrganizeMainContent(
         ) {
             DirectionChoiceCard(
                 direction = LibrarySortDirection.ASCENDING,
+                dateAddedSort = dateAddedSort,
                 selected = sortState.direction == LibrarySortDirection.ASCENDING,
                 onClick = {
                     onSortStateChanged(
@@ -244,6 +247,7 @@ private fun OrganizeMainContent(
             )
             DirectionChoiceCard(
                 direction = LibrarySortDirection.DESCENDING,
+                dateAddedSort = dateAddedSort,
                 selected = sortState.direction == LibrarySortDirection.DESCENDING,
                 onClick = {
                     onSortStateChanged(
@@ -297,6 +301,7 @@ private fun OrganizeChoiceCard(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    maxLines: Int,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -328,7 +333,7 @@ private fun OrganizeChoiceCard(
                 text = label,
                 style = AppShellTypography.SongTitle,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
+                maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
@@ -347,12 +352,20 @@ private fun OrganizeChoiceCard(
 @Composable
 private fun DirectionChoiceCard(
     direction: LibrarySortDirection,
+    dateAddedSort: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ascending = direction == LibrarySortDirection.ASCENDING
-    val label = if (ascending) stringResource(R.string.playlist_sort_ascending) else stringResource(R.string.playlist_sort_descending)
+    val label = stringResource(
+        when {
+            dateAddedSort && ascending -> R.string.library_sort_oldest_first
+            dateAddedSort -> R.string.library_sort_newest_first
+            ascending -> R.string.playlist_sort_ascending
+            else -> R.string.playlist_sort_descending
+        }
+    )
     val icon = if (ascending) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward
 
     Surface(
@@ -390,7 +403,7 @@ private fun DirectionChoiceCard(
                 text = label,
                 style = AppShellTypography.SongTitle,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
+                maxLines = if (dateAddedSort) Int.MAX_VALUE else 2,
                 modifier = Modifier.weight(1f)
             )
         }

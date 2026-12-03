@@ -2,6 +2,7 @@ package io.github.rsgarrido.sazanami.ui
 
 import android.net.Uri
 import io.github.rsgarrido.sazanami.data.Song
+import io.github.rsgarrido.sazanami.data.membershipKey
 import io.github.rsgarrido.sazanami.ui.library.LibrarySortDirection
 import io.github.rsgarrido.sazanami.ui.library.LibrarySortOption
 import io.github.rsgarrido.sazanami.ui.library.LibrarySortState
@@ -63,13 +64,15 @@ class LibrarySortDirectionTest {
 
     @Test
     fun dateAddedSortSupportsBothDirectionsWithUnknownDatesLast() {
-        val unknown = song(1, title = "Unknown", dateAdded = 0L)
-        val older = song(2, title = "Older", dateAdded = 100L)
-        val newer = song(3, title = "Newer", dateAdded = 200L)
-        val songs = listOf(unknown, newer, older)
+        val missing = song(1, title = "Missing", dateAdded = 0L)
+        val older = song(2, title = "Older", dateAdded = 1_700_000_000L)
+            .copy(dateModifiedEpochSeconds = 4_300_000_001L)
+        val newer = song(3, title = "Newer", dateAdded = 4_300_000_000L)
+        val invalid = song(4, title = "Unknown", dateAdded = -1L)
+        val songs = listOf(invalid, missing, newer, older)
 
         assertEquals(
-            listOf(older, newer, unknown),
+            listOf(older, newer, missing, invalid),
             sortSongsForLibrary(
                 songs,
                 LibrarySortOption.DATE_ADDED,
@@ -77,13 +80,55 @@ class LibrarySortDirectionTest {
             )
         )
         assertEquals(
-            listOf(newer, older, unknown),
+            listOf(newer, older, missing, invalid),
             sortSongsForLibrary(
                 songs,
                 LibrarySortOption.DATE_ADDED,
                 LibrarySortDirection.DESCENDING
             )
         )
+    }
+
+    @Test
+    fun dateAddedTiesKeepTitleIdAndQualifiedIdentityOrderInBothDirections() {
+        val firstTitle = song(9, title = "Alpha")
+        val primary = song(1, title = "Beta").copy(volumeName = "external_primary")
+        val removable = song(1, title = "beta").copy(volumeName = "0123-4567")
+        val largerId = song(2, title = "Beta")
+        val input = listOf(largerId, primary, firstTitle, removable)
+        val expected = listOf(firstTitle) +
+            listOf(primary, removable).sortedBy(Song::membershipKey) + largerId
+
+        LibrarySortDirection.entries.forEach { direction ->
+            assertEquals(expected, sortSongsForLibrary(input, LibrarySortOption.DATE_ADDED, direction))
+            assertEquals(
+                expected,
+                sortSongsForLibrary(input.reversed(), LibrarySortOption.DATE_ADDED, direction)
+            )
+            listOf(listOf(primary, removable), listOf(removable, primary)).forEach { exactTies ->
+                assertEquals(
+                    exactTies,
+                    sortSongsForLibrary(
+                        exactTies,
+                        LibrarySortOption.DATE_ADDED,
+                        direction,
+                        keepDateAddedInputOrderOnExactTies = true
+                    )
+                )
+            }
+        }
+    }
+
+    @Test
+    fun dateAddedSortKeepsEmptyAndSingleSongLibrariesIntact() {
+        val singleton = listOf(song(1, title = "Missing", dateAdded = 0L))
+        LibrarySortDirection.entries.forEach { direction ->
+            assertEquals(
+                emptyList<Song>(),
+                sortSongsForLibrary(emptyList(), LibrarySortOption.DATE_ADDED, direction)
+            )
+            assertEquals(singleton, sortSongsForLibrary(singleton, LibrarySortOption.DATE_ADDED, direction))
+        }
     }
 
     @Test

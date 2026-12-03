@@ -48,10 +48,11 @@ data class LibrarySortState(
 val LibrarySortStateSaver: Saver<LibrarySortState, Any> = listSaver<LibrarySortState, String>(
     save = { state -> listOf(state.option.name, state.direction.name) },
     restore = { values ->
-        LibrarySortState(
-            option = LibrarySortOption.valueOf(values[0]),
-            direction = LibrarySortDirection.valueOf(values[1])
-        )
+        val option = LibrarySortOption.entries.firstOrNull { it.name == values.getOrNull(0) }
+            ?: return@listSaver null
+        val direction = LibrarySortDirection.entries.firstOrNull { it.name == values.getOrNull(1) }
+            ?: return@listSaver null
+        LibrarySortState(option, direction)
     }
 )
 
@@ -92,7 +93,8 @@ internal fun librarySortOptionsFor(
         LibrarySortOption.TITLE,
         LibrarySortOption.ARTIST,
         LibrarySortOption.ALBUM,
-        LibrarySortOption.YEAR
+        LibrarySortOption.YEAR,
+        LibrarySortOption.DATE_ADDED
     )
 
     LibraryTab.RATED -> if (ratingFeaturesEnabled) {

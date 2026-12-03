@@ -40,6 +40,18 @@ class PocketHorizonLibraryTest {
     }
 
     @Test
+    fun songsInheritDateAddedSortFromTheLibrary() {
+        val older = song(1, title = "Alpha").copy(dateAddedEpochSeconds = 100L)
+        val newer = song(2, title = "Zulu").copy(dateAddedEpochSeconds = 200L)
+        val library = buildPocketHorizonLibrary(
+            ready(listOf(older, newer)),
+            songSortState = LibrarySortState(LibrarySortOption.DATE_ADDED, LibrarySortDirection.DESCENDING)
+        )
+
+        assertEquals(listOf(newer, older), library.songs)
+    }
+
+    @Test
     fun albumsKeepFolderIdentityCompilationMetadataAndCanonicalTrackOrder() {
         val tracks = listOf(
             song(2, title = "Second", folder = "/music/one", album = "Same", track = 2),
