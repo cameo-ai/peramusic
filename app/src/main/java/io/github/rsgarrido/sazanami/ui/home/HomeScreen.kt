@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -81,7 +82,10 @@ internal fun HomeScreen(
         .filterNot { song -> song.id == currentSongId }
         .ifEmpty { recentlyPlayedSongs }
     val homePinUi = LocalHomePinUi.current
-    val visibleRecentlyAddedSongs = recentlyAddedShelfSongs(recentlyAddedSongs)
+    val showRecentlyAdded = homePinUi.showRecentlyAddedOnHome
+    val visibleRecentlyAddedSongs = remember(recentlyAddedSongs, showRecentlyAdded) {
+        if (showRecentlyAdded) recentlyAddedShelfSongs(recentlyAddedSongs) else emptyList()
+    }
 
     LazyColumn(
         state = listState,
@@ -165,7 +169,7 @@ internal fun HomeScreen(
             }
         }
 
-        if (homePinUi.showRecentlyAddedOnHome && visibleRecentlyAddedSongs.isNotEmpty()) {
+        if (visibleRecentlyAddedSongs.isNotEmpty()) {
             item(key = "home-recently-added") {
                 HomeRecentlyAddedShelf(
                     songs = visibleRecentlyAddedSongs,
@@ -190,7 +194,7 @@ internal fun HomeScreen(
         }
 
         if (mediaAccessState.hasAudioAccess && songCount > 0 && recentlyPlayedSongs.isEmpty() &&
-            (visibleRecentlyAddedSongs.isEmpty() || !homePinUi.showRecentlyAddedOnHome) &&
+            visibleRecentlyAddedSongs.isEmpty() &&
             favoriteSongs.isEmpty() && homePinUi.pins.isEmpty()
         ) {
             item(key = "home-empty-history") {

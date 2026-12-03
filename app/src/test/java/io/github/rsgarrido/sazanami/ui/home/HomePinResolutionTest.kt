@@ -19,6 +19,63 @@ import org.mockito.Mockito.mock
 
 class HomePinResolutionTest {
     @Test
+    fun noPinsRequireNeitherSongsNorPlaylists() {
+        val resolved = resolveHomePins(emptyList(), unreadableList(), unreadableList())
+
+        assertTrue(resolved.isEmpty())
+    }
+
+    @Test
+    fun playlistOnlyPinsUseCurrentPlaylistWithoutReadingSongs() {
+        val playlist = Playlist(42L, "Pinned", songCount = 0)
+        val pin = HomePin.playlist(playlist)
+        val updated = playlist.copy(
+            name = "Renamed",
+            songCount = 1,
+            automaticArtworkSongs = listOf(song(7L, albumArtUri = mock(Uri::class.java)))
+        )
+        val unusedSongs = unreadableList<Song>()
+
+        assertEquals(
+            ResolvedHomePin(pin, HomePinTarget.PlaylistTarget(playlist)),
+            resolveHomePins(listOf(pin), unusedSongs, listOf(playlist)).single()
+        )
+        assertEquals(
+            ResolvedHomePin(pin, HomePinTarget.PlaylistTarget(updated)),
+            resolveHomePins(listOf(pin), unusedSongs, listOf(updated)).single()
+        )
+        assertTrue(resolveHomePins(listOf(pin), unusedSongs).isEmpty())
+    }
+
+    @Test
+    fun mixedPinsKeepOrderAndUseUpdatedVolumeQualifiedSong() {
+        val original = song(id = 1L, volumeName = "removable")
+        val otherVolume = song(id = original.id)
+        val playlist = Playlist(42L, "Pinned", songCount = 0)
+        val playlistPin = HomePin.playlist(playlist)
+        val songPin = HomePin.song(original)
+        val albumPin = requireNotNull(HomePin.album(original.album, original.artist, listOf(original)))
+        val artistPin = requireNotNull(HomePin.artist(original.artist, listOf(original)))
+        val pins = listOf(albumPin, playlistPin, songPin, artistPin)
+        val updated = original.copy(title = "Retagged", albumArtUri = mock(Uri::class.java))
+
+        val resolved = resolveHomePins(pins, listOf(otherVolume, updated), listOf(playlist))
+
+        assertEquals(pins, resolved.map(ResolvedHomePin::pin))
+        assertTrue(resolved[0].target is HomePinTarget.AlbumTarget)
+        assertEquals(HomePinTarget.PlaylistTarget(playlist), resolved[1].target)
+        assertEquals(HomePinTarget.SongTarget(updated), resolved[2].target)
+        assertTrue(resolved[3].target is HomePinTarget.ArtistTarget)
+
+        val afterDelete = resolveHomePins(pins, listOf(otherVolume, updated))
+        assertEquals(listOf(albumPin, songPin, artistPin), afterDelete.map(ResolvedHomePin::pin))
+        assertEquals(
+            afterDelete,
+            resolveHomePins(listOf(albumPin, songPin, artistPin), listOf(otherVolume, updated), unreadableList())
+        )
+    }
+
+    @Test
     fun albumPinFollowsItsAnchorWhenAlbumFolderMoves() {
         val before = song(id = 1L, relativePath = "Music/Old Album/")
         val albumArtwork = mock(Uri::class.java)
@@ -311,6 +368,11 @@ class HomePinResolutionTest {
         assertTrue(displayed[1].target is HomePinTarget.AlbumTarget)
     }
 
+    private fun <T> unreadableList(): List<T> = object : AbstractList<T>() {
+        override val size: Int get() = error("Unexpected list access")
+        override fun get(index: Int): T = error("Unexpected list access")
+    }
+
     private fun song(
         id: Long,
         artist: String = "Artist",
@@ -318,10 +380,12 @@ class HomePinResolutionTest {
         displayName: String = "track.flac",
         fileSizeBytes: Long = 12_000L,
         discNumber: Int? = null,
-        albumArtUri: Uri? = null
+        albumArtUri: Uri? = null,
+        volumeName: String = "external_primary"
     ): Song {
         val mockedUri = mock(Uri::class.java)
-        doReturn("content://media/external/audio/$id").`when`(mockedUri).toString()
+        val uriVolume = if (volumeName == "external_primary") "external" else volumeName
+        doReturn("content://media/$uriVolume/audio/$id").`when`(mockedUri).toString()
         return Song(
             id = id,
             title = "Title",
@@ -333,7 +397,7 @@ class HomePinResolutionTest {
             filePath = "/storage/$relativePath$displayName",
             folderPath = "/storage/${relativePath.trimEnd('/')}",
             albumArtUri = albumArtUri,
-            volumeName = "external_primary",
+            volumeName = volumeName,
             relativePath = relativePath,
             displayName = displayName,
             fileSizeBytes = fileSizeBytes,

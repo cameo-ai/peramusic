@@ -47,12 +47,12 @@ import io.github.rsgarrido.sazanami.data.home.HomePin
 import io.github.rsgarrido.sazanami.data.preferences.AppFont
 import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.data.membershipKey
-import io.github.rsgarrido.sazanami.data.buildGenreCollections
+import io.github.rsgarrido.sazanami.data.buildGenreDisplayNames
 import io.github.rsgarrido.sazanami.data.ArtistIdentity
 import io.github.rsgarrido.sazanami.ui.home.HomePinReplacementDialog
 import io.github.rsgarrido.sazanami.ui.home.HomePinUiEnvironment
 import io.github.rsgarrido.sazanami.ui.home.LocalHomePinUi
-import io.github.rsgarrido.sazanami.ui.home.resolveHomePins
+import io.github.rsgarrido.sazanami.ui.home.rememberResolvedHomePins
 import io.github.rsgarrido.sazanami.ui.library.ArtistPictureUiEnvironment
 import io.github.rsgarrido.sazanami.ui.library.LocalArtistPictureUi
 import io.github.rsgarrido.sazanami.ui.library.FolderSelectionScreen
@@ -252,17 +252,11 @@ internal fun MusicRoute(
             }
         }
     }
-    val resolvedHomePins = remember(
-        homeCustomizationUiState.pins,
-        libraryUiState.songs,
-        libraryUiState.playlists
-    ) {
-        resolveHomePins(
-            pins = homeCustomizationUiState.pins,
-            songs = libraryUiState.songs,
-            playlists = libraryUiState.playlists
-        )
-    }
+    val resolvedHomePins = rememberResolvedHomePins(
+        pins = homeCustomizationUiState.pins,
+        songs = libraryUiState.songs,
+        playlists = libraryUiState.playlists
+    )
     val homePinUiEnvironment = HomePinUiEnvironment(
         pins = resolvedHomePins,
         showRecentlyAddedOnHome = homeCustomizationUiState.showRecentlyAddedOnHome,
@@ -320,6 +314,11 @@ internal fun MusicRoute(
         }
     }
 
+    val songsForGenrePicker = libraryUiState.songs
+    val smartPlaylistGenreNames = remember(songsForGenrePicker) {
+        lazy(LazyThreadSafetyMode.NONE) { buildGenreDisplayNames(songsForGenrePicker) }
+    }
+
     CompositionLocalProvider(
         LocalDefaultPlayerPresetSettings provides DefaultPlayerPresetSettings(
             storage = defaultPlayerPresetStorage,
@@ -344,9 +343,7 @@ internal fun MusicRoute(
             onSetDirectRating = musicViewModel::setSongRatingDirect
         ),
         LocalSmartPlaylistUi provides SmartPlaylistUiEnvironment(
-            availableGenres = remember(libraryUiState.songs) {
-                buildGenreCollections(libraryUiState.songs).map { it.name }
-            },
+            availableGenres = { smartPlaylistGenreNames.value },
             onPreview = musicViewModel::previewSmartPlaylist,
             onCreate = musicViewModel::createSmartPlaylist,
             onUpdate = musicViewModel::updateSmartPlaylist,

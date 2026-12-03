@@ -623,6 +623,22 @@ internal fun MusicScreenBody(
             ) { shellState ->
                 val destination = shellState.destination
                 if (destination == MainDestination.HOME) {
+                    val favoriteSongs = remember(songs, favoriteMembershipKeys) {
+                        if (favoriteMembershipKeys.isEmpty()) {
+                            emptyList()
+                        } else {
+                            songs.filter { song -> song.membershipKey() in favoriteMembershipKeys }
+                        }
+                    }
+                    val (albumCount, artistCount) = remember(songs) {
+                        val albumFolders = mutableSetOf<String>()
+                        val artists = mutableSetOf<String>()
+                        for (song in songs) {
+                            albumFolders += song.folderPath
+                            artists += song.artist.ifBlank { "Unknown Artist" }
+                        }
+                        albumFolders.size to artists.size
+                    }
                     HomeScreen(
                         mediaAccessState = mediaAccessState,
                         isLibraryLoading = isLibraryLoading,
@@ -632,19 +648,11 @@ internal fun MusicScreenBody(
                         onOpenAppSettings = onOpenAppSettings,
                         recentlyPlayedSongs = recentlyPlayedSongs,
                         recentlyAddedSongs = recentlyAddedLibrarySongs,
-                        favoriteSongs = songs.filter { song ->
-                            song.membershipKey() in favoriteMembershipKeys
-                        },
+                        favoriteSongs = favoriteSongs,
                         currentSongId = currentSong?.id,
                         songCount = songs.size,
-                        albumCount = songs
-                            .mapTo(mutableSetOf()) { song -> song.folderPath }
-                            .size,
-                        artistCount = songs
-                            .mapTo(mutableSetOf()) { song ->
-                                song.artist.ifBlank { "Unknown Artist" }
-                            }
-                            .size,
+                        albumCount = albumCount,
+                        artistCount = artistCount,
                         playlistCount = playlists.size,
                         onSettingsClick = onSettingsClick,
                         onStatisticsClick = onStatisticsClick,
@@ -670,12 +678,7 @@ internal fun MusicScreenBody(
                             onSongClick(song, recentlyAddedLibrarySongs)
                         },
                         onFavoriteSongClick = { song ->
-                            onSongClick(
-                                song,
-                                songs.filter { candidate ->
-                                    candidate.membershipKey() in favoriteMembershipKeys
-                                }
-                            )
+                            onSongClick(song, favoriteSongs)
                         },
                         modifier = modifier,
                         listState = homeListState,

@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
@@ -36,6 +37,7 @@ import io.github.rsgarrido.sazanami.data.Playlist
 import io.github.rsgarrido.sazanami.data.PlaylistSong
 import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.data.buildFolderBrowseIndex
+import io.github.rsgarrido.sazanami.data.home.HomePin
 import io.github.rsgarrido.sazanami.data.membershipKey
 import io.github.rsgarrido.sazanami.data.preferences.AppAppearance
 import io.github.rsgarrido.sazanami.data.preferences.AppFont
@@ -46,6 +48,9 @@ import io.github.rsgarrido.sazanami.player.audio.AudioOutputUiState
 import io.github.rsgarrido.sazanami.player.replaygain.ReplayGainMode
 import io.github.rsgarrido.sazanami.ui.equalizer.EqualizerScreenState
 import io.github.rsgarrido.sazanami.ui.equalizer.EqualizerUiActions
+import io.github.rsgarrido.sazanami.ui.home.HomePinTarget
+import io.github.rsgarrido.sazanami.ui.home.ResolvedHomePin
+import io.github.rsgarrido.sazanami.ui.home.rememberResolvedHomePins
 import io.github.rsgarrido.sazanami.ui.library.FolderBrowseScrollStateHolder
 import io.github.rsgarrido.sazanami.ui.library.LibrarySelectionUiEnvironment
 import io.github.rsgarrido.sazanami.ui.library.LibraryTab
@@ -76,6 +81,47 @@ import org.junit.Test
 class MusicBodyPresentationTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun homePinsReuseUnchangedTargetsAndShowUpdatesFromBothSources() {
+        val fixture = Fixture()
+        val song = fixture.songs.first()
+        val playlist = fixture.playlist
+        val songPin = HomePin.song(song)
+        val playlistPin = HomePin.playlist(playlist)
+        val pins = listOf(playlistPin, songPin)
+        val songs = mutableStateOf(fixture.songs)
+        val playlists = mutableStateOf(listOf(playlist))
+        lateinit var rendered: List<ResolvedHomePin>
+        lateinit var originalSongTarget: HomePinTarget.SongTarget
+        lateinit var updatedPlaylistTarget: HomePinTarget.PlaylistTarget
+        val renamedPlaylist = playlist.copy(name = "Renamed playlist", automaticArtworkSongs = listOf(song))
+        val retaggedSong = song.copy(title = "Retagged track")
+
+        composeRule.setContent {
+            val resolved = rememberResolvedHomePins(pins, songs.value, playlists.value)
+            SideEffect { rendered = resolved }
+        }
+        composeRule.runOnIdle {
+            assertEquals(pins, rendered.map(ResolvedHomePin::pin))
+            originalSongTarget = rendered[1].target as HomePinTarget.SongTarget
+            playlists.value = listOf(renamedPlaylist)
+        }
+        composeRule.runOnIdle {
+            updatedPlaylistTarget = rendered[0].target as HomePinTarget.PlaylistTarget
+            assertEquals(renamedPlaylist, updatedPlaylistTarget.playlist)
+            assertSame(originalSongTarget, rendered[1].target)
+            songs.value = listOf(retaggedSong) + fixture.songs.drop(1)
+        }
+        composeRule.runOnIdle {
+            assertSame(updatedPlaylistTarget, rendered[0].target)
+            assertEquals(HomePinTarget.SongTarget(retaggedSong), rendered[1].target)
+            playlists.value = emptyList()
+        }
+        composeRule.runOnIdle {
+            assertEquals(listOf(ResolvedHomePin(songPin, HomePinTarget.SongTarget(retaggedSong))), rendered)
+        }
+    }
 
     @Test
     fun homeUsesTheOwnersListStateAndFinalPaddingAcrossDestinationSwitches() {
