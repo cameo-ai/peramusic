@@ -77,7 +77,7 @@ import kotlinx.coroutines.delay
 
 @Immutable
 data class SmartPlaylistUiEnvironment(
-    val availableGenres: List<String> = emptyList(),
+    val availableGenres: () -> List<String> = { emptyList() },
     val onPreview: (SmartPlaylistDraft, (Result<SmartPlaylistResolution>) -> Unit) -> Unit = { _, _ -> },
     val onCreate: (
         String,
@@ -378,7 +378,7 @@ fun SmartPlaylistEditor(
     }
     genreSelectorRuleId?.let { ruleId ->
         GenreSelectorSheet(
-            genres = smartUi.availableGenres,
+            genres = smartUi.availableGenres(),
             selected = model.rules.firstOrNull { it.id == ruleId }?.value,
             onDismiss = { genreSelectorRuleId = null },
             onSelected = { selected ->

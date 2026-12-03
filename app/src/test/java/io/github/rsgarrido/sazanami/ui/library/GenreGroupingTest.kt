@@ -6,6 +6,7 @@ import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.data.UNKNOWN_GENRE_KEY
 import io.github.rsgarrido.sazanami.data.UNKNOWN_GENRE_NAME
 import io.github.rsgarrido.sazanami.data.buildGenreCollections
+import io.github.rsgarrido.sazanami.data.buildGenreDisplayNames
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -65,6 +66,32 @@ class GenreGroupingTest {
         assertEquals(listOf("Rock"), before.map(GenreCollection::name))
         assertEquals(listOf("Punk"), after.map(GenreCollection::name))
         assertEquals(1L, after.single().songs.single().id)
+    }
+
+    @Test
+    fun pickerNamesMatchGenreBrowsingForMixedTagsAndUnknowns() {
+        val songs = listOf(
+            song(1, "One", listOf(" ROCK ", "Rock", "R&B / Soul", UNKNOWN_GENRE_NAME)),
+            song(2, "Two", listOf("rock", "Jazz, Fusion")),
+            song(3, "Three", listOf("Rock", "<unknown>")),
+            song(4, "Four", listOf("<unknown>", " ")),
+            song(5, "Five", emptyList())
+        )
+
+        val names = buildGenreDisplayNames(songs)
+
+        assertEquals(listOf("Jazz, Fusion", "R&B / Soul", "Rock", UNKNOWN_GENRE_NAME), names)
+        assertEquals(buildGenreCollections(songs).map(GenreCollection::name), names)
+    }
+
+    @Test
+    fun pickerNamesReflectTheCurrentLibrary() {
+        val original = song(1, "Track", listOf("Rock"))
+        val retagged = original.copy(genres = listOf("Punk"))
+
+        assertTrue(buildGenreDisplayNames(emptyList()).isEmpty())
+        assertEquals(listOf("Rock"), buildGenreDisplayNames(listOf(original)))
+        assertEquals(listOf("Punk"), buildGenreDisplayNames(listOf(retagged)))
     }
 
     private fun song(id: Long, title: String, genres: List<String>): Song {

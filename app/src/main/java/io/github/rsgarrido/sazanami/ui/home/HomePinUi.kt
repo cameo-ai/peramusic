@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -212,6 +213,35 @@ data class HomePinUiEnvironment(
 
 val LocalHomePinUi = staticCompositionLocalOf { HomePinUiEnvironment() }
 
+@Composable
+internal fun rememberResolvedHomePins(
+    pins: List<HomePin>,
+    songs: List<Song>,
+    playlists: List<Playlist>
+): List<ResolvedHomePin> {
+    if (pins.isEmpty()) return emptyList()
+
+    val libraryPins = remember(pins) { pins.filterNot { it.type == HomePinType.PLAYLIST } }
+    val playlistPins = remember(pins) { pins.filter { it.type == HomePinType.PLAYLIST } }
+    val resolvedLibraryPins = if (libraryPins.isEmpty()) {
+        emptyMap()
+    } else {
+        remember(libraryPins, songs) {
+            resolveHomePins(libraryPins, songs).associateBy(ResolvedHomePin::pin)
+        }
+    }
+    val resolvedPlaylistPins = if (playlistPins.isEmpty()) {
+        emptyMap()
+    } else {
+        remember(playlistPins, playlists) {
+            resolveHomePins(playlistPins, emptyList(), playlists).associateBy(ResolvedHomePin::pin)
+        }
+    }
+    return remember(pins, resolvedLibraryPins, resolvedPlaylistPins) {
+        pins.mapNotNull { pin -> resolvedLibraryPins[pin] ?: resolvedPlaylistPins[pin] }
+    }
+}
+
 fun resolveHomePins(
     pins: List<HomePin>,
     songs: List<Song>,
@@ -219,15 +249,16 @@ fun resolveHomePins(
 ): List<ResolvedHomePin> {
     if (pins.isEmpty()) return emptyList()
 
-    val songIndex = SongReferenceIndex.build(songs)
-    val albums = buildLibraryAlbumGroups(songs)
-    val artists = buildLibraryArtistGroups(songs)
-    val artistsByName = artists.associateBy { artist -> artist.name.lowercase(Locale.ROOT) }
-
-    val playlistsById = playlists.associateBy(Playlist::playlistId)
+    val songIndex by lazy(LazyThreadSafetyMode.NONE) { SongReferenceIndex.build(songs) }
+    val albums by lazy(LazyThreadSafetyMode.NONE) { buildLibraryAlbumGroups(songs) }
+    val artists by lazy(LazyThreadSafetyMode.NONE) { buildLibraryArtistGroups(songs) }
+    val artistsByName by lazy(LazyThreadSafetyMode.NONE) {
+        artists.associateBy { artist -> artist.name.lowercase(Locale.ROOT) }
+    }
+    val playlistsById by lazy(LazyThreadSafetyMode.NONE) { playlists.associateBy(Playlist::playlistId) }
 
     return pins.mapNotNull { pin ->
-        val anchorSong = pin.anchor?.let { anchor ->
+        val anchorSong = pin.anchor?.takeUnless { pin.type == HomePinType.PLAYLIST }?.let { anchor ->
             when (val resolution = songIndex.resolve(anchor)) {
                 is SongReferenceResolution.Resolved -> resolution.song
                 else -> null
@@ -252,14 +283,14 @@ fun resolveHomePins(
             }
             HomePinType.ARTIST -> {
                 val anchoredName = anchorSong?.artist?.ifBlank { "Unknown Artist" }
-                val artist = anchoredName?.lowercase(Locale.ROOT)?.let(artistsByName::get)
+                val artist = anchoredName?.lowercase(Locale.ROOT)?.let { artistsByName[it] }
                     ?: artists.singleOrNull { candidate ->
                         candidate.name.equals(pin.title, ignoreCase = true)
                     }
                 artist?.let(HomePinTarget::ArtistTarget)
             }
             HomePinType.PLAYLIST -> pin.playlistId
-                ?.let(playlistsById::get)
+                ?.let { playlistsById[it] }
                 ?.let(HomePinTarget::PlaylistTarget)
         }
         if (pin.type == HomePinType.PLAYLIST && target == null) {

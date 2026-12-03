@@ -26,9 +26,7 @@ fun buildGenreCollections(songs: List<Song>): List<GenreCollection> {
     val unknownSongs = linkedMapOf<String, Song>()
 
     songs.forEach { song ->
-        val songGenres = song.genres
-            .mapNotNull(::cleanGenreDisplayValue)
-            .distinctBy(::normalizedGenreKey)
+        val songGenres = song.distinctGenreDisplayValues()
 
         if (songGenres.isEmpty()) {
             unknownSongs[song.membershipKey()] = song
@@ -63,6 +61,23 @@ fun buildGenreCollections(songs: List<Song>): List<GenreCollection> {
     }
 }
 
+/** Display names for pickers that don't need the songs belonging to each genre. */
+internal fun buildGenreDisplayNames(songs: List<Song>): List<String> {
+    val namesByKey = linkedMapOf<String, String>()
+    var hasUnknownGenre = false
+    for (song in songs) {
+        val genres = song.distinctGenreDisplayValues()
+        if (genres.isEmpty()) hasUnknownGenre = true
+        for (genre in genres) {
+            val key = genreCollectionKey(genre)
+            val current = namesByKey[key]
+            namesByKey[key] = if (current == null) genre else preferableGenreDisplayName(current, genre)
+        }
+    }
+    val knownNames = namesByKey.values.sortedWith(String.CASE_INSENSITIVE_ORDER)
+    return if (hasUnknownGenre) knownNames + UNKNOWN_GENRE_NAME else knownNames
+}
+
 fun normalizedGenreKey(value: String): String =
     value.trim().lowercase(Locale.ROOT)
 
@@ -73,6 +88,10 @@ fun normalizedKnownGenreKeys(values: List<String>): List<String> = values
     .distinct()
 
 private fun genreCollectionKey(value: String): String = "known:${normalizedGenreKey(value)}"
+
+private fun Song.distinctGenreDisplayValues(): List<String> = genres
+    .mapNotNull(::cleanGenreDisplayValue)
+    .distinctBy(::normalizedGenreKey)
 
 private fun preferableGenreDisplayName(current: String, candidate: String): String =
     if (genreDisplayQuality(candidate) > genreDisplayQuality(current)) candidate else current
