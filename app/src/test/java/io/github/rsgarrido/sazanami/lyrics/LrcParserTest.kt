@@ -157,6 +157,37 @@ class LrcParserTest {
     }
 
     @Test
+    fun numberedVocalPrefixesApplyToLineAndWordTimedRows() {
+        val source = parser.parseSource(
+            "[ti:Station Lights]\n[offset:+250]\n[00:01]v1:First\n" +
+                "[00:02]v2:<00:02.000>Second\n[00:03]v3: Third\n[00:04]v1000:Fourth\n[00:05]Ordinary"
+        )
+        val rows = source.lines.drop(2)
+        assertEquals(listOf("1", "2", "3", "1000", null), rows.map { it.vocal?.number })
+        assertEquals("v2:", rows[1].vocal?.raw)
+        val document = parser.project(source).synced()
+        assertEquals("Station Lights", document.metadata.title)
+        assertEquals(listOf("First", "Second", " Third", "Fourth", "Ordinary"), document.visibleTexts())
+        assertEquals(listOf(1250L, 2250L, 3250L, 4250L, 5250L), document.cues.map(LyricCue::timestampMs))
+        assertEquals(listOf(false, true, false, false, false), document.cues.map { it.segments.isNotEmpty() })
+    }
+
+    @Test
+    fun vocalLikeTextOutsideThePrefixGrammarRemainsLiteral() {
+        val literalBodies = listOf(
+            "Read v1: aloud", " v2: Keep the space", "V2: Uppercase", "v0: Zero", "v01: Leading zero",
+            "v\u0661: Non-ASCII digit", "v3 Missing colon", "[v3]: Bracketed", "v: Missing number"
+        )
+        val timed = parser.parseSource(literalBodies.joinToString("\n") { "[00:01]$it" })
+        assertTrue(timed.lines.all { it.vocal == null })
+        assertEquals(literalBodies, parser.project(timed).synced().visibleTexts())
+
+        val untimed = listOf("v1: Plain text", "v2:[00:10.00]Before the timestamp")
+        val plain = parser.parse(untimed.joinToString("\n")).unsynced()
+        assertEquals(untimed, plain.lines.map(StaticLyricLine::text))
+    }
+
+    @Test
     fun ordinaryMalformedInputDoesNotThrow() {
         val document = parser.parse(
             byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte(), 0xFF.toByte())

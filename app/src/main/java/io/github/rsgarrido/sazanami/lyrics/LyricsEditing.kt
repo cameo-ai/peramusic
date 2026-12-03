@@ -78,10 +78,16 @@ class LyricsDocumentEditor(private val parser: LrcParser = LrcParser()) {
         // Keep original precision, spacing, repeated tokens and inline markers when unchanged.
         val originalTimes = row.timestamps.joinToString(", ") { formatTime(it.timestampMs) }
         if (!textChanged && timestamps.trim() == originalTimes) return source
+        if (row.vocal != null && tokens.isEmpty()) throw LyricsEditException(LyricsEditError.RAW_REQUIRED)
         if (hasInline && tokens.isEmpty() && !removeWordTimings) throw LyricsEditException(LyricsEditError.WORD_TIMING_CHOICE)
         val leading = if (row.timestamps.isEmpty()) "" else row.rawText.takeWhile(Char::isWhitespace)
         val oldPrefix = leading.length + row.timestamps.sumOf { it.raw.length }
-        val body = if (!textChanged && hasInline && !removeWordTimings) row.rawText.substring(oldPrefix) else text
+        val body = if (!textChanged && hasInline && !removeWordTimings) row.rawText.substring(oldPrefix)
+            else row.vocal?.raw.orEmpty() + text
+        // Raw LRC makes any change between literal text and structural vocal syntax explicit.
+        if (row.vocal == null && tokens.isNotEmpty() && matchLyricVocalPrefix(body) != null) {
+            throw LyricsEditException(LyricsEditError.RAW_REQUIRED)
+        }
         val prefix = if (timestamps.trim() == originalTimes) row.timestamps.joinToString("") { it.raw }
             else tokens.joinToString("")
         return replace(source, source.lines.map { if (it.id == id) it.copy(rawText = leading + prefix + body) else it })

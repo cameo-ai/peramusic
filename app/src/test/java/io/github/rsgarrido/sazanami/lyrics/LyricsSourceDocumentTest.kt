@@ -8,7 +8,9 @@ class LyricsSourceDocumentTest {
     private val parser = LrcParser()
 
     @Test fun originalBytesMetadataMixedContentAndNewlinesSurviveUnchangedExport() {
-        val text = "[ti:Synthetic]\r\n[custom:keep me]\nUntimed text\r[00:02.000][00:01.2]Timed\r\n[00:03]\n\n[broken"
+        val background = "[bg:<00:02.000>Echo<00:02.500>]"
+        val text = "[ti:Synthetic]\r\n[custom:keep me]\nUntimed text\r[00:02.000][00:01.2]v1:Timed\r\n" +
+            "$background\n[00:03]\n\n[broken"
         for (encoding in LyricsEncoding.entries) {
             val bytes = encoding.bom() + text.toByteArray(encoding.charset)
             val source = parser.parseSource(bytes)
@@ -20,11 +22,17 @@ class LyricsSourceDocumentTest {
             assertEquals("custom", source.lines[1].metadata?.key)
             assertEquals("Untimed text", source.lines[2].rawText)
             assertEquals(listOf("[00:02.000]", "[00:01.2]"), source.lines[3].timestamps.map { it.raw })
+            assertEquals(LyricVocalToken("v1:", "1"), source.lines[3].vocal)
+            assertEquals(background, source.lines[4].rawText)
+            assertEquals("bg", source.lines[4].metadata?.key)
+            assertEquals(lyricsDigest(bytes), source.revision)
             assertTrue(source.diagnostics.any { it.code == LyricsDiagnosticCode.UNKNOWN_METADATA })
             assertTrue(source.diagnostics.any { it.code == LyricsDiagnosticCode.UNSUPPORTED_LINE })
             assertEquals(source.lines.size, source.lines.map { it.id }.distinct().size)
             val cues = (parser.project(source) as LyricsDocument.Synced).cues
             assertEquals(listOf(1200L, 2000L, 3000L), cues.map { it.timestampMs })
+            assertEquals(listOf(LyricCueContent.Text("Timed"), LyricCueContent.Text("Timed"), LyricCueContent.Instrumental),
+                cues.map(LyricCue::content))
             assertEquals(LyricCueContent.Instrumental, cues.last().content)
             assertEquals(cues[0].sourceLineId, cues[1].sourceLineId)
         }
@@ -50,12 +58,13 @@ class LyricsSourceDocumentTest {
     }
 
     @Test fun structuredReorderRetainsRowIdentitiesAndRecomputesChangedTimingRanges() {
-        val source = parser.parseSource("[custom:keep]\n[00:01]<00:01>One\n[00:02]Two\n")
+        val source = parser.parseSource("[custom:keep]\n[00:01]v1:<00:01>One\n[00:02]v2:Two\n")
         val rows = listOf(source.lines[0], source.lines[2],
-            source.lines[1].copy(rawText = "[00:03]<00:03>Changed"), source.lines[3])
+            source.lines[1].copy(rawText = "[00:03]v3:<00:03>Changed"), source.lines[3])
         val reparsed = parser.reparseLines(source, rows)
         assertEquals(rows.map { it.id }, reparsed.lines.map { it.id })
         assertEquals("Changed", reparsed.lines[2].displayedText)
+        assertEquals(listOf(null, "2", "3", null), reparsed.lines.map { it.vocal?.number })
         val cue = (parser.project(reparsed) as LyricsDocument.Synced).cues.last()
         assertEquals(source.lines[1].id, cue.sourceLineId)
         assertEquals(3000L, cue.sourceTimestampMs)

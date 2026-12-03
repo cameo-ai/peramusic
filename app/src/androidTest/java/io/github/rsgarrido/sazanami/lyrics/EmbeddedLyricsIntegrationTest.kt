@@ -13,9 +13,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.rsgarrido.sazanami.R
 import io.github.rsgarrido.sazanami.data.Song
 import io.github.rsgarrido.sazanami.ui.lyrics.LyricsScreen
 import io.github.rsgarrido.sazanami.ui.player.rememberPlayerLyricsTransitionState
@@ -25,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -34,6 +37,7 @@ import org.junit.Test
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.ArrayDeque
+import java.util.Locale
 import java.util.UUID
 
 class EmbeddedLyricsIntegrationTest {
@@ -100,21 +104,8 @@ class EmbeddedLyricsIntegrationTest {
     }
 
     @Test fun sharedScreenLoadsEmbeddedPlainAndEnhancedTextWithoutFoldersAndSurvivesTrackChanges() {
-        val repository = repository()
         val playback = MutableStateFlow(PlaybackUiState())
-        lateinit var controller: LyricsPlaybackController
-        compose.runOnUiThread {
-            controller = LyricsPlaybackController(repository, playback, LyricsPositionSource { 1500L }, scope)
-            controller.setVisible(true)
-        }
-        compose.setContent {
-            val state by controller.uiState.collectAsState()
-            MaterialTheme {
-                LyricsScreen(state, false, rememberPlayerLyricsTransitionState(true) {}, interactive = true,
-                    onBack = {}, onPlayPause = {}, onSeek = {}, onSuspendAutoFollow = controller::suspendAutoFollow,
-                    onReturnToCurrentLine = controller::returnToCurrentLine, onRescan = controller::rescan, onOpenSettings = {})
-            }
-        }
+        val controller = mountLyricsScreen(repository(), playback)
         compose.runOnUiThread { playback.value = PlaybackUiState(currentSong = song(1, "plain.mp3")) }
         compose.waitUntil(5_000) {
             val state = controller.uiState.value
@@ -134,19 +125,106 @@ class EmbeddedLyricsIntegrationTest {
         assertEquals(listOf("Paper lanterns"), state.activeGroup?.lines)
         assertTrue(details("Expected embedded screen source; actual: ${state.sourcedLyrics}"), state.sourcedLyrics?.source is LyricsSource.Embedded)
         assertTrue(details("Expected karaoke state from actual embedded metadata: $state"), state.karaoke.value.isNotEmpty())
-        val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText("Paper lanterns").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
-        assertEquals("Paper lanterns", layouts.single().layoutInput.text.text)
+        val rendered = renderedLyrics("Paper lanterns")
+        assertEquals("Paper lanterns", rendered.text)
         assertTrue("Actual embedded Enhanced LRC reaches the shared span renderer",
-            layouts.single().layoutInput.text.spanStyles.isNotEmpty())
+            rendered.spanStyles.isNotEmpty())
         val word = state.karaoke.value.first()
         val visibleActiveSegment = state.lyrics.cues[word.cueIndex].segments.any {
             it.startChar < it.endCharExclusive && it.timestampMs == word.activeTimestampMs
         }
         assertEquals("Embedded rendering agrees with its normalized timing", visibleActiveSegment,
-            layouts.single().layoutInput.text.spanStyles.any { it.item.textDecoration == TextDecoration.Underline })
+            rendered.spanStyles.any { it.item.textDecoration == TextDecoration.Underline })
         compose.runOnUiThread { playback.value = PlaybackUiState(currentSong = null) }
         compose.waitUntil(5_000) { controller.uiState.value is LyricsPlaybackUiState.Hidden }
+    }
+
+    @Test fun equivalentFlacCommentsRenderSynchronizedLyricsThroughReadOnlyDescriptor() {
+        val name = "equivalent-dual.flac"
+        val track = song(1, name)
+        val file = File(fixtureDirectory, name)
+        val originalBytes = file.readBytes()
+        assertProviderDescriptor(name)
+
+        val extracted = runBlocking { reader.read(track.toLyricsIdentity()) }
+        assertTrue(extracted.selectionComplete)
+        assertTrue(details("Expected readable FLAC comments: $extracted"), extracted.issues.isEmpty())
+        assertEquals(listOf("LYRICS", "UNSYNCEDLYRICS"), extracted.candidates.map { it.source.field })
+        val (primary, alias) = extracted.candidates
+        assertNotEquals(primary.source.stableId, alias.source.stableId)
+        assertEquals(primary.text, alias.text)
+
+        val repository = repository()
+        assertTrue(repository.roots.value.isEmpty())
+        val controller = mountLyricsScreen(repository, MutableStateFlow(PlaybackUiState(currentSong = track)))
+        val state = awaitLyricsResult(controller)
+        assertTrue(details("Expected synchronized FLAC lyrics: $state"), state is LyricsPlaybackUiState.Synced)
+        val synced = state as LyricsPlaybackUiState.Synced
+        val lyrics = requireNotNull(synced.sourcedLyrics)
+        assertEquals(primary.source, lyrics.source)
+        assertEquals(listOf(alias.source), lyrics.alternatives)
+        assertEquals(primary.text, lyrics.sourceDocument?.originalText)
+        assertEquals(listOf(LyricsSourceIssue.Kind.NO_ROOTS), lyrics.issues.map(LyricsSourceIssue::kind))
+        assertEquals(LyricsTiming.WORD, lyrics.timing)
+        assertEquals(listOf("Signal clear"), synced.activeGroup?.lines)
+        assertEquals(listOf(1250L, 1250L, 1550L, 2050L),
+            synced.lyrics.cues.first().segments.map(TimedLyricSegment::timestampMs))
+        assertEquals(listOf(KaraokeLineState(0, 1250L)), synced.karaoke.value)
+
+        compose.onNodeWithText("Signal clear").assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.lyrics_sources_ambiguous)).assertDoesNotExist()
+        val rendered = renderedLyrics("Signal clear")
+        assertEquals("Signal clear", rendered.text)
+        val highlight = rendered.spanStyles.single { it.item.textDecoration == TextDecoration.Underline }
+        assertEquals("Signal ", rendered.text.substring(highlight.start, highlight.end))
+        assertArrayEquals("Lyrics lookup preserves the registered audio bytes", originalBytes, file.readBytes())
+    }
+
+    @Test fun singleAndRepeatedFlacCommentsResolveThroughAndroidReader() = runBlocking {
+        val originalLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val repository = repository()
+            val controls = listOf("equivalent-single.flac" to 1, "equivalent-repeated.flac" to 3)
+            controls.forEachIndexed { index, (name, count) ->
+                val found = assertFound(name, repository.findLyrics(song(index + 1L, name).toLyricsIdentity()))
+                val lyrics = found.lyrics
+                assertEquals(LyricsTiming.WORD, lyrics.timing)
+                val selected = lyrics.source as LyricsSource.Embedded
+                assertEquals(0, selected.ordinal)
+                val sources = listOf(selected) + lyrics.alternatives.map { it as LyricsSource.Embedded }
+                assertEquals(List(count) { "LYRICS" }, sources.map { it.field })
+                assertEquals((0 until count).toSet(), sources.map { it.ordinal }.toSet())
+                assertEquals(count, sources.map { it.stableId }.toSet().size)
+            }
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
+    }
+
+    @Test fun differentEmbeddedVersionsDisplayGenuineAmbiguity() {
+        val track = song(1, "multiple.mp3")
+        val extracted = runBlocking { reader.read(track.toLyricsIdentity()) }
+        assertTrue(extracted.selectionComplete)
+        assertTrue(details("Expected readable ID3 lyrics: $extracted"), extracted.issues.isEmpty())
+        assertEquals(2, extracted.candidates.size)
+        assertEquals(setOf("English draft", "Borrador original"), extracted.candidates.map { it.text }.toSet())
+        val candidates = extracted.candidates.map(EmbeddedLyricsCandidate::source)
+        assertEquals(setOf("eng", "spa"), candidates.map { it.language }.toSet())
+        assertEquals(setOf("draft"), candidates.map { it.description }.toSet())
+
+        val controller = mountLyricsScreen(repository(), MutableStateFlow(PlaybackUiState(currentSong = track)))
+        val state = awaitLyricsResult(controller)
+        assertTrue(details("Expected unavailable lyrics for different embedded versions: $state"),
+            state is LyricsPlaybackUiState.Unavailable)
+        val reason = (state as LyricsPlaybackUiState.Unavailable).reason as LyricsUnavailableReason.SourcesUnavailable
+        val issue = reason.issues.single { it.kind == LyricsSourceIssue.Kind.AMBIGUOUS }
+        assertEquals("embedded", issue.sourceId)
+        assertEquals(candidates.toSet(), issue.candidates.toSet())
+        compose.onNodeWithText(context.getString(R.string.lyrics_sources_unavailable)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.lyrics_sources_ambiguous)).assertIsDisplayed()
+        compose.onNodeWithText("English draft").assertDoesNotExist()
+        compose.onNodeWithText("Borrador original").assertDoesNotExist()
     }
 
     @Test fun actualExternalStreamsHonorTimedPriorityAndEmbeddedFallback() = runBlocking {
@@ -220,6 +298,43 @@ class EmbeddedLyricsIntegrationTest {
     private fun assertFound(label: String, result: LyricsLookupResult): LyricsLookupResult.Found {
         assertTrue(details("$label expected Found; actual lookup result: $result"), result is LyricsLookupResult.Found)
         return result as LyricsLookupResult.Found
+    }
+
+    private fun mountLyricsScreen(
+        repository: LocalLyricsRepository,
+        playback: StateFlow<PlaybackUiState>
+    ): LyricsPlaybackController {
+        val controller = compose.runOnUiThread {
+            LyricsPlaybackController(repository, playback, LyricsPositionSource { 1500L }, scope).apply {
+                setVisible(true)
+            }
+        }
+        compose.setContent {
+            val state by controller.uiState.collectAsState()
+            MaterialTheme {
+                LyricsScreen(state, false, rememberPlayerLyricsTransitionState(true) {}, interactive = true,
+                    onBack = {}, onPlayPause = {}, onSeek = {}, onSuspendAutoFollow = controller::suspendAutoFollow,
+                    onReturnToCurrentLine = controller::returnToCurrentLine, onRescan = controller::rescan, onOpenSettings = {})
+            }
+        }
+        return controller
+    }
+
+    private fun awaitLyricsResult(controller: LyricsPlaybackController): LyricsPlaybackUiState {
+        compose.waitUntil(5_000) {
+            val state = controller.uiState.value
+            state is LyricsPlaybackUiState.Synced || state is LyricsPlaybackUiState.Unsynced ||
+                state is LyricsPlaybackUiState.Unavailable
+        }
+        return compose.runOnIdle { controller.uiState.value }
+    }
+
+    private fun renderedLyrics(text: String): AnnotatedString {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+            assertTrue(it(layouts))
+        }
+        return layouts.single().layoutInput.text
     }
 
     private fun repository(external: String? = null): LocalLyricsRepository {

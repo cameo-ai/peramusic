@@ -13,7 +13,8 @@ class KaraokeResolverTest {
     }
 
     @Test fun exactBoundariesPauseAndBidirectionalSeeksAreStateless() {
-        val cue = cue("[00:12]<00:12>Stay <00:12.40>with <00:12.75>me")
+        val cue = cue("[00:12]v2:<00:12>Stay <00:12.40>with <00:12.75>me")
+        assertEquals(LyricCueContent.Text("Stay with me"), cue.content)
         val upcoming = KaraokeSegmentState.UPCOMING
         val active = KaraokeSegmentState.ACTIVE
         val completed = KaraokeSegmentState.COMPLETED
@@ -29,7 +30,8 @@ class KaraokeResolverTest {
     }
 
     @Test fun delayedFirstWordAndUntimedPrefixDoNotInventTiming() {
-        val cue = cue("[00:01]Prefix <00:02>timed")
+        val cue = cue("[00:01]v3:Prefix <00:02>timed")
+        assertEquals(LyricCueContent.Text("Prefix timed"), cue.content)
         assertEquals(7, cue.segments.single().startChar)
         assertEquals(listOf(KaraokeSegmentState.UPCOMING), states(cue, 1999))
         assertEquals(listOf(KaraokeSegmentState.ACTIVE), states(cue, 2000))

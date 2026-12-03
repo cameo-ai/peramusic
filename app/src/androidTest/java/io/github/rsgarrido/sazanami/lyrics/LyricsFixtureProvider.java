@@ -39,6 +39,7 @@ public final class LyricsFixtureProvider extends ContentProvider {
     public static final Set<String> FIXTURES = Collections.unmodifiableSet(new HashSet<>(
             Arrays.asList("synthetic.mp3", "synthetic.flac", "synthetic.ogg", "synthetic.m4a",
                     "synthetic.wav", "synthetic.aiff", "multiple.mp3", "plain.mp3",
+                    "equivalent-dual.flac", "equivalent-single.flac", "equivalent-repeated.flac",
                     "sidecar.lrc", "plain.lrc")));
 
     public static Uri uri(String name) {
