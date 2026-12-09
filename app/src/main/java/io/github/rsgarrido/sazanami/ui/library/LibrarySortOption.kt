@@ -1,0 +1,142 @@
+package io.github.rsgarrido.sazanami.ui.library
+
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.annotation.StringRes
+import io.github.rsgarrido.sazanami.R
+import java.util.Locale
+
+enum class LibrarySortOption(@StringRes val titleRes: Int) {
+    TITLE(R.string.library_sort_title),
+    ARTIST(R.string.library_sort_artist),
+    ALBUM(R.string.library_sort_album),
+    YEAR(R.string.library_sort_year),
+    RATING(R.string.library_sort_rating),
+    DATE_ADDED(R.string.library_sort_date_added),
+    NAME(R.string.library_sort_name),
+    SONG_COUNT(R.string.library_sort_song_count)
+}
+
+enum class LibrarySortDirection {
+    ASCENDING,
+    DESCENDING;
+
+    fun toggled(): LibrarySortDirection = when (this) {
+        ASCENDING -> DESCENDING
+        DESCENDING -> ASCENDING
+    }
+
+    fun applyTo(comparison: Int): Int = when (this) {
+        ASCENDING -> comparison
+        DESCENDING -> when {
+            comparison < 0 -> 1
+            comparison > 0 -> -1
+            else -> 0
+        }
+    }
+}
+
+data class LibrarySortState(
+    val option: LibrarySortOption,
+    val direction: LibrarySortDirection
+) {
+    fun select(option: LibrarySortOption): LibrarySortState = copy(option = option)
+
+    fun toggleDirection(): LibrarySortState = copy(direction = direction.toggled())
+}
+
+val LibrarySortStateSaver: Saver<LibrarySortState, Any> = listSaver<LibrarySortState, String>(
+    save = { state -> listOf(state.option.name, state.direction.name) },
+    restore = { values ->
+        val option = LibrarySortOption.entries.firstOrNull { it.name == values.getOrNull(0) }
+            ?: return@listSaver null
+        val direction = LibrarySortDirection.entries.firstOrNull { it.name == values.getOrNull(1) }
+            ?: return@listSaver null
+        LibrarySortState(option, direction)
+    }
+)
+
+internal fun compareLibraryText(
+    left: String,
+    right: String,
+    direction: LibrarySortDirection
+): Int {
+    val knownComparison = compareKnownPresence(left.isNotBlank(), right.isNotBlank())
+    if (knownComparison != 0 || left.isBlank()) return knownComparison
+
+    return direction.applyTo(
+        left.trim().lowercase(Locale.ROOT).compareTo(right.trim().lowercase(Locale.ROOT))
+    )
+}
+
+internal fun compareKnownPositiveLong(
+    left: Long,
+    right: Long,
+    direction: LibrarySortDirection
+): Int {
+    val knownComparison = compareKnownPresence(left > 0L, right > 0L)
+    if (knownComparison != 0 || left <= 0L) return knownComparison
+    return direction.applyTo(left.compareTo(right))
+}
+
+internal fun compareKnownPresence(leftKnown: Boolean, rightKnown: Boolean): Int = when {
+    leftKnown == rightKnown -> 0
+    leftKnown -> -1
+    else -> 1
+}
+
+internal fun librarySortOptionsFor(
+    tab: LibraryTab,
+    ratingFeaturesEnabled: Boolean = true
+): List<LibrarySortOption> = when (tab) {
+    LibraryTab.SONGS -> listOf(
+        LibrarySortOption.TITLE,
+        LibrarySortOption.ARTIST,
+        LibrarySortOption.ALBUM,
+        LibrarySortOption.YEAR,
+        LibrarySortOption.DATE_ADDED
+    )
+
+    LibraryTab.RATED -> if (ratingFeaturesEnabled) {
+        listOf(
+            LibrarySortOption.RATING,
+            LibrarySortOption.TITLE,
+            LibrarySortOption.ARTIST,
+            LibrarySortOption.ALBUM
+        )
+    } else {
+        emptyList()
+    }
+
+    LibraryTab.RECENTLY_ADDED -> listOf(LibrarySortOption.DATE_ADDED)
+
+    LibraryTab.FAVORITES -> listOf(
+        LibrarySortOption.TITLE,
+        LibrarySortOption.ARTIST,
+        LibrarySortOption.ALBUM
+    )
+
+    LibraryTab.ARTISTS -> listOf(
+        LibrarySortOption.NAME,
+        LibrarySortOption.SONG_COUNT
+    )
+
+    LibraryTab.ALBUMS -> listOf(
+        LibrarySortOption.TITLE,
+        LibrarySortOption.ARTIST,
+        LibrarySortOption.SONG_COUNT
+    )
+
+    LibraryTab.PLAYLISTS,
+    LibraryTab.FOLDERS,
+    LibraryTab.GENRES,
+    LibraryTab.RECENTLY_PLAYED,
+    LibraryTab.MOST_PLAYED,
+    LibraryTab.QUEUE -> emptyList()
+}
+
+internal fun LibraryTab.showsQuickRateAction(ratingFeaturesEnabled: Boolean = true): Boolean =
+    this == LibraryTab.RATED && ratingFeaturesEnabled
+
+@StringRes
+internal fun LibrarySortOption.displayTitleFor(tab: LibraryTab): Int = titleRes

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="default_player_presets_title">Player presets</string>
+    <string name="default_player_presets_manage">Manage player presets</string>
+    <string name="default_player_presets_active">Active preset: %1$s</string>
+    <string name="default_player_presets_built_in">Built-in presets</string>
+    <string name="default_player_presets_custom">Custom presets</string>
+    <string name="default_player_presets_builtin_actions">Actions for built-in preset %1$s</string>
+    <string name="default_player_presets_custom_actions">Actions for custom preset %1$s</string>
+    <string name="default_player_presets_empty">Create a custom preset to save your own player settings.</string>
+    <string name="default_player_presets_create">Create preset</string>
+    <string name="default_player_presets_create_short">Create</string>
+    <string name="default_player_presets_customize">Customize</string>
+    <string name="default_player_presets_customize_copy">Customize a copy</string>
+    <string name="default_player_presets_rename">Rename preset</string>
+    <string name="default_player_presets_save">Save name</string>
+    <string name="default_player_presets_duplicate">Duplicate preset</string>
+    <string name="default_player_presets_copy_name">%1$s copy</string>
+    <string name="default_player_presets_copy_name_numbered">%1$s copy %2$d</string>
+    <string name="default_player_presets_delete">Delete preset</string>
+    <string name="default_player_presets_delete_message">Delete “%1$s”?</string>
+    <string name="default_player_presets_delete_active_message">Delete “%1$s”? The built-in preset “%2$s” will become active.</string>
+    <string name="default_player_presets_name">Preset name</string>
+    <string name="default_player_presets_name_blank">Enter a preset name.</string>
+    <string name="default_player_presets_name_too_long">Use 40 characters or fewer.</string>
+    <string name="default_player_presets_name_duplicate">A custom preset already uses that name.</string>
+    <string name="default_player_presets_name_builtin">Choose a different name from the built-in presets.</string>
+    <string name="default_player_presets_loading">Loading player presets…</string>
+    <string name="default_player_presets_read_only">The saved player presets are read-only because this version cannot safely update them.</string>
+    <string name="default_player_presets_read_failed">Player presets could not be loaded.</string>
+    <string name="default_player_presets_retry">Retry</string>
+    <string name="default_player_presets_missing">This preset is no longer available.</string>
+    <string name="default_player_presets_replaced">The preset catalog changed. Reopen the preset to continue.</string>
+    <string name="default_player_presets_source_changed">The saved preset configuration changed. Reopen it to continue.</string>
+    <string name="default_player_presets_unavailable">Player preset storage is currently unavailable.</string>
+    <string name="default_player_presets_write_failed">The change could not be saved. Try again.</string>
+    <string name="default_player_presets_builtin_immutable">Customize a copy to change a built-in preset.</string>
+    <string name="default_player_presets_identity_failed">The preset could not be created. Try again.</string>
+</resources>
