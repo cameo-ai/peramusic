@@ -1,0 +1,26 @@
+name: Import Sazanami upstream (one time)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    if: github.repository == 'cameo-ai/peramusic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout destination with write permissions
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Import pinned upstream commit preserving history
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/rsgarrido/sazanami.git master
+          ACTUAL="$(git rev-parse FETCH_HEAD)"
+          EXPECTED="6fa4a641868d73d4352c839f82ff84929cb1556c"
+          test "$ACTUAL" = "$EXPECTED" || { echo "Source moved: $ACTUAL"; exit 1; }
+          git push --force-with-lease="refs/heads/main:${GITHUB_SHA}" origin FETCH_HEAD:refs/heads/main
