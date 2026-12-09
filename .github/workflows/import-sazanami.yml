@@ -11,11 +11,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout destination with write permissions
+      - name: Checkout destination
         uses: actions/checkout@v4
         with:
           persist-credentials: true
-      - name: Import pinned upstream commit preserving history
+          fetch-depth: 0
+      - name: Merge pinned upstream with complete history
         shell: bash
         run: |
           set -euo pipefail
@@ -23,4 +24,10 @@ jobs:
           ACTUAL="$(git rev-parse FETCH_HEAD)"
           EXPECTED="6fa4a641868d73d4352c839f82ff84929cb1556c"
           test "$ACTUAL" = "$EXPECTED" || { echo "Source moved: $ACTUAL"; exit 1; }
-          git push --force-with-lease="refs/heads/main:${GITHUB_SHA}" origin FETCH_HEAD:refs/heads/main
+          git config user.name "Source Import"
+          git config user.email "source-import@users.noreply.github.com"
+          git merge --allow-unrelated-histories --no-commit --no-ff FETCH_HEAD
+          mkdir -p docs
+          git mv .github/workflows/android-ci.yml docs/upstream-android-ci.yml
+          git commit -m "Import Sazanami v1.4.0 source and history (GPL-3.0)"
+          git push origin HEAD:main
